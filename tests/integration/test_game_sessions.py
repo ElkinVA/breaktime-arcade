@@ -232,10 +232,12 @@ def test_activation_rejects_wrong_ticket_and_expired_window() -> None:
     assert wrong.status_code == 400
     assert wrong.json()["code"] == "E_TICKET_INVALID"
 
-    GameSession.objects.filter(pk=session.pk).update(
-        created_at=timezone.now() - timedelta(seconds=301)
-    )
-    expired_window = _activate(client, csrf, str(session.id), str(result["ticket"]))
+    # Pin the service clock: host/WSL wall-clock corrections can step backwards
+    # by more than the one-second margin at the five-minute boundary.
+    frozen_now = timezone.now()
+    GameSession.objects.filter(pk=session.pk).update(created_at=frozen_now - timedelta(seconds=301))
+    with patch("apps.gameplay.services.sessions._now", return_value=frozen_now):
+        expired_window = _activate(client, csrf, str(session.id), str(result["ticket"]))
     assert expired_window.status_code == 410
     assert expired_window.json()["code"] == "E_SESSION_EXPIRED"
     session.refresh_from_db()
@@ -952,12 +954,14 @@ def test_second_activation_after_expiry_is_gone() -> None:
     game = _game(technical_id="repeat_expired_game")
     client, csrf = _client()
     result = _create(client, csrf, game)
+    frozen_now = timezone.now()
     GameSession.objects.filter(pk=result["sessionId"]).update(
-        created_at=timezone.now() - timedelta(seconds=301)
+        created_at=frozen_now - timedelta(seconds=301)
     )
-    first = _activate(client, csrf, str(result["sessionId"]), str(result["ticket"]))
+    with patch("apps.gameplay.services.sessions._now", return_value=frozen_now):
+        first = _activate(client, csrf, str(result["sessionId"]), str(result["ticket"]))
+        second = _activate(client, csrf, str(result["sessionId"]), str(result["ticket"]))
     assert first.status_code == 410
-    second = _activate(client, csrf, str(result["sessionId"]), str(result["ticket"]))
     assert second.status_code == 410
     assert second.json()["code"] == "E_SESSION_EXPIRED"
 

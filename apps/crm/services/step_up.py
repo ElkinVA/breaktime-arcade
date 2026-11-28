@@ -20,6 +20,11 @@ from apps.accounts.services.two_factor import verify_totp
 
 SESSION_KEY = "crm_step_up_at"
 DEFAULT_TTL_SECONDS = 15 * 60
+# VM/NTP clock corrections can step the wall clock backwards by a second
+# immediately after an elevation. A just-issued step-up must not then look
+# like a future timestamp and be rejected. The tolerance does not extend the
+# TTL beyond this small clock-skew allowance.
+STEP_UP_CLOCK_SKEW_SECONDS = 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +69,12 @@ def mark_step_up(session: SessionBase, *, now: datetime | None = None) -> None:
 
 
 def is_step_up_valid(session: SessionBase, *, now: datetime | None = None) -> bool:
-    """Return ``True`` while the session elevation is inside its TTL."""
+    """Return ``True`` while the session elevation is inside its TTL.
+
+    A small backwards wall-clock correction is tolerated so an elevation
+    issued just before the correction remains usable. A timestamp further in
+    the future than that allowance is still rejected.
+    """
     raw = session.get(SESSION_KEY)
     if not isinstance(raw, str) or not raw:
         return False
@@ -78,7 +88,8 @@ def is_step_up_valid(session: SessionBase, *, now: datetime | None = None) -> bo
     if timezone.is_naive(current):
         current = current.replace(tzinfo=UTC)
     elapsed = current - stamped
-    return timedelta(0) <= elapsed <= timedelta(seconds=step_up_ttl_seconds())
+    skew = timedelta(seconds=STEP_UP_CLOCK_SKEW_SECONDS)
+    return -skew <= elapsed <= timedelta(seconds=step_up_ttl_seconds())
 
 
 def clear_step_up(session: SessionBase) -> None:
