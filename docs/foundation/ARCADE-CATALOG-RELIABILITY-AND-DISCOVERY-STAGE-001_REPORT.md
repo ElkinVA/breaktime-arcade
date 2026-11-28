@@ -133,7 +133,7 @@ portal-shell scenarios.
 | `python manage.py check` | no issues |
 | `makemigrations --check --dry-run` | no changes detected |
 | `migrate --plan` | no planned migration operations |
-| `./verify_stack.sh` | stack healthy (`/healthz`, `/en/`, CRM 302, CSS/manifest 200, game host 404); the separate worker container reports unhealthy, pre-existing and outside the required health set |
+| `./verify_stack.sh` | stack healthy on the final check (`/healthz`, `/en/`, CRM 302, CSS/manifest 200, game host 404; all listed containers healthy). One earlier sample showed the separate worker container unhealthy; it was healthy again on the final sample and this package did not change it |
 | Screenshots | 8 real-browser screenshots in `docs/review/ARCADE-CATALOG-RELIABILITY-AND-DISCOVERY-STAGE-001/` |
 
 ## Independent review
@@ -163,9 +163,9 @@ portal-shell scenarios.
   documentation wording/the non-reproducible earlier 175-test number (fixed
   here), a leftover published disposable `whos_undercover_live_e2e` dev row
   visible in the first screenshot set (archived and the screenshots
-  recaptured), pre-existing `e2ecrm` dev rows, and the unhealthy dev worker
-  container. The QA review did not find masked failures or weakened
-  assertions.
+  recaptured), pre-existing `e2ecrm` dev rows, and a transiently unhealthy
+  dev worker container (healthy on the final stack check). The QA review did
+  not find masked failures or weakened assertions.
 
 ## Residuals and owner decisions
 
