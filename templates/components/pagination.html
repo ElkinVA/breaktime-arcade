@@ -1,7 +1,7 @@
 {% load ba_i18n %}
 {% firstof pagination_page_param "page" as page_param %}
 {% if page_obj.has_other_pages %}
-    <nav class="pagination" aria-label="Pagination" data-testid="pagination">
+    <nav class="pagination" aria-label="{% ba_t "ui.pagination" %}" data-testid="pagination">
         {% if page_obj.has_previous %}
             <a href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}{{ page_param }}={{ page_obj.previous_page_number }}"
                {% if pagination_hx_target %}hx-get="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}{{ page_param }}={{ page_obj.previous_page_number }}"

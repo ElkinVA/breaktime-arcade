@@ -381,12 +381,15 @@ def catalog_seo(
     noindex: bool = False,
     cards: Iterable[dict[str, Any]] | None = None,
     genre_names: Mapping[str, str] | None = None,
+    query: str = "",
 ) -> SeoMeta:
     """SEO metadata for the public catalog list in ``language_code``.
 
     When ``cards`` (the visible localized cards) are supplied, the page also
     emits an ``ItemList`` of ``VideoGame``/``Game`` entries. ``genre_names``
-    maps canonical genre codes to their localized names.
+    maps canonical genre codes to their localized names. ``query`` is the
+    normalized active filter/page query; keeping it on alternates prevents a
+    filtered page from declaring an unfiltered hreflang target.
     """
     language_code = str(language_code).lower()
     codes = _normalize_codes(active_language_codes)
@@ -398,7 +401,8 @@ def catalog_seo(
     catalog_url = _absolute(f"/{language_code}/games/")
 
     def path_for(code: str) -> str:
-        return f"/{code}/games/"
+        path = f"/{code}/games/"
+        return f"{path}?{query}" if query else path
 
     blocks = [
         _json_ld(

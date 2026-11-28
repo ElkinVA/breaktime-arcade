@@ -19,6 +19,7 @@ from django.utils.translation import get_language
 
 from apps.catalog.models import GameAsset, Genre, GenreTranslation
 from apps.catalog.services.catalog import (
+    SEARCH_MIN_QUERY_LENGTH,
     card_items,
     filter_games,
     game_taxonomy,
@@ -34,6 +35,7 @@ from apps.catalog.services.catalog import (
 from apps.catalog.services.localization import localization_coverage
 from apps.catalog.services.pagination import (
     canonical_url,
+    page_query,
     paginate_games,
     pagination_query,
     should_noindex,
@@ -125,14 +127,23 @@ def game_list(request: HttpRequest) -> TemplateResponse:
         if search_fallback
         else []
     )
-    if search_fallback and not search_fallback_cards:
-        # Keep the suggestive block useful even when no popular game matches
-        # the other active filters.
-        search_fallback_cards = card_items(popular_games(), language_code, active_language_codes)
+    # Never suggest a game outside the user's explicit filters. When there is
+    # no popular match inside the active filter set, show the empty state and
+    # a reset action instead of an unfiltered list.
+    has_active_filters = bool(
+        filters.q
+        or filters.genre
+        or filters.language
+        or filters.tags
+        or filters.mobile
+        or filters.duration
+    )
+    search_too_short = bool(filters.q) and len(filters.q) < SEARCH_MIN_QUERY_LENGTH
     # Structured data must describe the games actually visible on the page,
     # including the popular suggestions shown for an empty search.
     structured_cards = cards or (search_fallback_cards if search_fallback else [])
     genres = genre_options(language_code)
+    alternate_query = page_query(params, page_obj.number)
     seo = catalog_seo(
         language_code,
         active_language_codes,
@@ -140,6 +151,7 @@ def game_list(request: HttpRequest) -> TemplateResponse:
         noindex=robots_noindex,
         cards=structured_cards,
         genre_names={genre["code"]: genre["name"] for genre in genres},
+        query=alternate_query,
     )
     context = {
         "title": seo.title,
@@ -147,6 +159,8 @@ def game_list(request: HttpRequest) -> TemplateResponse:
         "cards": cards,
         "search_fallback": search_fallback,
         "search_fallback_cards": search_fallback_cards,
+        "search_too_short": search_too_short,
+        "has_active_filters": has_active_filters,
         "filters": filters,
         "genres": genres,
         "tags": tag_options(language_code),

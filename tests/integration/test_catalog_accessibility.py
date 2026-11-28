@@ -135,7 +135,7 @@ def test_catalog_controls_have_labels_and_mobile_single_column_layout() -> None:
     assert search.get("type") == "search"
     assert "w-full" in search.get("class", "")
 
-    for control in ("catalog-genre", "catalog-duration", "catalog-sort"):
+    for control in ("catalog-genre", "catalog-language", "catalog-duration", "catalog-sort"):
         attrs = _element(collector, "select", "id", control)
         assert "w-full" in attrs.get("class", "")
 

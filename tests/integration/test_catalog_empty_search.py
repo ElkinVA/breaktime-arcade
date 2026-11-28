@@ -145,10 +145,12 @@ def test_fallback_uses_the_fully_filtered_result_set() -> None:
     assert 'data-testid="catalog-search-fallback"' not in matching_body
 
     # The search term matches a game, but the active genre filter leaves zero
-    # results, so the empty-result fallback still applies.
+    # results. The fallback must not silently ignore that explicit filter.
     excluded_body = excluded_by_filter.content.decode()
     assert 'data-testid="catalog-search-fallback"' in excluded_body
-    assert f"/en/games/{popular.slug}/" in excluded_body
+    assert "No games match your search." in excluded_body
+    assert f"/en/games/{popular.slug}/" not in excluded_body
+    assert 'data-testid="catalog-filter-reset"' in excluded_body
 
 
 @pytest.mark.django_db
@@ -179,7 +181,27 @@ def test_one_character_search_does_not_trigger_the_fallback() -> None:
     response = Client().get("/en/games/", {"q": "a"})
 
     assert response.status_code == 200
-    assert 'data-testid="catalog-search-fallback"' not in response.content.decode()
+    body = response.content.decode()
+    assert 'data-testid="catalog-search-fallback"' not in body
+    assert 'data-testid="catalog-search-too-short"' in body
+    assert "Enter at least 2 characters to search." in body
+    assert 'data-testid="catalog-filter-reset"' in body
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_filter_with_no_results_shows_a_filter_specific_empty_state() -> None:
+    genre = _genre("filter_empty")
+    game = _game("filter_empty_game", genre, "Only Game")
+
+    response = Client().get("/en/games/", {"genre": "no-such-genre"})
+
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert 'data-testid="catalog-filter-empty"' in body
+    assert "No games match these filters." in body
+    assert f"/en/games/{game.slug}/" not in body
+    assert 'data-testid="catalog-filter-reset"' in body
 
 
 @pytest.mark.django_db

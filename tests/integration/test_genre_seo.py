@@ -130,7 +130,7 @@ def test_genre_page_falls_back_to_english_and_handles_no_games() -> None:
     content = response.content.decode()
     assert "Logic" in content
     assert "0 игр" in content
-    assert "The catalog is being filled" in content
+    assert "Каталог наполняется" in content
 
 
 @pytest.mark.django_db

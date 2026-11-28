@@ -253,6 +253,22 @@ def test_language_switcher_ignores_non_local_page_specific_path() -> None:
         )
         == "/fr/genres/shared/?sort=old"
     )
+    for traversal in (
+        "/\\evil.example/fr/",
+        "/..//evil.example/fr/",
+        "/%2e%2e//evil.example/fr/",
+        "/%5cevil.example/fr/",
+    ):
+        assert (
+            language_url(
+                {
+                    "request": request,
+                    "language_paths": {"fr": traversal},
+                },
+                "fr",
+            )
+            == "/fr/genres/shared/?sort=old"
+        )
 
 
 @pytest.mark.django_db

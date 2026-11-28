@@ -12,6 +12,36 @@
   --radius-card: var(--ba-radius-card);
 }
 
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    border: 1px solid color-mix(in srgb, var(--ba-text) 20%, transparent);
+    border-radius: var(--radius-lg);
+    padding: 0.5rem 1rem;
+    font-weight: 600;
+    transition:
+      color 150ms ease,
+      border-color 150ms ease,
+      background-color 150ms ease;
+  }
+  .btn:hover {
+    border-color: var(--ba-accent);
+    color: var(--ba-accent);
+  }
+  .btn-primary {
+    border-color: var(--ba-accent);
+    background: var(--ba-accent);
+    color: var(--ba-bg);
+  }
+  .btn-primary:hover {
+    color: var(--ba-bg);
+    opacity: 0.9;
+  }
+}
+
 /* WCAG 2.2 AA §2.7: focus must always be visible for keyboard users. */
 :focus-visible {
   outline: 2px solid var(--ba-accent);

@@ -168,6 +168,25 @@ def test_non_default_language_renders_published_catalog_translations() -> None:
 
 @pytest.mark.django_db
 @override_settings(CACHES=LOCMEM_CACHES)
+def test_catalog_filter_labels_and_empty_states_are_localized() -> None:
+    _game("filter_i18n_game")
+
+    english = Client().get("/en/games/", {"q": "zzzz", "language": "en"}).content.decode()
+    assert "Search" in english
+    assert "Game language" in english
+    assert "Mobile support" in english
+    assert "Clear filters" in english
+
+    russian = Client().get("/ru/games/", {"q": "zzzz", "language": "en"}).content.decode()
+    assert "Поиск" in russian
+    assert "Язык игры" in russian
+    assert "Поддержка мобильных" in russian
+    assert "Сбросить фильтры" in russian
+    assert "Game language" not in russian
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
 def test_missing_catalog_translation_falls_back_to_english() -> None:
     rated = _seeded_rated_game()
     _game("catalog_i18n_unrated_fallback")

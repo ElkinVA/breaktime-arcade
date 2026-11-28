@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import cast
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from django import template
 from django.http import HttpRequest
@@ -15,11 +15,24 @@ register = template.Library()
 
 
 def _local_override(value: object) -> str:
-    """Accept only a local absolute path supplied by a page-specific mapping."""
+    """Accept only a local absolute path supplied by a page-specific mapping.
+
+    Browsers normalize backslashes and dot segments in special URLs, so a
+    string that merely starts with ``/`` can still resolve to an external
+    origin. Reject those forms (including their percent-encoded spellings)
+    before a future caller can pass raw slugs through the generic tag.
+    """
     if not isinstance(value, str) or not value.startswith("/") or value.startswith("//"):
         return ""
     parsed = urlsplit(value)
     if parsed.scheme or parsed.netloc:
+        return ""
+    path = parsed.path
+    lowered = path.lower()
+    decoded = unquote(path)
+    if "\\" in path or "\\" in decoded or "%2f" in lowered or "%5c" in lowered:
+        return ""
+    if any(segment in {".", ".."} for segment in decoded.split("/")):
         return ""
     return value
 

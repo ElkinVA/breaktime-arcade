@@ -55,6 +55,7 @@ def test_catalog_controls_have_accessible_labels(page: Page) -> None:
     for selector in (
         "#catalog-search",
         "#catalog-genre",
+        "#catalog-language",
         "#catalog-duration",
         "#catalog-sort",
         "#catalog-mobile",

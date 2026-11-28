@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import re
 from collections.abc import Iterator
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from django.conf import settings
@@ -218,6 +219,64 @@ def test_catalog_list_emits_hreflang_x_default_og_and_twitter() -> None:
     assert _match(TWITTER_CARD_RE, body, "twitter:card") == "summary"
     assert _match(TWITTER_TITLE_RE, body, "twitter:title") == "Каталог игр"
     assert _match(TWITTER_DESCRIPTION_RE, body, "twitter:description") == RU_META_DESCRIPTION
+
+
+@pytest.mark.django_db
+def test_filtered_catalog_hreflang_preserves_query_and_canonical() -> None:
+    _activate("en", "ru")
+    genre = _genre()
+    for index in range(30):
+        Game.objects.create(
+            technical_id=f"hreflang_{index:02d}",
+            host_label=f"hreflang-{index:02d}.games.test",
+            slug=f"hreflang-{index:02d}",
+            primary_genre=genre,
+            status=Game.STATUS_PUBLISHED,
+            published_at=timezone.now(),
+        )
+
+    body = (
+        Client()
+        .get(
+            "/en/games/",
+            {"genre": genre.code, "sort": "old", "page": "2"},
+        )
+        .content.decode()
+    )
+    origin = _origin()
+    canonical = _match(CANONICAL_RE, body, "canonical")
+    canonical_parts = urlsplit(canonical)
+    assert canonical_parts.path == "/en/games/"
+    assert parse_qs(canonical_parts.query) == {
+        "genre": [genre.code],
+        "sort": ["old"],
+        "page": ["2"],
+    }
+
+    alternates = _alternates(body)
+    for code in ("en", "ru"):
+        parts = urlsplit(alternates[code])
+        assert parts.path == f"/{code}/games/"
+        assert parse_qs(parts.query) == {
+            "genre": [genre.code],
+            "sort": ["old"],
+            "page": ["2"],
+        }
+    assert alternates["en"].startswith(f"{origin}/en/games/?")
+    assert alternates["x-default"] == alternates["en"]
+
+
+@pytest.mark.django_db
+def test_ru_catalog_meta_description_is_seeded() -> None:
+    _activate("en", "ru")
+
+    body = Client().get("/ru/games/").content.decode()
+
+    assert (
+        _match(DESCRIPTION_RE, body, "description")
+        == "Короткие браузерные игры для быстрого перерыва — играйте сразу, "
+        "без загрузки и регистрации."
+    )
 
 
 @pytest.mark.django_db

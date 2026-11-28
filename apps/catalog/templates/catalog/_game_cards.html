@@ -3,13 +3,30 @@
     {% include "catalog/_card_grid.html" with cards=cards %}
 {% elif search_fallback %}
     <div data-testid="catalog-search-fallback">
-        <p class="text-muted mb-4" data-testid="catalog-search-empty">{% ba_t "catalog.search_no_results" %}</p>
         {% if search_fallback_cards %}
+            <p class="text-muted mb-4" data-testid="catalog-search-empty">{% ba_t "catalog.search_no_results" %}</p>
             <h2 class="text-2xl font-display font-bold mb-4" data-testid="catalog-search-popular-title">{% ba_t "catalog.popular_suggestions" %}</h2>
             {% include "catalog/_card_grid.html" with cards=search_fallback_cards %}
+        {% else %}
+            <p class="text-muted mb-4" data-testid="catalog-search-empty">{% ba_t "catalog.search_no_results_no_suggestions" %}</p>
+        {% endif %}
+        {% if has_active_filters %}
+            <a class="btn inline-flex min-h-11 items-center px-4 py-2 text-sm"
+               href="{% url 'catalog:game_list' %}"
+               data-testid="catalog-filter-reset">{% ba_t "catalog.reset_filters" %}</a>
         {% endif %}
     </div>
+{% elif search_too_short %}
+    <p class="text-muted mb-4" data-testid="catalog-search-too-short">{% ba_t "catalog.search_min_length" %}</p>
+    <a class="btn inline-flex min-h-11 items-center px-4 py-2 text-sm"
+       href="{% url 'catalog:game_list' %}"
+       data-testid="catalog-filter-reset">{% ba_t "catalog.reset_filters" %}</a>
+{% elif has_active_filters %}
+    <p class="text-muted mb-4" data-testid="catalog-filter-empty">{% ba_t "catalog.filter_no_results" %}</p>
+    <a class="btn inline-flex min-h-11 items-center px-4 py-2 text-sm"
+       href="{% url 'catalog:game_list' %}"
+       data-testid="catalog-filter-reset">{% ba_t "catalog.reset_filters" %}</a>
 {% else %}
-    <p class="text-muted">{% ba_t "catalog.empty" %}</p>
+    <p class="text-muted" data-testid="catalog-empty">{% ba_t "catalog.empty" %}</p>
 {% endif %}
 {% include "components/pagination.html" %}

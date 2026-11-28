@@ -37,6 +37,7 @@ from apps.catalog.services.localization import localization_coverage
 from apps.catalog.services.popularity import popularity_counts, popularity_subquery
 from apps.catalog.services.search import Unaccent
 from apps.i18n.models import Language
+from apps.i18n.services.language_registry import get_active_language_codes_safely
 from apps.ratings.models import GameRatingAggregate
 from apps.ratings.services.aggregates import summaries as rating_summaries
 
@@ -62,6 +63,7 @@ HOME_BLOCK_LIMIT = 6
 class CatalogFilters:
     q: str = ""
     genre: str = ""
+    language: str = ""
     tags: tuple[str, ...] = ()
     mobile: bool = False
     duration: str = ""
@@ -77,6 +79,15 @@ def _tag_values(params: Any) -> tuple[str, ...]:
     return tuple(str(value).strip()[:64] for value in values if str(value).strip())
 
 
+def _language_value(params: Any) -> str:
+    raw = str(params.get("language") or "").strip().lower()[:8]
+    if not raw:
+        return ""
+    # Only active site languages are visible in the filter. Treat stale or
+    # attacker-supplied codes like the other unknown filter values.
+    return raw if raw in set(get_active_language_codes_safely()) else ""
+
+
 def parse_filters(params: Any) -> CatalogFilters:
     duration = str(params.get("duration") or "")
     if duration not in DURATION_BUCKETS:
@@ -87,6 +98,7 @@ def parse_filters(params: Any) -> CatalogFilters:
     return CatalogFilters(
         q=str(params.get("q") or "").strip()[:80],
         genre=str(params.get("genre") or "").strip()[:32],
+        language=_language_value(params),
         tags=_tag_values(params),
         mobile=str(params.get("mobile") or "").lower() in {"1", "true", "on", "yes"},
         duration=duration,
@@ -108,7 +120,7 @@ def published_games() -> QuerySet[Game]:
     return (
         Game.objects.filter(status=Game.STATUS_PUBLISHED)
         .select_related("primary_genre", "current_version")
-        .prefetch_related("translations__language")
+        .prefetch_related("translations__language", "primary_genre__translations__language")
     )
 
 
@@ -125,6 +137,12 @@ def _apply_context_filters(queryset: QuerySet[Game], filters: CatalogFilters) ->
         queryset = queryset.filter(
             Q(primary_genre__code=filters.genre) | Q(additional_genres__code=filters.genre)
         ).distinct()
+    if filters.language:
+        # The catalog filter follows the same package-language basis as the
+        # localization badge: supported_languages ∩ active site languages.
+        queryset = queryset.filter(
+            current_version__supported_languages__contains=[filters.language]
+        )
     if filters.tags:
         queryset = queryset.filter(tags__code__in=filters.tags).distinct()
     if filters.mobile:
@@ -213,8 +231,8 @@ def popular_games(
 
     Reuses the ``popular`` catalog ordering (popularity ↓, WR ↓, id ↑) and
     keeps only games that actually earned credit in the window. When
-    ``filters`` is given, its non-search filters (genre, tags, mobile,
-    duration) also constrain the suggestions.
+    ``filters`` is given, its non-search filters (genre, language, tags,
+    mobile, duration) also constrain the suggestions.
     """
     queryset = published_games()
     if filters is not None:
@@ -269,10 +287,14 @@ def card_items(
     items: list[dict[str, Any]] = []
     for game in game_list:
         rating = ratings[game.pk]
+        localized_genres = _localized_genres([game.primary_genre], language_code)
         items.append(
             {
                 "game": game,
                 "translation": localized_translation(game, language_code),
+                "primary_genre_name": (
+                    localized_genres[0]["name"] if localized_genres else game.primary_genre.code
+                ),
                 "rating_average": rating["average"],
                 "rating_count": rating["count"],
                 "popularity": popularity.get(game.pk, 0),

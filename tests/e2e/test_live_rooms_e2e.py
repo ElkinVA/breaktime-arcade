@@ -1,8 +1,10 @@
 """Two-browser Live Room E2E for Who's Undercover? Live.
 
-Requires the dev stack with ``whos_undercover_live`` imported/published by
-``make undercover-live-seed``. Each player uses an independent browser context
-and therefore an independent portal identity/session.
+By default the test uses ``whos_undercover_live`` imported/published by
+``make undercover-live-seed``. Set ``BA_E2E_LIVE_GAME_SLUG`` and
+``BA_E2E_LIVE_GAME_ORIGIN`` to run against a disposable current-source game
+created by ``tests/e2e/seed_live_room.py``. Each player uses an independent
+browser context and therefore an independent portal identity/session.
 """
 
 from __future__ import annotations
@@ -15,8 +17,9 @@ import pytest
 from playwright.sync_api import Browser, BrowserContext, FrameLocator, Page, expect, sync_playwright
 
 BASE_URL = os.environ.get("BA_E2E_BASE_URL", "https://portal.test:8443").rstrip("/")
-GAME_URL = f"{BASE_URL}/en/games/whos-undercover-live/play/"
-GAME_ORIGIN = "whos-undercover-live.games.test"
+LIVE_GAME_SLUG = os.environ.get("BA_E2E_LIVE_GAME_SLUG", "whos-undercover-live")
+GAME_ORIGIN = os.environ.get("BA_E2E_LIVE_GAME_ORIGIN", "whos-undercover-live.games.test")
+GAME_URL = f"{BASE_URL}/en/games/{LIVE_GAME_SLUG}/play/"
 
 pytestmark = pytest.mark.e2e
 

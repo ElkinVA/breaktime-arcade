@@ -11,10 +11,10 @@
                 <p class="text-muted text-sm mb-3">{{ card.translation.short_description }}</p>
             {% endif %}
             <div class="flex flex-wrap gap-2 text-xs text-muted">
-                <span class="rounded-full border border-text/10 px-2 py-1">{{ card.game.primary_genre.code }}</span>
-                <span class="rounded-full border border-text/10 px-2 py-1">~{{ card.game.estimated_play_minutes }} min</span>
+                <span class="rounded-full border border-text/10 px-2 py-1">{{ card.primary_genre_name|default:card.game.primary_genre.code }}</span>
+                <span class="rounded-full border border-text/10 px-2 py-1">{% ba_t "catalog.estimated_minutes" count=card.game.estimated_play_minutes %}</span>
                 {% if card.game.mobile_support %}
-                    <span class="rounded-full border border-text/10 px-2 py-1">mobile</span>
+                    <span class="rounded-full border border-text/10 px-2 py-1">{% ba_t "catalog.mobile_chip" %}</span>
                 {% endif %}
                 {% if card.localization %}
                     <span class="rounded-full border border-text/10 px-2 py-1" data-testid="card-localization">{% if card.localization.is_full %}{% ba_t "catalog.localization_full" %}{% else %}{% ba_t "catalog.localization_partial" covered=card.localization.covered total=card.localization.total %}{% endif %}</span>
