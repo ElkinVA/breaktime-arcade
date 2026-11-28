@@ -215,7 +215,10 @@ def test_card_popularity_lookup_is_batched(django_assert_num_queries) -> None:
         _stats(game, day_offset=0, unique_sessions=index)
     queryset = published_games().filter(pk__in=[game.pk for game in games])
 
-    with django_assert_num_queries(4):
+    # Five fixed batched lookups: games, game translations, localized primary
+    # genres, rating summaries and popularity. The fixed count proves there is
+    # no per-card genre/popularity query.
+    with django_assert_num_queries(5):
         cards = card_items(queryset, "en")
 
     assert [card["popularity"] for card in cards] == [1, 2, 3, 4]

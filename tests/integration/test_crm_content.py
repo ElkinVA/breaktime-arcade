@@ -168,7 +168,7 @@ def test_translation_values_are_escaped_in_the_crm() -> None:
     editor = _staff("escaping_editor", StaffRole.EDITOR)
     client = _client(editor)
 
-    response = client.get(reverse("crm:content_translations"))
+    response = client.get(reverse("crm:content_translations"), {"q": "unsafe_value"})
 
     assert response.status_code == 200
     body = response.content.decode()
