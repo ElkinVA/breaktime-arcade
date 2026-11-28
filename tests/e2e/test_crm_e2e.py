@@ -307,8 +307,9 @@ def _cleanup_crm_fixture(seed: dict[str, str]) -> None:
     cleanup_lines = [
         "import shutil",
         "from pathlib import Path",
+        "from django.conf import settings",
         "from apps.accounts.models import User",
-        "from apps.catalog.models import Game, GameVersion",
+        "from apps.catalog.models import Game, GameVersion, GameGenre, Genre",
         "from apps.moderation.models import Complaint",
         f"user_ids = [{seed['user_id']!r}, {seed['plain_user_id']!r}]",
         f"complaint_id = {seed['complaint_id']!r}",
@@ -318,18 +319,31 @@ def _cleanup_crm_fixture(seed: dict[str, str]) -> None:
         f"runtime_path = {seed['runtime_path']!r}",
         # Remove mutable fixture data first so a later game-row policy failure
         # cannot leak the disposable users or artifact files.
+        "runtime_parent = Path(runtime_path).parent",
+        "runtime_root = Path(settings.ZIP_PUBLIC_RUNTIME_ROOT)",
         "for raw in (package_path, runtime_path):",
         "    path = Path(raw)",
         "    if path.is_file():",
         "        path.unlink(missing_ok=True)",
         "    elif path.is_dir():",
-        "        shutil.rmtree(path, ignore_errors=True)",
+        "        shutil.rmtree(path)",
+        "if Path(runtime_path).exists():",
+        "    raise SystemExit('CRM_E2E_CLEANUP=failed runtime remains')",
+        "if (runtime_parent != runtime_root and runtime_parent.is_dir()",
+        "        and not any(runtime_parent.iterdir())):",
+        "    runtime_parent.rmdir()",
         "User.objects.filter(pk__in=user_ids).delete()",
         "Complaint.objects.filter(pk=complaint_id).delete()",
         "game = Game.objects.filter(pk=game_id).first()",
+        "fallback = Genre.objects.exclude(code='e2ecrm').order_by('code').first()",
         "if game is not None:",
         "    game.current_version = None",
-        "    game.save(update_fields=['current_version'])",
+        "    if fallback is not None:",
+        "        game.primary_genre = fallback",
+        "        game.save(update_fields=['current_version', 'primary_genre'])",
+        "    else:",
+        "        game.save(update_fields=['current_version'])",
+        "GameGenre.objects.filter(game_id=game_id).delete()",
         "GameVersion.objects.filter(pk=version_id).delete()",
         # catalog_game has a permanent BEFORE DELETE trigger: game rows are
         # never physically deleted (published identity invariant). Archive the
@@ -339,6 +353,15 @@ def _cleanup_crm_fixture(seed: dict[str, str]) -> None:
         "if game is not None:",
         "    game.status = Game.STATUS_ARCHIVED",
         "    game.save(update_fields=['status'])",
+        # The shared e2ecrm genre is public (genre page + sitemap), so it may
+        # only disappear once no fixture game still references it.
+        "genre = Genre.objects.filter(code='e2ecrm').first()",
+        "if (genre is not None and fallback is not None",
+        "        and not Game.objects.filter(primary_genre=genre).exists()",
+        "        and not GameGenre.objects.filter(genre=genre).exists()):",
+        "    genre.delete()",
+        "if Genre.objects.filter(code='e2ecrm').exists():",
+        "    raise SystemExit('CRM_E2E_CLEANUP=failed genre remains')",
         "print('CRM_E2E_CLEANUP=ok')",
     ]
     docker = shutil.which("docker")
