@@ -11,6 +11,16 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## ARCADE-PUBLIC-PLATFORM-ACCEPTANCE-STAGE-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Подготовить публичную витрину и доказательства к owner acceptance: data hygiene, E2E fixture reliability, live SEO, visual acceptance, residuals и LR-3 decision |
+| Область | dev catalog/test fixtures, `tests/e2e`, `apps/catalog` tag/reset hardening, real HTTP SEO, screenshots, docs |
+| Итоговый статус | **TECHNICAL PACKAGE COMPLETE — independent QA PASS WITH RESERVATIONS; product acceptance owner** |
+| Доказательства | Published catalog exactly two real games, genres `['casual']`, sitemaps 5 URLs/language; 15 e2ecrm archived, probe archived/self-cleaned, 16 test runtime dirs removed, CRM fixture genre/runtime leak fixed (`705d262`); targeted CRM 4/4, probe 6/6; independent QA 50/50 targeted unit+integration and 11/11 targeted browser E2E with clean post-run surface; two fresh-DB gates at `705d262` **1424 passed, 20 skipped, 1 warning, exit 0** each (1375.06 s, 1461.34 s); full E2E **43 passed, 1 failed (LR-3) 923.96 s — not overall PASS**; SEO live audit; visual report; LR-3 A/B package; lint/mypy/Django check clean; stack core healthy, worker unhealthy pre-existing; code reviewer ACCEPT (`705d262`), security ACCEPT WITH RESERVATIONS (dev-only) |
+| Документы | `docs/foundation/ARCADE-PUBLIC-DATA-HYGIENE_REPORT.md`, `ARCADE-E2E-FIXTURE-RELIABILITY_REPORT.md`, `ARCADE-SEO-TECH-ACCEPTANCE-001_REPORT.md`, `ARCADE-PUBLIC-CATALOG-VISUAL-ACCEPTANCE_REPORT.md`, `ARCADE-QUALITY-RESIDUALS-AUDIT.md`, `ARCADE-LR3-E2E-DECISION_PACKAGE.md` |
+
 ## ARCADE-CATALOG-RELIABILITY-AND-DISCOVERY-STAGE-001
 
 | Поле | Значение |

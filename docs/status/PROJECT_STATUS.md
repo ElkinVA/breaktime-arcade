@@ -6,6 +6,42 @@ player start-error i18n; email reset race; trusted sandbox config; owner
 checkpoint/notifications; autonomy heartbeat auth; player submit/restart
 hardening; LR-3; LR-2b; CI restore).
 
+## 0.0q. Public platform acceptance stage — 2026-11-28/29
+
+- **Status: technical package complete; independent QA verdict pending; owner
+  decisions pending.** `ARCADE-PUBLIC-PLATFORM-ACCEPTANCE-STAGE-001` on
+  `feature/ARCADE-HOME-DISCOVERY-001`, starting HEAD `cabd588`, final code HEAD
+  `705d262`.
+- Dev catalog hygiene: 15 `e2ecrm*` rows (3 published), test-only `probe`,
+  archived test versions and 16 test runtime directories cleaned; published
+  catalog is exactly the two real games. The final E2E exposed a leaked public
+  `e2ecrm` genre and three empty runtime parents from the CRM fixture; cleaned,
+  and the fixture now removes the genre/runtime and fails loudly (`705d262`).
+  Genres `['casual']`; every language sitemap has 5 URLs.
+- E2E fixture reliability: checked compose helper fails fast; throttle reset
+  is visible; `seed_live_room` supports partial state and repeated cleanup;
+  probe and CRM fixtures own their lifecycle; regression tests added; targeted
+  CRM 4/4, probe 6/6, catalog 11/11.
+- SEO audit: live HTTP/DOM/JSON-LD/robots/sitemap PASS with owner-policy
+  observations (filtered/search indexing, play-shell noindex, auth pages,
+  empty-genre sitemap); report
+  `docs/foundation/ARCADE-SEO-TECH-ACCEPTANCE-001_REPORT.md`. Sitemap policy
+  was not changed.
+- Visual audit: card cover/Play CTA P0 gaps and hierarchy/duration questions;
+  report `docs/foundation/ARCADE-PUBLIC-CATALOG-VISUAL-ACCEPTANCE_REPORT.md`.
+- LR-3 owner package recommends isolated fresh runtime (B) over test allowlist
+  (A); no policy exception implemented.
+- Residuals: tag params capped, duplicate reset fixed, supported_languages
+  plan and `_ui_string` query counts measured; no schema/index change.
+- Final verification at `705d262`: gate 1 **1424 passed, 20 skipped, 1 warning,
+  1375.06 s, exit 0**; gate 2 **1424 passed, 20 skipped, 1 warning, 1461.34 s,
+  exit 0**; full browser E2E **43 passed, 1 failed (LR-3) in 923.96 s — not an
+  overall PASS**; lint/mypy/Django check clean; stack core healthy with
+  pre-existing `worker` unhealthy; code reviewer ACCEPT at `705d262`; security
+  ACCEPT WITH RESERVATIONS (dev-only); independent QA **PASS WITH RESERVATIONS**
+  (50/50 targeted unit+integration, 11/11 targeted browser E2E, clean public
+  surface after tests). Product acceptance owner-level.
+
 ## 0.0p. Catalog reliability and discovery stage — 2026-11-28
 
 - **Status: technical closeout in progress; product acceptance pending.**

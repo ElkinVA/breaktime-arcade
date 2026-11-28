@@ -10,6 +10,29 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-PUBLIC-PLATFORM-ACCEPTANCE-STAGE-001
+
+- **ID:** ARCADE-PUBLIC-PLATFORM-ACCEPTANCE-STAGE-001.
+- **Результат:** dev catalog очищен от test-only `e2ecrm*`/`probe` и
+  unreferenced test runtime; probe и CRM E2E теперь сами seed/cleanup;
+  финальный E2E выявил утечку публичного жанра `e2ecrm` и пустых runtime
+  parents — fixture очищен и cleanup усилен (`705d262`); E2E compose команды
+  fail-fast; `seed_live_room` cleanup partial/idempotent; SEO live audit,
+  visual acceptance report и LR-3 A/B decision package подготовлены;
+  tag params ограничены, duplicate reset устранён.
+- **Проверки:** два fresh-DB gate на `705d262` — **1424 passed, 20 skipped,
+  1 warning, exit 0** каждый (1375.06 s и 1461.34 s); full browser E2E —
+  **43 passed, 1 failed (LR-3 host-loss) 923.96 s**, не общий PASS; targeted
+  CRM 4/4, probe 6/6, catalog 11/11; lint 551 файл, mypy 413 файлов, Django
+  check/migrations чисто; stack core healthy, отдельный `worker` unhealthy
+  (pre-existing); code reviewer **ACCEPT** (`705d262`), security **ACCEPT WITH
+  RESERVATIONS** (`dab81d3`, dev-only); independent QA **PASS WITH
+  RESERVATIONS** (`705d262`: 50/50 targeted unit+integration, 11/11 targeted
+  browser E2E, clean public surface; CRM teardown re-run depth and pre-existing
+  dev `/readyz`/worker notes).
+- **Статус:** technical package complete; product acceptance owner.
+- **Дата:** 2026-11-28/29.
+
 ### ARCADE-CATALOG-RELIABILITY-AND-DISCOVERY-STAGE-001
 
 - **ID:** ARCADE-CATALOG-RELIABILITY-AND-DISCOVERY-STAGE-001.

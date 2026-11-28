@@ -2,6 +2,49 @@
 
 **Дата:** 2026-11-28
 
+## Public platform acceptance stage — 2026-11-28/29
+
+- **Status: technical package complete; independent QA verdict pending; owner
+  decisions pending.** `ARCADE-PUBLIC-PLATFORM-ACCEPTANCE-STAGE-001`, branch
+  `feature/ARCADE-HOME-DISCOVERY-001`, starting HEAD `cabd588`, final code HEAD
+  `705d262`; docs closeout follows.
+- Dev catalog hygiene: 15 `e2ecrm*` rows (3 published), the test-only
+  `probe`, archived test versions and 16 test runtime directories were cleaned;
+  published catalog is exactly `whos_undercover` and
+  `whos_undercover_live`. The final E2E exposed a leaked public `e2ecrm` genre
+  and three empty runtime parents from the CRM fixture; they were cleaned and
+  the fixture now resets/deletes the genre, removes the empty parent and fails
+  loudly (`705d262`). Genres are `['casual']`; every sitemap has 5 URLs.
+- E2E fixtures: shared compose helper fails fast on missing Docker/container/
+  timeout; throttle reset is checked; `seed_live_room` partial state and
+  repeated cleanup are covered; probe module owns its lifecycle; CRM cleanup
+  owns genre/runtime. Targeted CRM 4/4, probe 6/6, catalog 11/11.
+- SEO: live HTTP/DOM audit in
+  `docs/foundation/ARCADE-SEO-TECH-ACCEPTANCE-001_REPORT.md`; technical PASS
+  with filtered/search indexing, play-shell noindex, auth pages and
+  empty-genre sitemap policy as owner observations. The empty-genre risk was
+  observed via the fixture leak and fixed at fixture level; sitemap policy was
+  not changed.
+- Visual: `ARCADE-PUBLIC-CATALOG-VISUAL-ACCEPTANCE_REPORT.md`; P0 card cover
+  and Play CTA gaps recorded, no redesign applied.
+- LR-3: `ARCADE-LR3-E2E-DECISION_PACKAGE.md` recommends fresh isolated runtime
+  (B) over a test-only room allowlist (A); not implemented without owner.
+- Residuals: repeated tag params capped at 32; duplicate reset reduced to one
+  action; supported_languages seq scan and `_ui_string` query counts measured,
+  no index/migration without owner approval.
+- Final verification at `705d262`: fresh-DB gate 1 **1424 passed, 20 skipped,
+  1 warning, 1375.06 s, exit 0**; gate 2 **1424 passed, 20 skipped, 1 warning,
+  1461.34 s, exit 0**; full browser E2E **43 passed, 1 failed (LR-3 host-loss)
+  in 923.96 s — not an overall PASS**; SEO live checks clean; lint 551 files
+  formatted; mypy 413 files no issues; Django check no issues, no migrations;
+  stack core healthy with the separate `worker` container unhealthy
+  (pre-existing, independent). Code reviewer **ACCEPT** at `705d262`; security
+  **ACCEPT WITH RESERVATIONS** at `dab81d3` (dev-only notes; `705d262` is
+  test-only teardown); independent QA **PASS WITH RESERVATIONS** at `705d262`
+  (50/50 targeted unit+integration, 11/11 targeted browser E2E, clean public
+  surface after tests; CRM teardown re-run depth and pre-existing dev
+  `/readyz`/worker notes). Product acceptance owner-level.
+
 ## Catalog reliability and discovery stage — 2026-11-28
 
 - **Status: technical closeout in progress; product acceptance pending.**
