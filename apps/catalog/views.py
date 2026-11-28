@@ -386,6 +386,7 @@ def genre_detail(
         active_language_codes,
         canonical_url=page_canonical_url,
         noindex=robots_noindex,
+        query=page_query(params, page_obj.number),
     )
     query = request.META.get("QUERY_STRING", "")
     language_paths = {

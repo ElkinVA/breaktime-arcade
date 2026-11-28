@@ -199,7 +199,17 @@ def test_cross_language_redirect_preserves_query_and_canonical_matches_page_lang
         f'<link rel="canonical" href="{escape(english_canonical)}">'
         in english_page.content.decode()
     )
-    assert f'hreflang="en" href="{origin}/en/genres/logic-en/"' in english_page.content.decode()
+    english_alternates = {
+        alternate.hreflang: alternate.url for alternate in english_page.context["seo"].alternates
+    }
+    assert parse_qs(urlsplit(english_alternates["en"]).query) == {
+        "sort": ["old"],
+        "page": ["2"],
+        "utm_source": ["e2e"],
+    }
+    assert (
+        f'hreflang="en" href="{escape(english_alternates["en"])}"' in english_page.content.decode()
+    )
 
     russian = Client().get("/ru/genres/logic-en/?sort=old&page=2")
 
@@ -211,7 +221,16 @@ def test_cross_language_redirect_preserves_query_and_canonical_matches_page_lang
     russian_parts = urlsplit(russian_canonical)
     assert russian_parts.path == "/ru/genres/logika/"
     assert parse_qs(russian_parts.query) == {"sort": ["old"], "page": ["2"]}
-    assert f'hreflang="ru" href="{origin}/ru/genres/logika/"' in russian_page.content.decode()
+    russian_alternates = {
+        alternate.hreflang: alternate.url for alternate in russian_page.context["seo"].alternates
+    }
+    assert parse_qs(urlsplit(russian_alternates["ru"]).query) == {
+        "sort": ["old"],
+        "page": ["2"],
+    }
+    assert (
+        f'hreflang="ru" href="{escape(russian_alternates["ru"])}"' in russian_page.content.decode()
+    )
 
 
 @pytest.mark.django_db

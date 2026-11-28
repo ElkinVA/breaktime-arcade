@@ -278,8 +278,13 @@ def genre_seo(
     *,
     canonical_url: str,
     noindex: bool = False,
+    query: str = "",
 ) -> SeoMeta:
-    """SEO metadata for one localized genre landing page."""
+    """SEO metadata for one localized genre landing page.
+
+    ``query`` is the normalized active filter/page query; alternates keep it so
+    a filtered genre page does not declare an unfiltered hreflang target.
+    """
     language_code = str(language_code).lower()
     codes = _normalize_codes(active_language_codes)
     if not codes:
@@ -290,7 +295,8 @@ def genre_seo(
 
     def path_for(code: str) -> str:
         slug = _slug_for(slugs, code, genre.code)
-        return f"/{code}/genres/{slug}/"
+        path = f"/{code}/genres/{slug}/"
+        return f"{path}?{query}" if query else path
 
     breadcrumbs = _breadcrumb_payload(
         (
