@@ -333,7 +333,8 @@ def test_home_genre_game_detail_and_runtime_journey(
     )
     expect(page.locator("h1")).to_have_text(game_name)
 
-    play = page.get_by_role("link", name="Play", exact=True)
+    play_label = "Играть" if language == "ru" else "Play"
+    play = page.get_by_role("link", name=play_label, exact=True)
     expect(play).to_be_visible()
     play.click()
     page.wait_for_url(
