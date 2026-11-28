@@ -11,6 +11,18 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## ARCADE-CATALOG-RELIABILITY-AND-DISCOVERY-STAGE-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Проверить reliability-фиксы, каталоговый вертикал filters/search/SEO/i18n/a11y и security-hardening языковых override |
+| Область | step-up/session clock, `apps/catalog`, `apps/i18n` data migrations, `portal_urls`, E2E conftest/fixtures, 360/390/768/1280 layouts |
+| Итоговый статус | **IN PROGRESS — technical closeout; product acceptance owner** (`58b6ca4`, `9deb6b4`, `e06307c`, `1d4ac64`, `8849dee`, `03e709d`); code review ACCEPT WITH RESERVATIONS (SEO reservation closed), security ACCEPT (control-char reservation closed), QA PASS WITH RESERVATIONS (168/168 targeted integration, 11/11 targeted browser) |
+| Доказательства | Gates at `d074b4e`: 1409/19 exit 0 twice; integration after fixes exit 0; final gates **1418 passed, 20 skipped, exit 0** twice (1021.97 s / 867.18 s); full browser E2E 43/44 in 724.90 s (LR-3 blocker); catalog filter E2E 6/6; genre 2/2; lint/types/check/makemigrations clean; 8 screenshots |
+| Исправлено | clock-skew tolerance and frozen activation clock; language filter on effective supported languages; explicit empty states; query-preserving canonical/hreflang; EN/RU public strings; 360px header; local-path traversal validation |
+| Остаётся | `LIVE_ROOM_GAMES` / `V_PUBLISHED_UPDATE_BLOCKED` E2E blocker; filtered-URL SEO and empty-search product policy owner decisions; non-blocking reviewer/security/QA notes |
+| Документы | `docs/foundation/ARCADE-CATALOG-RELIABILITY-AND-DISCOVERY-STAGE-001_REPORT.md`, screenshots `docs/review/ARCADE-CATALOG-RELIABILITY-AND-DISCOVERY-STAGE-001/` |
+
 ## ARCADE-P4 — hardening and first game
 
 | Поле | Значение |

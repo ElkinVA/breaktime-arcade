@@ -2,6 +2,38 @@
 
 **Дата:** 2026-11-28
 
+## Catalog reliability and discovery stage — 2026-11-28
+
+- **Status: technical closeout in progress; product acceptance pending.**
+  `ARCADE-CATALOG-RELIABILITY-AND-DISCOVERY-STAGE-001` on
+  `feature/ARCADE-HOME-DISCOVERY-001`, base `d074b4e`.
+- Code/test commits: `58b6ca4`, `9deb6b4`, `e06307c`, `1d4ac64`, `8849dee`,
+  `03e709d`; a docs-only closeout commit follows. No PR, no merge to `main`,
+  no PR #1 change.
+- Reliability root cause: the WSL host clock steps backward; step-up now has a
+  bounded clock-skew tolerance and session activation boundary tests freeze
+  the service clock. Two full fresh-DB gates at `d074b4e` were green
+  (`1409 passed, 19 skipped`, exit 0).
+- Catalog vertical: game-language filter via effective supported languages,
+  combined filters/sort/pagination/HTMX state, explicit empty states, popular
+  suggestions that respect filters, query-preserving canonical/hreflang,
+  localized EN/RU filter/card/detail/error/rating/leaderboard strings, 360px
+  header wrap and hardened local language-path overrides.
+- Full integration suite after fixes: exit 0 (expected skips). Two consecutive
+  final fresh-DB gates: gate 1 **1418 passed, 20 skipped, 1 warning, 1021.97 s,
+  exit 0**; gate 2 **1418 passed, 20 skipped, 1 warning, 867.18 s, exit 0**.
+- Full browser E2E (final HEAD): **43 passed, 1 failed in 724.90 s** — pre-existing LR-3 host-loss test
+  with the stale published dev runtime; current-source republish is rejected
+  by `V_PUBLISHED_UPDATE_BLOCKED` and a disposable id is rejected by the
+  static `LIVE_ROOM_GAMES` allowlist. No 44/44 claim and no bypass.
+- Independent code reviewer: **ACCEPT WITH RESERVATIONS**, no blockers; its
+  genre-page hreflang/query reservation was fixed in `03e709d` and re-checked
+  closed. Independent security auditor: **ACCEPT**; its control-character
+  reservation was fixed in `8849dee` and re-checked closed. Independent QA:
+  **PASS WITH RESERVATIONS** — targeted integration 168/168 exit 0, targeted
+  browser 11/11, cleanup verified; the leftover disposable dev game was
+  archived and screenshots recaptured. Product acceptance remains owner-level.
+
 ## Genre discovery milestone — 2026-11-28
 
 - **Status: Partial** — code/test closeout done; full fresh-DB gate is not

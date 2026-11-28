@@ -10,6 +10,30 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-CATALOG-RELIABILITY-AND-DISCOVERY-STAGE-001
+
+- **ID:** ARCADE-CATALOG-RELIABILITY-AND-DISCOVERY-STAGE-001.
+- **Результат:** reliability root cause (WSL host clock steps backward;
+  bounded step-up skew tolerance, frozen session activation clock); catalog
+  language filter on effective supported languages, combined filters/sort/
+  HTMX/pagination, explicit empty states with filter-respecting suggestions,
+  query-preserving canonical/hreflang, EN/RU filter/card/detail/error strings,
+  360px header wrap, generic local-path override hardening.
+- **Проверки:** full fresh-DB gates at `d074b4e` 1409/19 exit 0 twice;
+  security review closed its only reservation (C0/DEL control characters);
+  integration suite after fixes exit 0; full browser E2E 43/44 with LR-3
+  published-runtime blocker; catalog filter E2E 6/6; genre journey 2/2;
+  lint/types/check/makemigrations clean; two final fresh-DB gates **1418
+  passed, 20 skipped, exit 0** each; code review ACCEPT WITH RESERVATIONS
+  (closed), security ACCEPT (closed), independent QA PASS WITH RESERVATIONS
+  (targeted integration 168/168, targeted browser 11/11, cleanup verified).
+- **Статус:** TECHNICAL CLOSEOUT COMPLETE / QA PASS WITH RESERVATIONS;
+  product acceptance owner.
+- **Остаток:** final gates/reviews; `LIVE_ROOM_GAMES` /
+  `V_PUBLISHED_UPDATE_BLOCKED` E2E blocker; filtered-URL SEO and empty-search
+  product policy owner decisions.
+- **Дата:** 2026-11-28.
+
 ### AUTONOMY-TIMER-001 — permanent autonomous cycle
 
 - **ID:** AUTONOMY-TIMER-001.

@@ -6,6 +6,39 @@ player start-error i18n; email reset race; trusted sandbox config; owner
 checkpoint/notifications; autonomy heartbeat auth; player submit/restart
 hardening; LR-3; LR-2b; CI restore).
 
+## 0.0p. Catalog reliability and discovery stage — 2026-11-28
+
+- **Status: technical closeout in progress; product acceptance pending.**
+  `ARCADE-CATALOG-RELIABILITY-AND-DISCOVERY-STAGE-001` on
+  `feature/ARCADE-HOME-DISCOVERY-001`, base `d074b4e`.
+- Commits `58b6ca4`, `9deb6b4`, `e06307c`, `1d4ac64`, `8849dee`, `03e709d`;
+  docs closeout follows. No PR, no merge to `main`, no PR #1 change, no
+  production/staging deploy.
+- Reliability root cause: WSL host clock steps backward; bounded 5-second
+  step-up skew tolerance plus a frozen clock in the 301-second session
+  activation tests. Two full fresh-DB gates at `d074b4e`: **1409 passed,
+  19 skipped, exit 0**.
+- Catalog: game-language filter on effective supported languages, combined
+  search/genre/language/tags/mobile/duration/sort, URL/HTMX/pagination state,
+  explicit too-short/no-search/filter-empty states, filter-respecting popular
+  suggestions, query-preserving canonical and hreflang/x-default, localized
+  EN/RU public strings, 360px header wrapping, local language-path hardening.
+- Full integration suite after query-count/CRM filter test fixes: exit 0 with
+  expected skips. Independent code reviewer: **ACCEPT WITH RESERVATIONS**
+  (genre hreflang/query reservation fixed in `03e709d`); independent security
+  auditor: **ACCEPT** (control-character reservation fixed in `8849dee`).
+  Two consecutive final fresh-DB gates: gate 1 **1418 passed, 20 skipped,
+  1 warning, 1021.97 s, exit 0**; gate 2 **1418 passed, 20 skipped, 1 warning,
+  867.18 s, exit 0**. Independent QA: **PASS WITH RESERVATIONS** (168/168
+  targeted integration, 11/11 targeted browser, cleanup verified).
+- Full browser E2E (final HEAD): **43 passed, 1 failed in 724.90 s** (`LR-3` host-loss `#claim-host`
+  timeout). The published `whos_undercover_live` dev runtime predates the
+  UI; republishing current source under the canonical id is blocked by
+  `V_PUBLISHED_UPDATE_BLOCKED`, and a unique disposable id is rejected by the
+  static `LIVE_ROOM_GAMES` allowlist. Not masked, not skipped, no 44/44 claim.
+- Eight real-browser screenshots are under
+  `docs/review/ARCADE-CATALOG-RELIABILITY-AND-DISCOVERY-STAGE-001/`.
+
 ## 0.0o. Genre discovery milestone — 2026-11-28
 
 - **Status: Partial** — code/test closeout done; full fresh-DB gate is not
