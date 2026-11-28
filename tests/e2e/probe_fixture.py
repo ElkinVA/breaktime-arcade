@@ -29,6 +29,7 @@ from apps.catalog.models import (  # noqa: E402
     GameAsset,
     GameGenre,
     GameTag,
+    GameTranslation,
     GameVersion,
     Genre,
 )
@@ -51,6 +52,8 @@ PROBE_ID = "probe"
 
 
 def cleanup() -> None:
+    if not settings.DEBUG:
+        raise RuntimeError("probe_fixture cleanup is dev-only")
     game = Game.objects.filter(technical_id=PROBE_ID).first()
     if game is None:
         print("PROBE_CLEANUP=absent")
@@ -67,19 +70,30 @@ def cleanup() -> None:
     GameDailyStats.objects.filter(game=game).delete()
     GameRatingVote.objects.filter(game=game).delete()
     GameRatingAggregate.objects.filter(game=game).delete()
+    runtime_label = game.host_label.split(".", 1)[0]
+    runtime_root = ensure_root(Path(settings.ZIP_PUBLIC_RUNTIME_ROOT))
     for version in game.versions.all():
         runtime = runtime_path(
             ensure_root(Path(settings.ZIP_PUBLIC_RUNTIME_ROOT)),
             version.runtime_hash,
-            game.host_label,
+            runtime_label,
         )
-        shutil.rmtree(runtime, ignore_errors=True)
+        if runtime.exists():
+            shutil.rmtree(runtime)
+        if runtime.exists():
+            raise RuntimeError(f"probe runtime cleanup failed: {runtime}")
+        if runtime.parent.is_dir() and not any(runtime.parent.iterdir()):
+            runtime.parent.rmdir()
         package = package_path(
             ensure_root(Path(settings.ZIP_PIPELINE_STORAGE_ROOT)),
             version.package_hash,
         )
         with contextlib.suppress(OSError):
             package.unlink(missing_ok=True)
+    probe_parent = runtime_root / runtime_label
+    if probe_parent.is_dir() and not any(probe_parent.iterdir()):
+        probe_parent.rmdir()
+    GameTranslation.objects.filter(game=game).delete()
     for asset in GameAsset.objects.filter(game=game):
         with contextlib.suppress(OSError, ValueError):
             Path(asset.file.path).unlink(missing_ok=True)
@@ -98,7 +112,9 @@ def cleanup() -> None:
     genre = Genre.objects.filter(code=PROBE_ID).first()
     if (
         genre is not None
+        and fallback is not None
         and not Game.objects.filter(primary_genre=genre).exclude(pk=game.pk).exists()
+        and not GameGenre.objects.filter(genre=genre).exclude(game=game).exists()
     ):
         genre.delete()
     print("PROBE_CLEANUP=ok")

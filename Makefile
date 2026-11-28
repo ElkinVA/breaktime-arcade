@@ -85,7 +85,7 @@ probe-seed:
 > $(COMPOSE) exec -T -u 10001:10001 -e BA_RUNTIME_ROOT=/app/runtime web python scripts/publish_probe.py
 
 probe-clean:
-> $(COMPOSE) exec -T -u 1000:1000 web python tests/e2e/probe_fixture.py cleanup
+> $(COMPOSE) exec -T -u 10001:10001 web python tests/e2e/probe_fixture.py cleanup
 
 undercover-seed:
 > $(COMPOSE) exec -T web sh -c 'python games-src/whos_undercover/pack.py --output /tmp/whos_undercover-1.0.1.zip'

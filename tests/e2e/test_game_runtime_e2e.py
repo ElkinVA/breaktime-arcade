@@ -47,7 +47,10 @@ def probe_runtime() -> Iterator[None]:
         )
         yield
     finally:
-        compose_exec(["python", "tests/e2e/probe_fixture.py", "cleanup"])
+        compose_exec(
+            ["python", "tests/e2e/probe_fixture.py", "cleanup"],
+            user="10001:10001",
+        )
 
 
 @pytest.fixture(scope="module")

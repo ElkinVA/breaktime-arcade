@@ -212,7 +212,17 @@ def cleanup(state_path: Path) -> None:
             runtime.parent.rmdir()
     package_raw = raw.get("package_path")
     if package_raw:
-        Path(package_raw).unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            Path(package_raw).unlink(missing_ok=True)
+    else:
+        package_hash = raw.get("package_hash")
+        if package_hash:
+            package = package_path(
+                ensure_root(Path(settings.ZIP_PIPELINE_STORAGE_ROOT)),
+                package_hash,
+            )
+            with contextlib.suppress(OSError):
+                package.unlink(missing_ok=True)
     source_raw = raw.get("source_path")
     if source_raw:
         shutil.rmtree(Path(source_raw), ignore_errors=True)
