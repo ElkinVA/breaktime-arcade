@@ -258,6 +258,9 @@ def test_language_switcher_ignores_non_local_page_specific_path() -> None:
         "/..//evil.example/fr/",
         "/%2e%2e//evil.example/fr/",
         "/%5cevil.example/fr/",
+        "/\n//evil.example/fr/",
+        "/\t//evil.example/fr/",
+        "/\x7f/evil.example/fr/",
     ):
         assert (
             language_url(

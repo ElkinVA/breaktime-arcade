@@ -24,6 +24,11 @@ def _local_override(value: object) -> str:
     """
     if not isinstance(value, str) or not value.startswith("/") or value.startswith("//"):
         return ""
+    # WHATWG URL parsing strips ASCII tab/newline before resolving, so a
+    # control character can turn a superficially local value into //host.
+    # Reject every C0/DEL character, not only the stripped ones.
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in value):
+        return ""
     parsed = urlsplit(value)
     if parsed.scheme or parsed.netloc:
         return ""
