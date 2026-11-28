@@ -30,7 +30,11 @@
 - 16 unreferenced test runtime directories removed; published catalog is exactly
   `whos_undercover` and `whos_undercover_live`.
 - Test genres/tags: zero; test versions/assets: zero for archived prefixes.
-- 85 test accounts remain (not public); account lifecycle not changed.
+- Test accounts remain dev-only: **97** users with `e2e*`/`probe*` logins
+  (71 `e2e*`, including 3 `e2ecrm*`, plus 26 `probe*`) out of 98 local users;
+  account lifecycle/anonymisation was not changed. They are not public catalog
+  content, but E2E runs still add disposable accounts, so this stays an
+  owner-level cleanup item.
 - Full report: [ARCADE-PUBLIC-DATA-HYGIENE_REPORT.md](ARCADE-PUBLIC-DATA-HYGIENE_REPORT.md).
 
 ## 3. E2E fixture reliability

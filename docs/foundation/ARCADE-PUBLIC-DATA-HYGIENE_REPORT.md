@@ -45,9 +45,10 @@ non-reusable.
 
 - Archived `e2ecrm*`, `e2ediscovery*`, `e2efilter*`, `e2elive*` and `probe`
   Game rows remain physically by the permanent DELETE invariant.
-- E2E test accounts remain: **85** users with `e2e*`/`probe*` login prefixes
-  (63 `e2e*`, including 3 `e2ecrm*`, plus 21 `probe*`) out of 86 local users.
+- E2E test accounts remain: **97** users with `e2e*`/`probe*` login prefixes
+  (71 `e2e*`, including 3 `e2ecrm*`, plus 26 `probe*`) out of 98 local users.
   They are not public catalog content and were not deleted because account
-  lifecycle/anonymisation is a separate owner-level process.
+  lifecycle/anonymisation is a separate owner-level process. E2E runs add
+  disposable accounts, so the count grows over time until that process exists.
 - Pre-existing package/runtime files not referenced by a published version
   may remain in the dev artifact volume; no production artifact was touched.
