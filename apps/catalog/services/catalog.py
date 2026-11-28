@@ -42,6 +42,7 @@ from apps.ratings.models import GameRatingAggregate
 from apps.ratings.services.aggregates import summaries as rating_summaries
 
 SEARCH_MIN_QUERY_LENGTH = 2
+MAX_TAG_FILTERS = 32
 
 DURATION_BUCKETS = {
     "short": (0, 5),
@@ -76,7 +77,8 @@ def _tag_values(params: Any) -> tuple[str, ...]:
     else:
         value = params.get("tag")
         values = [value] if value else []
-    return tuple(str(value).strip()[:64] for value in values if str(value).strip())
+    cleaned = [str(value).strip()[:64] for value in values if str(value).strip()]
+    return tuple(cleaned[:MAX_TAG_FILTERS])
 
 
 def _language_value(params: Any) -> str:

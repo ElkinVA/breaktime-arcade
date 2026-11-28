@@ -7,6 +7,7 @@ from datetime import timedelta
 
 import pytest
 from django.core.cache import caches
+from django.http import QueryDict
 from django.test import Client, override_settings
 from django.utils import timezone
 
@@ -19,6 +20,7 @@ from apps.catalog.models import (
     Tag,
     TagTranslation,
 )
+from apps.catalog.services.catalog import MAX_TAG_FILTERS, parse_filters
 from apps.i18n.models import Language
 
 LOCMEM_CACHES = {
@@ -211,6 +213,13 @@ def test_language_filter_is_preserved_in_pagination_and_htmx_partial() -> None:
     assert "<html" not in partial_body
     assert f"/en/games/{games[24].slug}/" in partial_body
     assert "language=ru" in partial_body
+
+
+def test_repeated_tag_filters_are_bounded() -> None:
+    params = QueryDict(mutable=True)
+    params.setlist("tag", [f"tag-{index}" for index in range(MAX_TAG_FILTERS + 8)])
+
+    assert len(parse_filters(params).tags) == MAX_TAG_FILTERS
 
 
 @pytest.mark.django_db

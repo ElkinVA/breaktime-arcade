@@ -150,7 +150,7 @@ def test_fallback_uses_the_fully_filtered_result_set() -> None:
     assert 'data-testid="catalog-search-fallback"' in excluded_body
     assert "No games match your search." in excluded_body
     assert f"/en/games/{popular.slug}/" not in excluded_body
-    assert 'data-testid="catalog-filter-reset"' in excluded_body
+    assert excluded_body.count('data-testid="catalog-filter-reset"') == 1
 
 
 @pytest.mark.django_db
@@ -185,7 +185,7 @@ def test_one_character_search_does_not_trigger_the_fallback() -> None:
     assert 'data-testid="catalog-search-fallback"' not in body
     assert 'data-testid="catalog-search-too-short"' in body
     assert "Enter at least 2 characters to search." in body
-    assert 'data-testid="catalog-filter-reset"' in body
+    assert body.count('data-testid="catalog-filter-reset"') == 1
 
 
 @pytest.mark.django_db
@@ -201,7 +201,7 @@ def test_filter_with_no_results_shows_a_filter_specific_empty_state() -> None:
     assert 'data-testid="catalog-filter-empty"' in body
     assert "No games match these filters." in body
     assert f"/en/games/{game.slug}/" not in body
-    assert 'data-testid="catalog-filter-reset"' in body
+    assert body.count('data-testid="catalog-filter-reset"') == 1
 
 
 @pytest.mark.django_db
