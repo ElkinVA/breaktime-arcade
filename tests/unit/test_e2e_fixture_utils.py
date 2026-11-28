@@ -1,0 +1,82 @@
+"""Regression tests for local E2E fixture command failures."""
+
+from __future__ import annotations
+
+import subprocess
+from dataclasses import dataclass
+
+import pytest
+from tests.e2e.fixture_utils import FixtureError, compose_exec
+
+
+@dataclass
+class _Result:
+    returncode: int
+    stdout: str = ""
+    stderr: str = ""
+
+
+def test_missing_docker_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("tests.e2e.fixture_utils.shutil.which", lambda _name: None)
+
+    with pytest.raises(FixtureError, match="requires Docker"):
+        compose_exec(["manage.py", "check"])
+
+
+def test_failed_container_command_is_reported() -> None:
+    def runner(command, **kwargs):
+        return _Result(returncode=2, stdout="out", stderr="boom")
+
+    with pytest.raises(FixtureError, match="failed \\(2\\)") as exc_info:
+        compose_exec(["manage.py", "check"], docker_path="/usr/bin/docker", runner=runner)
+
+    assert "stdout: out" in str(exc_info.value)
+    assert "stderr: boom" in str(exc_info.value)
+
+
+def test_timeout_is_reported() -> None:
+    def runner(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, timeout=120)
+
+    with pytest.raises(FixtureError, match="timed out"):
+        compose_exec(["manage.py", "check"], docker_path="/usr/bin/docker", runner=runner)
+
+
+def test_success_uses_fixed_compose_command_without_shell() -> None:
+    captured: dict[str, object] = {}
+
+    def runner(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return _Result(returncode=0)
+
+    compose_exec(
+        ["python", "manage.py", "shell", "-c", "print('ok')"],
+        docker_path="/usr/bin/docker",
+        env=("BA_RUNTIME_ROOT=/app/runtime",),
+        runner=runner,
+    )
+
+    command = captured["command"]
+    assert command == [
+        "/usr/bin/docker",
+        "compose",
+        "-f",
+        "compose.yml",
+        "-f",
+        "compose.dev-lite.yml",
+        "exec",
+        "-T",
+        "--user",
+        "1000:1000",
+        "-e",
+        "BA_RUNTIME_ROOT=/app/runtime",
+        "web",
+        "python",
+        "manage.py",
+        "shell",
+        "-c",
+        "print('ok')",
+    ]
+    assert captured["kwargs"]["check"] is False
+    assert captured["kwargs"]["timeout"] == 120

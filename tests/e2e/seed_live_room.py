@@ -46,7 +46,9 @@ from apps.catalog.models import (  # noqa: E402
 from apps.gameplay.models import (  # noqa: E402
     GameDailyStats,
     GamePlayCredit,
+    GameResult,
     GameSession,
+    LeaderboardEntry,
 )
 from apps.pipeline.services.artifacts import (  # noqa: E402
     ensure_root,
@@ -81,6 +83,7 @@ def seed(state_path: Path) -> dict[str, str]:
     technical_id = f"e2elive{suffix}"
     source = _source_copy(suffix)
     package_file = source / f"{technical_id}.zip"
+    package_hash = ""
     state_written = False
     try:
         subprocess.run(  # noqa: S603 - fixed local source packer
@@ -94,6 +97,43 @@ def seed(state_path: Path) -> dict[str, str]:
         package_bytes = package_file.read_bytes()
         package_hash = hashlib.sha256(package_bytes).hexdigest()
         result = import_package(package_bytes, original_filename=package_file.name)
+        state: dict[str, str] = {
+            "technical_id": technical_id,
+            "package_hash": package_hash,
+            "source_path": str(source),
+            "created_at": timezone.now().isoformat(),
+        }
+        if result.game is not None:
+            state.update(
+                {
+                    "game_id": str(result.game.pk),
+                    "slug": result.game.slug,
+                    "host_label": result.game.host_label,
+                    "game_origin": f"{result.game.host_label}.games.test",
+                }
+            )
+        if result.version is not None:
+            runtime_dir = runtime_path(
+                ensure_root(Path(settings.ZIP_PUBLIC_RUNTIME_ROOT)),
+                result.version.runtime_hash,
+                result.game.host_label if result.game is not None else technical_id,
+            )
+            package_artifact = package_path(
+                ensure_root(Path(settings.ZIP_PIPELINE_STORAGE_ROOT)),
+                package_hash,
+            )
+            state.update(
+                {
+                    "version_id": str(result.version.pk),
+                    "runtime_hash": result.version.runtime_hash,
+                    "runtime_path": str(runtime_dir),
+                    "package_path": str(package_artifact),
+                }
+            )
+        # Persist the partial lifecycle before validation/publish. If import
+        # or publish fails, cleanup can still remove exactly these resources.
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        state_written = True
         if result.status == "rejected" or result.game is None or result.version is None:
             details = "; ".join(
                 f"{item.code}: {item.message}" for item in result.report.diagnostics[:5]
@@ -106,73 +146,76 @@ def seed(state_path: Path) -> dict[str, str]:
         published = publish_version(result.game, result.version)
         if not published.ok:
             raise RuntimeError(f"live-room publish rejected: {published.reason}")
-        runtime_hash = result.version.runtime_hash
-        runtime_dir = runtime_path(
-            ensure_root(Path(settings.ZIP_PUBLIC_RUNTIME_ROOT)),
-            runtime_hash,
-            result.game.host_label,
-        )
-        package_artifact = package_path(
-            ensure_root(Path(settings.ZIP_PIPELINE_STORAGE_ROOT)),
-            package_hash,
-        )
-        state: dict[str, str] = {
-            "game_id": str(result.game.pk),
-            "version_id": str(result.version.pk),
-            "technical_id": result.game.technical_id,
-            "slug": result.game.slug,
-            "host_label": result.game.host_label,
-            "game_origin": f"{result.game.host_label}.games.test",
-            "runtime_hash": runtime_hash,
-            "package_hash": package_hash,
-            "runtime_path": str(runtime_dir),
-            "package_path": str(package_artifact),
-            "source_path": str(source),
-            "created_at": timezone.now().isoformat(),
-        }
         state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-        state_written = True
         print("LIVE_SEED=" + json.dumps(state))
         return state
+    except Exception:
+        if not state_written:
+            state_path.write_text(
+                json.dumps(
+                    {
+                        "technical_id": technical_id,
+                        "package_hash": package_hash,
+                        "source_path": str(source),
+                        "created_at": timezone.now().isoformat(),
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            state_written = True
+        raise
     finally:
         if source.exists() and not state_written:
             shutil.rmtree(source, ignore_errors=True)
 
 
 def cleanup(state_path: Path) -> None:
+    if not state_path.exists():
+        print("LIVE_CLEANUP=absent")
+        return
     raw: dict[str, Any] = json.loads(state_path.read_text(encoding="utf-8"))
-    game_id = raw["game_id"]
-    version_id = raw["version_id"]
-    runtime = Path(raw["runtime_path"])
-    package = Path(raw["package_path"])
-    source = Path(raw["source_path"])
-    rooms = list(Room.objects.filter(game_id=game_id).values_list("id", flat=True))
-    if rooms:
-        RoomCreateRequest.objects.filter(room_id__in=rooms).delete()
-        Room.objects.filter(pk__in=rooms).delete()
-    GameSession.objects.filter(game_id=game_id).delete()
-    GamePlayCredit.objects.filter(game_id=game_id).delete()
-    GameDailyStats.objects.filter(game_id=game_id).delete()
-    for asset in GameAsset.objects.filter(game_id=game_id):
-        with contextlib.suppress(OSError, ValueError):
-            Path(asset.file.path).unlink(missing_ok=True)
-        asset.delete()
-    GameTranslation.objects.filter(game_id=game_id).delete()
-    GameGenre.objects.filter(game_id=game_id).delete()
-    GameTag.objects.filter(game_id=game_id).delete()
-    game = Game.objects.filter(pk=game_id).first()
+    game_id = raw.get("game_id")
+    version_id = raw.get("version_id")
+    game = Game.objects.filter(pk=game_id).first() if game_id else None
     if game is not None:
+        rooms = list(Room.objects.filter(game=game).values_list("id", flat=True))
+        if rooms:
+            RoomCreateRequest.objects.filter(room_id__in=rooms).delete()
+            Room.objects.filter(pk__in=rooms).delete()
+        LeaderboardEntry.objects.filter(game=game).delete()
+        sessions = GameSession.objects.filter(game=game)
+        GameResult.objects.filter(session__in=sessions).delete()
+        sessions.delete()
+        GamePlayCredit.objects.filter(game=game).delete()
+        GameDailyStats.objects.filter(game=game).delete()
+        for asset in GameAsset.objects.filter(game=game):
+            with contextlib.suppress(OSError, ValueError):
+                Path(asset.file.path).unlink(missing_ok=True)
+            asset.delete()
+        GameTranslation.objects.filter(game=game).delete()
+        GameGenre.objects.filter(game=game).delete()
+        GameTag.objects.filter(game=game).delete()
         game.current_version = None
         game.save(update_fields=["current_version"])
-    GameVersion.objects.filter(pk=version_id).delete()
+    if version_id:
+        GameVersion.objects.filter(pk=version_id).delete()
     if game is not None:
         game.status = Game.STATUS_ARCHIVED
         game.save(update_fields=["status"])
-    shutil.rmtree(runtime, ignore_errors=True)
-    if runtime.parent.is_dir() and not any(runtime.parent.iterdir()):
-        runtime.parent.rmdir()
-    package.unlink(missing_ok=True)
-    shutil.rmtree(source, ignore_errors=True)
+    runtime_raw = raw.get("runtime_path")
+    if runtime_raw:
+        runtime = Path(runtime_raw)
+        shutil.rmtree(runtime, ignore_errors=True)
+        if runtime.parent.is_dir() and not any(runtime.parent.iterdir()):
+            runtime.parent.rmdir()
+    package_raw = raw.get("package_path")
+    if package_raw:
+        Path(package_raw).unlink(missing_ok=True)
+    source_raw = raw.get("source_path")
+    if source_raw:
+        shutil.rmtree(Path(source_raw), ignore_errors=True)
     state_path.unlink(missing_ok=True)
     print("LIVE_CLEANUP=ok")
 

@@ -13,9 +13,11 @@ import json
 import os
 import re
 import uuid
+from collections.abc import Iterator
 
 import pytest
 from playwright.sync_api import Browser, Page, expect, sync_playwright
+from tests.e2e.fixture_utils import compose_exec
 
 BASE_URL = os.environ.get("BA_E2E_BASE_URL", "https://portal.test:8443").rstrip("/")
 
@@ -26,6 +28,26 @@ if os.environ.get("BA_E2E") != "1":
         "BA_E2E не включён; задайте BA_E2E=1 и BA_E2E_BASE_URL",
         allow_module_level=True,
     )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def probe_runtime() -> Iterator[None]:
+    """Seed the test-only probe before the module and archive it afterwards.
+
+    The fixture owns the whole lifecycle so a failed test cannot leave a
+    published probe game in the dev catalog. Cleanup is idempotent and only
+    targets the fixed ``probe`` technical id.
+    """
+    try:
+        compose_exec(["python", "manage.py", "probe_seed"])
+        compose_exec(
+            ["python", "scripts/publish_probe.py"],
+            user="10001:10001",
+            env=("BA_RUNTIME_ROOT=/app/runtime",),
+        )
+        yield
+    finally:
+        compose_exec(["python", "tests/e2e/probe_fixture.py", "cleanup"])
 
 
 @pytest.fixture(scope="module")

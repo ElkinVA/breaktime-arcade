@@ -10,7 +10,7 @@ PYU     := $(COMPOSE) exec -T $(AS_USER) web python
 PYTHON  ?= .venv/bin/python
 
 .PHONY: help env certs staging-up staging-down staging-reset staging-status staging-logs backup restore-check assets lock build up down restart ps logs migrate makemigrations \
-        superuser shell psql test test-fresh e2e js-check js-test probe-seed undercover-seed undercover-live-seed coverage lint fmt types check dump clean clean-caches precommit-install
+        superuser shell psql test test-fresh e2e js-check js-test probe-seed probe-clean undercover-seed undercover-live-seed coverage lint fmt types check dump clean clean-caches precommit-install
 
 help:
 > @grep -E '^[a-z-]+:' Makefile | sed 's/:.*//' | sort
@@ -83,6 +83,9 @@ probe-seed:
 > $(PY) manage.py collectstatic --noinput
 > $(COMPOSE) exec -T web chmod -R u+rwX,g+rX,o+rX /app/staticfiles
 > $(COMPOSE) exec -T -u 10001:10001 -e BA_RUNTIME_ROOT=/app/runtime web python scripts/publish_probe.py
+
+probe-clean:
+> $(COMPOSE) exec -T -u 1000:1000 web python tests/e2e/probe_fixture.py cleanup
 
 undercover-seed:
 > $(COMPOSE) exec -T web sh -c 'python games-src/whos_undercover/pack.py --output /tmp/whos_undercover-1.0.1.zip'

@@ -1,0 +1,58 @@
+"""Small, testable helpers for the local browser-E2E fixtures."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+COMPOSE_ARGS = ("compose", "-f", "compose.yml", "-f", "compose.dev-lite.yml")
+
+
+class FixtureError(RuntimeError):
+    """An E2E fixture command could not run or did not succeed."""
+
+
+def compose_exec(
+    args: Sequence[str],
+    *,
+    user: str = "1000:1000",
+    env: Sequence[str] = (),
+    timeout: int = 120,
+    runner: Callable[..., Any] = subprocess.run,
+    docker_path: str | None = None,
+) -> Any:
+    """Run one fixed command in the dev ``web`` container.
+
+    E2E setup must fail visibly when Docker, the container or `manage.py shell`
+    is unavailable; silently continuing would run tests against a dirty stack.
+    """
+    docker = docker_path or shutil.which("docker")
+    if docker is None:
+        raise FixtureError("BA_E2E requires Docker for the local dev stack fixture")
+    command = [docker, *COMPOSE_ARGS, "exec", "-T", "--user", user]
+    for item in env:
+        command.extend(["-e", item])
+    command.extend(["web", *args])
+    try:
+        completed = runner(
+            command,
+            cwd=ROOT,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise FixtureError(f"E2E fixture command timed out after {timeout}s: {args[0]}") from exc
+    if completed.returncode != 0:
+        stdout = str(getattr(completed, "stdout", ""))[-2000:]
+        stderr = str(getattr(completed, "stderr", ""))[-2000:]
+        raise FixtureError(
+            f"E2E fixture command failed ({completed.returncode}): {args[0]}\n"
+            f"stdout: {stdout}\nstderr: {stderr}"
+        )
+    return completed
