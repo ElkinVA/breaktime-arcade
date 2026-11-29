@@ -54,11 +54,12 @@
   1228.19 s**. The reuse-db gate retains two false failures from missing
   `i18n.0021` test data; this is a P2 test-infrastructure issue.
 - `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001` is completed with reviewer and
-  security ACCEPT. Next category-A work is
-  `ARCADE-BACKUP-OFFSITE-001` (encrypted off-site backup code/tests; real
-  target/passphrase remain owner-provided). Queue: **54 COMPLETED / 20
-  BLOCKED / 2 READY**. No new AI HQ features, throttle experiments or
-  automatic unrelated READY consumption while the website plan is active.
+  security ACCEPT. Next category-A work `ARCADE-BACKUP-OFFSITE-001`
+  (encrypted off-site backup code/tests; real target/passphrase remain
+  owner-provided) is now **RUNNING** (timer-triggered at 21:45:28 MSK).
+  Queue: **55 COMPLETED / 19 BLOCKED / 1 RUNNING**. No new AI HQ features,
+  throttle experiments or automatic unrelated READY consumption while the
+  website plan is active.
 
 ## Real logging handler failure — implemented 2026-11-29
 

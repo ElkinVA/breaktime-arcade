@@ -57,12 +57,11 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   exit 0, 1228.19 s**. The reuse-db gate still has two false card failures
   from missing `i18n.0021` seed data; that is a P2 test-infrastructure
   reliability item, not a product failure.
-- Current queue is paused for reorientation; only selected website A work is
-  eligible until the owner answers the P0 questions. Queue is **54
-  COMPLETED / 20 BLOCKED / 2 READY**; the next category-A task is
-  `ARCADE-BACKUP-OFFSITE-001`; the prior non-website eventLog, accounts-E2E and
-  rating-E2E tasks were deferred, not deleted. No AI HQ expansion, automatic unrelated
-  READY consumption, or rate changes.
+- Queue: **55 COMPLETED / 19 BLOCKED / 1 RUNNING**. The next category-A task
+  `ARCADE-BACKUP-OFFSITE-001` started timer-triggered at 21:45:28 MSK; the
+  prior non-website eventLog, accounts-E2E and rating-E2E tasks were deferred,
+  not deleted. No AI HQ expansion, automatic unrelated READY consumption, or
+  rate changes.
 
 ## 0.0y. Real logging handler failure — implemented 2026-11-29
 
