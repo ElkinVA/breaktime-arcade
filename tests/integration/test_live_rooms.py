@@ -1081,6 +1081,56 @@ def test_room_read_ip_secondary_throttle_is_isolated() -> None:
 
 
 @pytest.mark.django_db
+def test_room_read_ip_throttle_allows_1799_and_denies_1800() -> None:
+    lobby = _lobby()
+    room_id = str(lobby["room_id"])
+    client = lobby["player"][0]
+    key = "throttle_rooms_read_ip:127.0.0.1"
+    try:
+        caches["throttle"].set(key, [time.time()] * 1799, timeout=3600)
+        assert client.get(f"{API}/{room_id}").status_code == 200
+    finally:
+        caches["throttle"].delete(key)
+    try:
+        caches["throttle"].set(key, [time.time()] * 1800, timeout=3600)
+        denied = client.get(f"{API}/{room_id}")
+        assert denied.status_code == 429
+        assert denied.json()["code"] == "E_RATE_LIMIT"
+    finally:
+        caches["throttle"].delete(key)
+
+
+@pytest.mark.django_db
+def test_room_read_and_command_fail_open_when_throttle_cache_is_down(monkeypatch) -> None:
+    from redis.exceptions import RedisError
+
+    from apps.gameplay.api import throttling
+
+    lobby = _lobby()
+    room_id = str(lobby["room_id"])
+    client, csrf, _ = lobby["player"]
+    version = int(lobby["version"])
+
+    def failing_cache(self):
+        raise RedisError("throttle cache unavailable")
+
+    monkeypatch.setattr(throttling.ThrottleCacheMixin, "cache", property(failing_cache))
+
+    read = client.get(f"{API}/{room_id}")
+    assert read.status_code == 200
+
+    command = _command(
+        client,
+        csrf,
+        room_id,
+        command="ready",
+        payload={"ready": True},
+        version=version,
+    )
+    assert command.status_code == 200, command.content
+
+
+@pytest.mark.django_db
 def test_room_read_subject_primary_bucket_still_applies() -> None:
     lobby = _lobby()
     room_id = str(lobby["room_id"])
