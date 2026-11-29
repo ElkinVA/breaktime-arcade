@@ -43,8 +43,11 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 - The WSL timer actually triggered the 15:00 and 15:30 slots (the latter
   started 15:29:13 within `AccuracySec=1min`); the 15:00 run completed the
   command-load task at 15:23:46 and the 15:29 run completed the logger guard
-  at 15:47:33. The timer was paused at 15:48:29 for this closeout; it remains
-  enabled and will be re-enabled after the docs commit.
+  at 15:47:33. The timer was paused at 15:48:29 for this closeout, the
+  closeout commit `b127409` was pushed to the feature branch, and the timer
+  was re-enabled at 15:57:13 with `ActiveState=active`, `SubState=waiting`
+  and `NextElapse=16:00:00 MSK`; it was paused again at 15:57:24 only to
+  record this evidence and then re-enabled.
 
 ## 0.0v. Bounded room-throttle denial logs — 2026-11-29
 

@@ -144,8 +144,11 @@
   **15:47:38**; the queue had no READY task, so the run entered the
   empty-queue architect path. The timer was stopped at **15:48:29** and that
   unfinished run was stopped at **15:50:28** for the documentation/registry
-  integration; the timer remains enabled and will be re-enabled after the
-  closeout commit. This is a maintenance pause, not a schedule change.
+  integration. The closeout commit `b127409` was pushed to the feature branch;
+  the timer was re-enabled at **15:57:13** and showed
+  `ActiveState=active`, `SubState=waiting`, `NextElapse=16:00:00 MSK`. It was
+  paused again at 15:57:24 only to record this evidence, then re-enabled.
+  This is a maintenance pause, not a schedule change.
 - Enabling the original timer produced `SubState=elapsed` with
   `NextElapse=infinity`: `OnBootSec`/`OnUnitActiveSec` were already in the
   past, so the timer would not fire. The canonical timer now also has

@@ -85,7 +85,7 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 | Область | `.autonomy/state.json`, R-074/R-075, docs |
 | Итоговый статус | **3 READY, 15 BLOCKED, 50 COMPLETED (queue 3/15/50); observability + counter + log-bounding + hardening + command-load + log-guard completed with QA/reviewer/security evidence** |
 | Доказательства | COMPLETED: command-load `fe50b6c` (QA PASS/reviewer ACCEPT/security ACCEPT 4 minor) and log-guard `f0589512` (QA PASS/reviewer ACCEPT 1 minor/security ACCEPT 2 minor + 1 informational); READY tests/docs-only: `ARCADE-ROOM-THROTTLE-COMMAND-MULTI-ROOM-001`, `ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001`, `ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001`; BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (production topology/trusted proxies/XFF/config generation/verification target absent), `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` (Sentry optional, `SENTRY_DSN` empty, alert routing/owner/SLO absent); queue counts 3/15/50 |
-| Остаётся | Timer re-enable after closeout, next READY run/journal/QA/review evidence, log-guard security verdict, затем решение владельца по rates/production-параметрам; R-074/R-075 open |
+| Остаётся | Timer re-enabled; next READY run/journal/QA/review evidence, затем решение владельца по rates/production-параметрам; R-074/R-075 open; log-guard security verdict closed ACCEPT |
 | Документы | `docs/status/BACKLOG.md`, `docs/risks/RISK_REGISTER.md`, `docs/tasks/TASK_HISTORY.md` |
 
 ## AUTONOMY-WSL-UNITS-001
