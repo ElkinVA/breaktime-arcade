@@ -224,6 +224,7 @@ Telegram Dev Control). Записи ниже не отменяют продук�
 | C-TASK-003 | Не выполнять `git add`, не создавать коммиты, не изменять Git index | BA-DOC-001 |
 | C-TASK-004 | Изменять только четыре разрешённых документа; не изменять `AUDIT_REGISTER.md` и `RISK_REGISTER.md`; не создавать новые документы и архив; не затрагивать AI Dev, staging/production; не выполнять `git add`/коммиты; не изменять Git index; не удалять и не перемещать файлы | BA-DOC-001-FIX-01 |
 | C-TASK-005 | Не восстанавливать и не выдумывать содержание отсутствующих BA-SDK-1.1 и BA-ENV-1.1; не выбирать эталонный вариант BA-GAME-2.2 | BA-DOC-001 и последующие задачи до получения оригиналов |
+| C-TASK-006 | R-074 и R-075 остаются OPEN; не менять `rooms_read_ip`/`rooms_command_ip`; in-memory replay и рекомендации не выдавать за production/CGNAT-измерение; новые READY-задачи — только безопасные tests/docs-изменения без product policy, secrets и production-инфраструктуры | Прямое указание владельца 2026-11-29 по command-load/logger guard |
 
 `C-TASK-005` — историческое ограничение BA-DOC-001. После `OD-AUTONOMY-006`
 Architect уполномочен закрыть внутренние контракты; решение зафиксировано в
@@ -346,6 +347,16 @@ R-075 fail-open подтверждён для read+command, цепочка IP п
 dev/e2e/staging, но production nginx template пуст. Оба риска остаются
 открытыми; подробности —
 `docs/foundation/ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001_R074_R075_VERIFICATION.md`.
+
+Дополнительно 2026-11-29 (technical evidence, не product acceptance):
+command replay `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001` (`fe50b6c`) показал
+61/61/0/0, 1200/1200/0/0 и 1440/1200/0/240; IP-бакет `rooms_command_ip`
+срабатывает раньше 12×120/min subject caps, rates не менялись, QA/reviewer/
+security evidence получены. Logger guard
+`ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001` (`f0589512`) защищает fail-open от
+падения logging handler/formatter; QA PASS, reviewer ACCEPT, security ACCEPT
+(2 minor, 1 informational). R-074/R-075 остаются OPEN; рекомендации по rates
+и production-параметрам — только решение владельца.
 
 ## Неразрешённые вопросы
 

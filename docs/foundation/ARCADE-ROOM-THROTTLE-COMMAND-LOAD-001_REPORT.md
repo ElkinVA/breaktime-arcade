@@ -1,11 +1,14 @@
 # ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001 — report
 
-**Date:** 2026-11-29. **Status:** IMPLEMENTED (candidate) — trusted sandbox
-checks, QA and independent review run by the orchestrator after developer
-handoff; this report does not claim those results. **Limits unchanged:**
+**Date:** 2026-11-29. **Status:** COMPLETED (technical, `fe50b6c`,
+timer-triggered) — trusted sandbox checks, QA PASS, independent reviewer
+ACCEPT with no findings, independent security audit ACCEPT with four
+minor/informational findings. Not owner-accepted. **Limits unchanged:**
 `rooms_command` (120/min) and `rooms_command_ip` (1200/min) stay exactly as
 shipped. No schema, permission, CSRF, CSP, fail-open or external alert
-configuration change.
+configuration change. Models: developer `deepseek-flash[1m]`; QA
+`deepseek-flash`; independent reviewer `deepseek-v4-pro`; independent
+security-auditor (Pro).
 
 This task adds the command-rate evidence requested by R-074/R-075: a
 deterministic, event-driven replay of the real Live Room command throttle
@@ -76,6 +79,13 @@ aggregate before the shared IP cap denies. The crossover lies between the
 `ip_boundary_events` (100/min/player, all allowed) and `subject_cap_envelope`
 (120/min/player, 240 IP denials) profiles.
 
+The replay counts logical throttle denials; it does not itself issue HTTP
+requests. Actual HTTP 429 responses and `Retry-After` are covered by the
+existing integration tests for room read, command-IP and leave-IP paths
+(`tests/integration/test_live_rooms.py`). Command-subject HTTP 429 coverage is
+a separate queued READY task; this report does not claim it was exercised in
+this module.
+
 ## 3. Recommendation (not applied in this task)
 
 | Scope | Shipped | Replay result | Recommendation |
@@ -123,12 +133,18 @@ Changed:
 - Task status entries in `docs/handoff/NOW.md`, `docs/status/BACKLOG.md`,
   `docs/status/PROJECT_STATUS.md` and `docs/tasks/TASK_HISTORY.md`.
 
-Verification status: the model sandbox has no Docker socket/host paths and
-must not run pytest/ruff/mypy. The orchestrator runs the trusted sandbox
-checks (full pytest, `ruff check`, `ruff format --check`, `mypy`,
-`makemigrations --check --dry-run`) on the committed candidate and passes the
-evidence to QA. This report does not claim those results; no schema or
-migration change is expected.
+Verification status: the model sandbox did not run pytest/ruff/mypy. The
+orchestrator trusted sandbox ran on the committed candidate `fe50b6c`: full
+pytest exit 0 (one pre-existing zip duplicate-name warning and one
+pre-existing skip), `ruff check`/`ruff format --check` exit 0 (540 files),
+`mypy` exit 0 (414 source files), `makemigrations --check --dry-run` exit 0
+(“No changes detected”), and JS 47/47. QA PASS; independent reviewer ACCEPT
+with no findings; independent security audit ACCEPT with four
+minor/informational findings (logical-vs-HTTP 429 clarity, module-local
+telemetry fixture isolation, one synthetic offset identity token, and the
+pre-existing untracked file that must not be committed). Targeted
+`tests/unit/test_room_command_throttle_load_replay.py`: 8 tests collected,
+8 passed, exit 0 in the host venv. No schema or migration change.
 
 ## 7. Known limitations
 
@@ -144,3 +160,7 @@ migration change is expected.
   same 1200/min command IP cap and would be shadowed sooner.
 - No rate, policy, alert or dashboard change is included; the recommendation
   requires an owner decision before any limit is edited.
+- The exactly-one-event assertion relies on the root autouse telemetry reset
+  fixture in `tests/conftest.py`; running this module under a different
+  conftest root would need a module-local reset. This is a test-isolation
+  robustness note, not a product defect.

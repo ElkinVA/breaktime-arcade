@@ -11,6 +11,28 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Детерминированно измерить command-rate headroom одной полной комнаты за одним IP и проверить, не срабатывает ли `rooms_command_ip` раньше subject caps |
+| Область | `tests/unit/test_room_command_throttle_load_replay.py`, отчёт и status-документы; product code/settings/rates не менялись |
+| Итоговый статус | **COMPLETED (technical, `fe50b6c`, timer-triggered) / QA PASS / REVIEWER ACCEPT (no findings) / SECURITY AUDIT ACCEPT (4 minor/informational); not owner-accepted; R-074 OPEN** |
+| Доказательства | Replay реальных `RoomSubjectRateThrottle`+`RoomCommandIpRateThrottle`, rates из settings, fake clock: `round_phase_events` 61/61/0/0, `ip_boundary_events` 1200/1200/0/0, `subject_cap_envelope` 1440/1200/0/**240**; 1200/min IP bind ранее 12×120/min subject caps; trusted full pytest/ruff/mypy/makemigrations/JS exit 0; identity-free; fail-open/rates unchanged; security minors: logical-vs-HTTP 429 clarity, module-local fixture isolation, offset token, untracked file must not be committed |
+| Остаётся | Logical counts ≠ HTTP/CGNAT load test; actual HTTP 429/`Retry-After` в существующих integration tests; command-subject HTTP и multi-room replay вынесены в READY; owner decision по rates; R-074 open |
+| Документы | `docs/foundation/ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001_REPORT.md`, `docs/status/BACKLOG.md`, R-074 |
+
+## ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Не дать падению logging handler/formatter выйти из `allow_request` и превратить fail-open в 500; это follow-up security M1, не дубль hardening |
+| Область | `apps/gameplay/api/throttling.py`, `tests/unit/test_throttle_failopen_counter.py`, отчёт/status |
+| Итоговый статус | **COMPLETED (technical, `f0589512`, timer-triggered) / QA PASS / REVIEWER ACCEPT (1 minor) / SECURITY AUDIT ACCEPT (2 minor, 1 informational); not owner-accepted; R-075 OPEN** |
+| Доказательства | `contextlib.suppress(Exception)` вокруг rate-limited `logger.error`; exact counter и fail-open/fail-closed решения не изменены; logging вне lock; tests с raising logger: fail-open True/delta 2, fail-closed False/delta 1, один bounded event, lock не удерживается, identity/exception text отсутствуют; trusted full pytest/ruff/mypy/makemigrations/JS exit 0; no rate/schema/permission/CSRF/CSP/alert change |
+| Остаётся | Process-local/no-alert residual; R-075 open; monitoring BLOCKED; real-handler test вынесен в READY |
+| Документы | `docs/foundation/ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001_REPORT.md`, `docs/status/BACKLOG.md`, R-075 |
+
 ## ARCADE-THROTTLE-FAILOPEN-HARDENING-001
 
 | Поле | Значение |
@@ -19,7 +41,7 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 | Область | `apps/gameplay/api/throttling.py`, `apps/core/logging.py`, `tests/unit/test_throttle_failopen_counter.py` |
 | Итоговый статус | **COMPLETED (technical, `b3b1e75`, timer-triggered) / QA PASS / REVIEWER ACCEPT / SECURITY AUDIT ACCEPT (3 minor); not owner-accepted** |
 | Доказательства | Timestamp под counter lock; OSError + 32-thread tests (все failures посчитаны, один bounded log); whitelist comment; full pytest/ruff/mypy/makemigrations/JS exit 0; QA pass; reviewer accept; security accept (logger-handler guard follow-up, window/per-process and boot-window minors); no identity/secret or policy change |
-| Остаётся | Follow-up `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001` READY; process-local/no-alert residuals; monitoring BLOCKED; R-075 open |
+| Остаётся | Follow-up `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001` COMPLETED `f0589512` (security ACCEPT); process-local/no-alert residuals; monitoring BLOCKED; R-075 open |
 | Документы | `docs/foundation/ARCADE-THROTTLE-FAILOPEN-HARDENING-001_REPORT.md`, `docs/status/BACKLOG.md`, R-075 |
 
 ## ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001
@@ -61,9 +83,9 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 |---|---|
 | Цель | Превратить R-074/R-075 в проверяемые READY/BLOCKED задачи без изменения лимитов и без доступа к неподтверждённой production-инфраструктуре |
 | Область | `.autonomy/state.json`, R-074/R-075, docs |
-| Итоговый статус | **2 READY, 2 BLOCKED, 48 COMPLETED (queue 2/15/48); observability + counter + log-bounding + hardening completed with QA/reviewer/security accept** |
-| Доказательства | READY: `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`, `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001`; BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (production topology/trusted proxies/XFF/config generation/verification target absent), `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` (Sentry optional, `SENTRY_DSN` empty, alert routing/owner/SLO absent); hardening COMPLETED `b3b1e75` with QA/reviewer/security accept; queue counts 2/15/48 |
-| Остаётся | Запуск READY-задачи через orchestrator, journal/QA/review evidence, затем решение владельца по production-параметрам |
+| Итоговый статус | **3 READY, 15 BLOCKED, 50 COMPLETED (queue 3/15/50); observability + counter + log-bounding + hardening + command-load + log-guard completed with QA/reviewer/security evidence** |
+| Доказательства | COMPLETED: command-load `fe50b6c` (QA PASS/reviewer ACCEPT/security ACCEPT 4 minor) and log-guard `f0589512` (QA PASS/reviewer ACCEPT 1 minor/security ACCEPT 2 minor + 1 informational); READY tests/docs-only: `ARCADE-ROOM-THROTTLE-COMMAND-MULTI-ROOM-001`, `ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001`, `ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001`; BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (production topology/trusted proxies/XFF/config generation/verification target absent), `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` (Sentry optional, `SENTRY_DSN` empty, alert routing/owner/SLO absent); queue counts 3/15/50 |
+| Остаётся | Timer re-enable after closeout, next READY run/journal/QA/review evidence, log-guard security verdict, затем решение владельца по rates/production-параметрам; R-074/R-075 open |
 | Документы | `docs/status/BACKLOG.md`, `docs/risks/RISK_REGISTER.md`, `docs/tasks/TASK_HISTORY.md` |
 
 ## AUTONOMY-WSL-UNITS-001

@@ -11,6 +11,47 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001 (completed via timer, 2026-11-29)
+
+- **ID:** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`.
+- **Результат:** детерминированный event-driven replay
+  (`tests/unit/test_room_command_throttle_load_replay.py`) реальных
+  `RoomSubjectRateThrottle` (`rooms_command`, 120/min) и
+  `RoomCommandIpRateThrottle` (`rooms_command_ip`, 1200/min) для одной полной
+  комнаты 12 игроков за одним IP; ставки читаются из settings, fake clock,
+  без polling loop. Измерено: `round_phase_events` 61/61/0/0,
+  `ip_boundary_events` 1200/1200/0/0, `subject_cap_envelope`
+  1440 offered/1200 allowed/0 subject 429/**240 IP 429**. IP-бакет 1200/min
+  срабатывает раньше 12 × 120/min subject caps при >100 командах/мин/игрока.
+  Рекомендация (не применена): минимум 1440/min, предпочтительно 1800/min;
+  лимиты, policy, permissions, CSRF, CSP и fail-open не менялись.
+- **Статус:** **COMPLETED (technical, `fe50b6c`, timer-triggered); QA PASS;
+  reviewer ACCEPT (no findings); security audit ACCEPT (4
+  minor/informational); not owner-accepted; R-074 OPEN.** Trusted sandbox:
+  full pytest exit 0, ruff/format 540 files, mypy 414 files, makemigrations
+  No changes, JS 47/47. Logical 429 counts, not an HTTP/CGNAT load test;
+  actual HTTP 429/`Retry-After` remains in existing integration tests.
+  Отчёт: `docs/foundation/ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001_REPORT.md`.
+
+### ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001 (completed via timer, 2026-11-29)
+
+- **ID:** `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001`.
+- **Результат:** rate-limited `logger.error` в
+  `apps/gameplay/api/throttling.py` обёрнут в
+  `contextlib.suppress(Exception)`, поэтому падение handler/formatter не
+  выходит из `_record_throttle_failure` -> `allow_request` и не превращает
+  отказ cache в 500. Точный counter и fail-open/fail-closed решения не
+  изменены; логирование остаётся вне lock; `Exception`, не `BaseException`,
+  сохраняет прерывания. Два теста с raising logger: fail-open True/delta 2,
+  fail-closed False/delta 1, один bounded event, lock не удерживается,
+  identity/exception text отсутствуют. Это follow-up security M1, не дубль
+  hardening `b3b1e75`.
+- **Статус:** **COMPLETED (technical, `f0589512`, timer-triggered); QA PASS;
+  reviewer ACCEPT (1 minor); security audit ACCEPT (2 minor, 1 informational);
+  not owner-accepted; R-075 OPEN.** Trusted sandbox: full pytest exit 0, ruff/format 540 files,
+  mypy 414 files, makemigrations No changes, JS 47/47. Отчёт:
+  `docs/foundation/ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001_REPORT.md`.
+
 ### ARCADE-THROTTLE-FAILOPEN-HARDENING-001 (completed via timer, 2026-11-29)
 
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-HARDENING-001`.
@@ -81,18 +122,50 @@ player start-error i18n, email reset race, trusted sandbox).
   (technical, `1faf31c`)**; QA pass + reviewer accept + security audit accept.
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-HARDENING-001` — **COMPLETED
   (technical, `b3b1e75`)**; QA pass + reviewer accept + security audit accept.
-- **ID:** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001` — **IMPLEMENTED
-  (candidate; orchestrator checks/QA/review pending)**; deterministic
-  event-driven command replay: one full room 61/61/0/0, IP boundary
-  1200/1200/0/0, subject envelope 1440/1200/0/240 (IP binds before the
-  12×120/min subject caps); recommendation only, no rate change.
-- **ID:** `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001` — **READY**; guard
-  `logger.error` so handler/formatter failure cannot escape `allow_request`.
+- **ID:** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001` — **COMPLETED
+  (technical, `fe50b6c`)**; deterministic event-driven command replay: one
+  full room 61/61/0/0, IP boundary 1200/1200/0/0, subject envelope
+  1440/1200/0/240 (IP binds before the 12×120/min subject caps);
+  recommendation only, no rate change; QA PASS/reviewer ACCEPT/security
+  ACCEPT (4 minor/informational).
+- **ID:** `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001` — **COMPLETED
+  (technical, `f0589512`)**; `contextlib.suppress(Exception)` around the
+  rate-limited `logger.error`; exact counter and decisions unchanged; QA
+  PASS/reviewer ACCEPT (1 minor); security ACCEPT (2 minor, 1 informational).
+- **ID:** `ARCADE-ROOM-THROTTLE-COMMAND-MULTI-ROOM-001` — **READY**;
+  deterministic 2/3-room command replay behind one IP, exact counts,
+  recommendation only; tests/docs only.
+- **ID:** `ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001` — **READY**;
+  actual HTTP 429/`Retry-After` for command subject bucket, different-IP
+  bypass and identity-free telemetry; tests/docs only.
+- **ID:** `ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001` — **READY**; real
+  logging handler/formatter failure test, complementing the mocked guard.
 - **ID:** `ARCADE-PRODUCTION-PROXY-TRUST-001` — **BLOCKED**; production
   topology/trusted proxies/XFF/config generation/staging-like target absent.
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` — **BLOCKED**; Sentry
   DSN/alert destination/owner/SLO absent.
-- **Статус:** queue 2 READY / 15 BLOCKED / 48 COMPLETED; READY ≠ ACCEPTED.
+- **Статус:** queue **3 READY / 15 BLOCKED / 50 COMPLETED**; READY ≠
+  ACCEPTED. New READY cards are tests/docs-only and require no rate,
+  product-policy, permission, secret or production-infrastructure change.
+
+### READY queue expansion — 2026-11-29
+
+- **`ARCADE-ROOM-THROTTLE-COMMAND-MULTI-ROOM-001`** — цель: измерить
+  aggregate command headroom 2/3 полных комнат за одним IP; scope: tests/docs;
+  deps: `fe50b6c`; acceptance: exact counts 2×1200/3×1200 all allowed,
+  2×2400/3×3600 with 0 subject 429 and IP 1200/2400, identity-free, full
+  checks; risks: synthetic in-memory, no CGNAT; permissions: tests/docs only.
+- **`ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001`** — цель: actual HTTP
+  429/`Retry-After` для command subject bucket; scope: integration test;
+  deps: `fe50b6c`; acceptance: 429/`E_RATE_LIMIT`/header, telemetry
+  `scope=rooms_command`,`layer=subject`, no identity, different IP cannot
+  bypass, cache cleanup; risks: fixture/cache-key complexity; permissions:
+  tests/docs only.
+- **`ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001`** — цель: real logging
+  handler/formatter failure, not a mocked logger; scope: unit test; deps:
+  `f0589512`; acceptance: no exception escapes, fail-open True/fail-closed
+  False, exact counter, bounded event, state restored in `finally`; risks:
+  logging global state/flakiness; permissions: tests/docs only.
 
 ### AUTONOMY-WSL-UNITS-001
 

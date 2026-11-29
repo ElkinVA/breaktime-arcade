@@ -2,10 +2,13 @@
 
 **Дата:** 2026-11-29
 
-## Live Room command-load replay — implemented 2026-11-29 (candidate)
+## Live Room command-load replay — completed 2026-11-29
 
-- **Status: IMPLEMENTED (candidate); orchestrator trusted checks, QA and
-  independent review pending; not owner-accepted.** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`.
+- **Status: COMPLETED (technical, `fe50b6c`, timer-triggered); trusted
+  sandbox full pytest/ruff/mypy/makemigrations/JS exit 0; QA PASS;
+  independent reviewer ACCEPT with no findings; independent security audit
+  ACCEPT with four minor/informational findings; not owner-accepted.**
+  `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`.
 - New deterministic event-driven replay
   (`tests/unit/test_room_command_throttle_load_replay.py`) drives the real
   `RoomSubjectRateThrottle` (`rooms_command`) and `RoomCommandIpRateThrottle`
@@ -18,10 +21,30 @@
 - Recommendation only — **no rate change**: `rooms_command_ip` minimum
   1440/min, prefer 1800/min (~25% headroom). Identity-free summary/telemetry;
   subject decision and fail-open policy unchanged; no schema/permission/CSRF/
-  CSP/alert change. Report:
+  CSP/alert change. Actual HTTP 429/`Retry-After` remains covered by existing
+  integration tests; command-subject HTTP coverage and multi-room command
+  replay are separate READY tasks. Report:
   `docs/foundation/ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001_REPORT.md`.
-- Checks not run in the model sandbox; orchestrator runs full pytest,
-  ruff/format, mypy and makemigrations after handoff. No result is claimed here.
+
+## Fail-open logger guard — completed via timer 2026-11-29
+
+- **Status: COMPLETED (technical, `f0589512`, timer-triggered); trusted
+  sandbox full pytest/ruff/mypy/makemigrations/JS exit 0; QA PASS;
+  independent reviewer ACCEPT (one minor); independent security audit
+  ACCEPT (two minor and one informational); not owner-accepted; R-075
+  remains OPEN.**
+  `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001`.
+- `contextlib.suppress(Exception)` now guards the rate-limited
+  `logger.error` call, so a broken handler/formatter cannot escape
+  `_record_throttle_failure` -> `allow_request` and turn a cache outage into a
+  500. The exact failure counter and fail-open/fail-closed decisions are
+  unchanged; logging stays outside the counter lock; `Exception` (not
+  `BaseException`) preserves interrupt semantics.
+- Two new tests inject a raising `logger.error`: fail-open returns `True` with
+  exact counter delta 2; fail-closed returns `False` with delta 1; one bounded
+  event, logging outside the lock, no raw identity/exception text.
+- Report:
+  `docs/foundation/ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001_REPORT.md`.
 
 ## Live Room throttle observability — completed 2026-11-29
 
@@ -76,20 +99,27 @@
   pytest/ruff/mypy/makemigrations/JS exit 0; fail-open/rates unchanged.
 - Report: `docs/foundation/ARCADE-THROTTLE-FAILOPEN-HARDENING-001_REPORT.md`.
 
-## READY queue for R-074/R-075 — 2026-11-29
+## READY queue for R-074/R-075 — expanded 2026-11-29
 
-- Owner created **2 READY** and **2 BLOCKED** tasks; queue is no longer empty.
-- READY: `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001` and
-  `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001` (created 2026-11-29 for the next
-  timer cycle). `ARCADE-THROTTLE-FAILOPEN-HARDENING-001` is COMPLETED
-  (`b3b1e75`, timer-triggered); queue is **2 READY / 15 BLOCKED / 48 COMPLETED**.
+- Queue after the timer cycles: **3 READY / 15 BLOCKED / 50 COMPLETED**.
+  Both original READY tasks are now COMPLETED:
+  `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001` (`fe50b6c`) and
+  `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001` (`f0589512`).
+- New READY safety tasks (tests/docs only; no rates, product policy,
+  permissions, secrets or production infrastructure):
+  - `ARCADE-ROOM-THROTTLE-COMMAND-MULTI-ROOM-001` — deterministic 2/3-room
+    command replay behind one IP; exact aggregate counts; recommendation only.
+  - `ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001` — actual HTTP 429 and
+    `Retry-After` coverage for the `rooms_command` subject bucket, including
+    different-IP bypass and identity-free telemetry.
+  - `ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001` — real logging
+    `Handler`/`Formatter` failure test, complementing the mocked-logger guard.
 - BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (missing production topology
   and trusted-proxy parameters) and `ARCADE-THROTTLE-FAILOPEN-MONITORING-001`
-  (missing Sentry DSN/alert destination/owner). The safe counter is split into
-  the READY task; no alert is claimed.
+  (missing Sentry DSN/alert destination/owner). No external alert is claimed.
 - Creating a task is not completion: no task is accepted yet; require
-  orchestrator checks, QA and independent review evidence. The observability
-  task has those checks; formal owner acceptance remains open.
+  orchestrator checks, QA and independent review evidence. R-074 and R-075
+  remain **OPEN**; no rate change or production claim is made.
 
 ## AI HQ WSL timer — activation 2026-11-29
 
@@ -103,6 +133,19 @@
   MSK; the second run completed `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`
   (`92f212d`, QA pass/reviewer accept). The first attempt failed pytest and
   retried with a corrected candidate.
+- Later actual timer-triggered runs: **15:00:24** MSK started the service and
+  completed `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001` at **15:23:46**;
+  **15:29:13** started the next service (the `15:30` calendar slot fired
+  inside the 1-minute `AccuracySec`) and completed
+  `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001` at **15:47:33**. There was no
+  separate `15:30` start because the service was still running; WSL was not
+  suspended.
+- Immediately after that service exited, systemd fired a catch-up run at
+  **15:47:38**; the queue had no READY task, so the run entered the
+  empty-queue architect path. The timer was stopped at **15:48:29** and that
+  unfinished run was stopped at **15:50:28** for the documentation/registry
+  integration; the timer remains enabled and will be re-enabled after the
+  closeout commit. This is a maintenance pause, not a schedule change.
 - Enabling the original timer produced `SubState=elapsed` with
   `NextElapse=infinity`: `OnBootSec`/`OnUnitActiveSec` were already in the
   past, so the timer would not fire. The canonical timer now also has

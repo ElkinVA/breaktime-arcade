@@ -6,6 +6,46 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0w. Command load and logger guard — completed 2026-11-29
+
+- **COMPLETED (technical)** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`
+  (`fe50b6c`, timer-triggered): deterministic event-driven replay of the real
+  command subject/IP classes for one full 12-player room behind one IP.
+  Measured `round_phase_events` 61/61/0/0, `ip_boundary_events`
+  1200/1200/0/0 and `subject_cap_envelope` 1440 offered/1200 allowed/0
+  subject 429/240 IP 429: the `rooms_command_ip` 1200/min bucket binds before
+  the 12 × 120/min subject caps above 100 commands/min/player average.
+  Recommendation only (minimum 1440/min, prefer 1800/min); rates unchanged.
+  Trusted sandbox full pytest/ruff/mypy/makemigrations/JS exit 0; QA PASS;
+  independent reviewer ACCEPT with no findings; independent security audit
+  ACCEPT with four minor/informational findings. Not owner-accepted; R-074
+  remains open. Actual HTTP 429/`Retry-After` is covered by existing
+  integration tests; command-subject HTTP and multi-room command replay are
+  separate READY tasks. Report:
+  `docs/foundation/ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001_REPORT.md`.
+- **COMPLETED (technical)** `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001`
+  (`f0589512`, timer-triggered): `contextlib.suppress(Exception)` guards the
+  rate-limited `logger.error` so a broken handler/formatter cannot escape
+  `allow_request`; exact counter and fail-open/fail-closed decisions are
+  unchanged, logging stays outside the lock. Two new tests with a raising
+  logger prove both policies, exact deltas and bounded identity-free fields.
+  Trusted sandbox full pytest/ruff/mypy/makemigrations/JS exit 0; QA PASS;
+  independent reviewer ACCEPT (one minor); independent security audit
+  ACCEPT (two minor and one informational). Not owner-accepted; R-075 remains
+  open.
+- Queue: **3 READY / 15 BLOCKED / 50 COMPLETED**. New READY tasks are
+  `ARCADE-ROOM-THROTTLE-COMMAND-MULTI-ROOM-001`,
+  `ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001` and
+  `ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001`; all are tests/docs-only and
+  require no rate, permission, product-policy or production-infrastructure
+  change. R-074/R-075 stay open; no production/CGNAT measurement or external
+  alert is claimed.
+- The WSL timer actually triggered the 15:00 and 15:30 slots (the latter
+  started 15:29:13 within `AccuracySec=1min`); the 15:00 run completed the
+  command-load task at 15:23:46 and the 15:29 run completed the logger guard
+  at 15:47:33. The timer was paused at 15:48:29 for this closeout; it remains
+  enabled and will be re-enabled after the docs commit.
+
 ## 0.0v. Bounded room-throttle denial logs — 2026-11-29
 
 - **Status: COMPLETED (technical, `1faf31c`, timer-triggered); QA PASS;
@@ -28,7 +68,7 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 ## 0.0u. READY queue for R-074/R-075 — 2026-11-29
 
 - Owner directive created two READY tasks and two BLOCKED tasks; after the
-  timer-triggered cycles: **2 READY, 15 BLOCKED, 48 COMPLETED**.
+  timer-triggered cycles: **3 READY, 15 BLOCKED, 50 COMPLETED**.
 - **COMPLETED (technical)** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`: trusted
   sandbox full pytest exit 0, ruff/format exit 0, mypy exit 0 (414 files),
   makemigrations no changes, JS 47/47; QA **pass**; independent reviewer
@@ -44,24 +84,32 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   (`1faf31c`, timer-triggered): one bounded event per `(scope, layer)` 60s
   window with `scope`/`layer`/`window`/`suppressed`; exact process-local
   counter; full pytest/ruff/mypy/makemigrations/JS exit 0; QA pass; reviewer
-  accept (3 minor); security review pending. Not owner-accepted.
+  accept (3 minor); security audit ACCEPT (3 minor). Not owner-accepted.
 - **COMPLETED (technical)** `ARCADE-THROTTLE-FAILOPEN-HARDENING-001`
   (`b3b1e75`, timer-triggered): 60s log limiter under counter lock; OSError +
   32-thread tests; whitelist convention documented; QA pass; reviewer accept;
   security audit **ACCEPT** (3 minor, including a logger-handler guard
   follow-up). Not owner-accepted.
-- **IMPLEMENTED (candidate)** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`:
-  deterministic event-driven command replay against the real command
-  subject/IP buckets, rates read from settings. Measured 61/61/0/0
-  (`round_phase_events`), 1200/1200/0/0 (`ip_boundary_events`) and
-  1440 offered/1200 allowed/0 subject 429/240 IP 429
-  (`subject_cap_envelope`): the 1200/min IP bucket binds before the 12 ×
+- **COMPLETED (technical)** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`
+  (`fe50b6c`, timer-triggered): deterministic event-driven command replay
+  against the real command subject/IP buckets, rates read from settings.
+  Measured 61/61/0/0 (`round_phase_events`), 1200/1200/0/0
+  (`ip_boundary_events`) and 1440 offered/1200 allowed/0 subject 429/240 IP
+  429 (`subject_cap_envelope`): the 1200/min IP bucket binds before the 12 ×
   120/min subject caps above 100 commands/min/player average. Recommendation
-  only (minimum 1440/min, prefer 1800/min); no rate change. Identity-free
-  output/telemetry, fail-open unchanged. Orchestrator checks/QA/review pending;
-  not owner-accepted. Report `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001_REPORT.md`.
-- **READY** `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001`: guard the fail-open
-  event logger itself.
+  only (minimum 1440/min, prefer 1800/min); no rate change. Trusted checks
+  exit 0; QA PASS; reviewer ACCEPT no findings; security ACCEPT (4
+  minor/informational); not owner-accepted; R-074 open. Report
+  `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001_REPORT.md`.
+- **COMPLETED (technical)** `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001`
+  (`f0589512`, timer-triggered): guard the fail-open event logger itself; QA
+  PASS; reviewer ACCEPT (1 minor); security audit ACCEPT (2 minor, 1
+  informational); R-075 open.
+- **READY** tests/docs-only safety tasks:
+  `ARCADE-ROOM-THROTTLE-COMMAND-MULTI-ROOM-001`,
+  `ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001` and
+  `ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001`; no rate, product-policy,
+  permission, secret or production-infrastructure change.
 - **BLOCKED** `ARCADE-PRODUCTION-PROXY-TRUST-001`: production topology,
   trusted proxies, XFF policy, config generation and staging-like target are
   absent; do not copy dev/staging.
