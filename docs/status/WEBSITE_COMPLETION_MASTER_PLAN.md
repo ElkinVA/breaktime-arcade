@@ -156,10 +156,10 @@ Actual evidence at audit time:
 - Latest documented isolated browser suite: **59 passed, 0 failed, 0 skipped**
   (959.51 s) at `37df8d7`, including the real 120-second Live Room host-loss
   scenario in a disposable `ba-e2e` project with real ZIP import/publish.
-- Latest documented fresh-DB Python gates: **1454 passed, 21 skipped** at
+- **Current-HEAD full fresh-DB Python gate:** **1486 passed, 21 skipped, 1
+  warning, exit 0, 964.70 s** (`make test-fresh`, `--create-db`) on the
+  current website baseline. Earlier gates: **1454 passed, 21 skipped** at
   `37df8d7`; **1441 passed, 21 skipped** in a 1462-test gate after `fc2397d`.
-  At current HEAD `127e1db` QA has only `pytest -q` exit 0 evidence, not a
-  fresh-DB gate.
 - Dev catalogue has exactly two published games. Their published versions are
   both **1.0.0**; `whos_undercover` source is **1.0.1**. Both published
   versions have `e2e_report.playwright=false` (dev import path); they would
@@ -189,7 +189,8 @@ Actual evidence at audit time:
   skipped**: the two failures are the known stale-reuse-database case
   (`i18n.0021` card strings absent: cover placeholder and duration labels),
   not a code failure. The same card module passes **8/8 with `--create-db`**;
-  a full fresh-DB gate is running before any green claim.
+  the full fresh-DB gate is green (**1486 passed, 21 skipped, exit 0**). The
+  normal reuse-db gate remains a P2 test-infrastructure reliability item.
 
 ## 3. Launch acceptance gate
 

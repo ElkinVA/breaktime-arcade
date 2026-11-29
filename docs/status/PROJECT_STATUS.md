@@ -35,6 +35,10 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   readiness when backup checking is enabled. Public static content route
   `/<lang>/pages/<slug>/` and language-specific sitemap entries implemented
   with tests; legal/static content and legal versioning remain P0.
+- Current-HEAD full fresh-DB gate: **1486 passed, 21 skipped, 1 warning,
+  exit 0, 964.70 s**. The reuse-db gate still has two false card failures
+  from missing `i18n.0021` seed data; that is a P2 test-infrastructure
+  reliability item, not a product failure.
 - Current queue is paused for reorientation; only tests/docs website work is
   eligible until the owner answers the P0 questions. Queue is **54
   COMPLETED / 17 BLOCKED / 1 READY**; the selected next task is

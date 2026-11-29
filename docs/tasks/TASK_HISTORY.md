@@ -44,7 +44,9 @@ player start-error i18n, email reset race, trusted sandbox).
   cleaned; backup task успешен, `/readyz` ready; source-permission guard
   добавлен; `missing`/stale backup теперь 503; публичный
   `/<lang>/pages/<slug>/` route/view/template и языковые записи sitemap для
-  опубликованных переведённых ContentPage реализованы. Отчёт Beat:
+  опубликованных переведённых ContentPage реализованы. Current-HEAD full
+  fresh-DB gate: **1486 passed, 21 skipped, exit 0, 964.70 s**; reuse-db
+  false card failures — P2 test-infrastructure residual. Отчёт Beat:
   `docs/foundation/ARCADE-LIVE-BEAT-VERIFY-001_REPORT.md`.
 - **Дальше:** только безопасные website tests/docs (CRM publish E2E,
   recovery/ratings E2E, current-HEAD gate) до ответов владельца по P0:

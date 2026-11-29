@@ -32,9 +32,12 @@
   sitemap entries were implemented for the existing `ContentPage`
   model/template with tests; actual about/help/legal content still needs
   owner/CRM data and legal texts.
-- Next safe work is limited to website tests/docs (CRM publish E2E, recovery/
-  ratings browser E2E, current-head full gate) while the owner answers the P0
-  questions in the master plan. The first selected READY task is
+- Current-HEAD full fresh-DB gate: **1486 passed, 21 skipped, exit 0,
+  964.70 s**. The reuse-db gate retains two false failures from missing
+  `i18n.0021` test data; this is a P2 test-infrastructure issue.
+- Next safe work is limited to website tests/docs (CRM publish integration,
+  recovery/ratings browser E2E) while the owner answers the P0 questions in
+  the master plan. The first selected READY task is
   `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001`; the previous non-website
   `ARCADE-EVENTLOG-LIMIT-SINGLESOURCE-001` was deferred, not deleted. Queue:
   **54 COMPLETED / 17 BLOCKED / 1 READY**. No new AI HQ features, throttle
