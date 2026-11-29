@@ -22,33 +22,35 @@ New module `apps/rooms/api/throttling.py` wraps every Live Room throttle:
 - `RoomReadIpRateThrottle` — read IP bucket (`rooms_read_ip`).
 - `RoomCommandIpRateThrottle` — command/leave IP bucket (`rooms_command_ip`).
 
-Each denying throttle layer emits exactly one structured event through the
-existing `apps.rooms` logger (a request denied by both layers yields two
-events, one per layer):
+**Current telemetry shape (superseded by `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001`,
+`1faf31c`).** The original implementation emitted an event per denying layer
+with `retry_after`. The completed follow-up bounds the event to one per
+`(scope, layer)` per 60-second window and keeps an exact process-local counter;
+the current event carries only:
 
 ```json
 {
   "event": "room.throttle.rejected",
   "scope": "rooms_read_ip",
   "layer": "ip",
-  "retry_after": 60
+  "window": 60,
+  "suppressed": 0
 }
 ```
 
-`scope` is a fixed rate-limit scope name, `layer` is `subject` or `ip`, and
-`retry_after` is derived from `throttle.wait()` when the denial is observed.
-DRF formats the response header separately; on a dual-layer denial the header
-uses the maximum wait across layers, so the event and header can differ by at
-most one second. The integration tests allow ±2 s.
-`scope`/`layer`/`retry_after` were added to the `JsonFormatter` safe whitelist
-(`apps/core/logging.py`).
+`scope` is a fixed rate-limit scope name and `layer` is `subject` or `ip`.
+`retry_after` is no longer in the event; `Retry-After` remains a 429 response
+header and is covered by the integration tests. The formatter whitelist now
+includes `scope`, `layer`, `retry_after` (legacy), `window`, `suppressed`,
+`error` and `fail_closed`. See
+`ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001_REPORT.md`.
 
 **Client identity is omitted, not hashed.** No raw IP, user id, guest identity,
 session id, cookie or room code is logged. Even a hash of a client identifier
 would create a per-client series and is therefore not used; the surrounding
 JSON log already carries `request_id` for correlation. A telemetry failure can
-never change throttling: reading the wait value is guarded, and any failure
-sets `retry_after` to `null`.
+never change throttling: the mixin returns the unmodified allow/deny result and
+the bounded-emission path is guarded.
 
 ## 2. 429 and `Retry-After`
 
@@ -61,9 +63,9 @@ The room read (`GET /api/v1/rooms/<id>`), command
 Tests assert, for read, command and leave:
 
 - `Retry-After` is present on the 429;
-- exactly one `room.throttle.rejected` event is emitted;
-- `scope`/`layer`/`retry_after` match the endpoint and header (tolerance
-  ±2 s because the header is recomputed milliseconds after telemetry);
+- exactly one bounded `room.throttle.rejected` event is emitted for the window;
+- the Retry-After header is present and the bounded event exposes
+  `scope`/`layer`/`window`/`suppressed` without client identity.
 - no IP or client-identity field is present in the record.
 
 The subject layer is covered separately with a pre-filled
@@ -148,7 +150,8 @@ Changed:
 - `apps/rooms/api/throttling.py` (new) — telemetry-aware room throttles.
 - `apps/rooms/api/views.py` — use the new throttle classes; no rate/permission/
   CSRF change.
-- `apps/core/logging.py` — whitelist `scope`, `layer`, `retry_after`.
+- `apps/core/logging.py` — whitelist `scope`, `layer`, `retry_after` (legacy)
+  and, after the follow-up, `window`/`suppressed`/`error`/`fail_closed`.
 - `tests/integration/test_live_rooms.py` — Retry-After + telemetry assertions
   for read IP, subject read, command IP and leave IP.
 - `tests/integration/test_live_room_observability.py` — formatter whitelist.
@@ -174,13 +177,14 @@ No schema/migration change.
 - Command load is reasoned from the subject configuration; the task did not
   produce a user-driven command-frequency sample (commands are event-driven).
 - Telemetry has no client identity by design, so two clients behind one NAT
-  cannot be distinguished in the event; only aggregate scope/layer/wait is
+  cannot be distinguished in the event; only aggregate scope/layer counts are
   observable.
-- Every denial emits an event; a client that deliberately floods already
-  throttled requests increases log volume. Log-level sampling/alerting is
-  deliberately out of scope here (the `ARCADE-THROTTLE-FAILOPEN-*` tasks cover
-  separate cache-failure counter/alerting).
-- No alert/dashboard/SLO is added; this task only emits the event.
+- The completed follow-up `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001` (commit
+  `1faf31c`) bounds this task's original per-denial event to one event per
+  `(scope, layer)` per 60-second window while keeping an exact counter. The
+  original "every denial emits an event" limitation no longer describes the
+  current code; see the follow-up report.
+- No alert/dashboard/SLO is added; this task only emits bounded events.
 - QA passed the trusted sandbox checks; independent reviewer accepted with the
   two minor findings above; independent security review **ACCEPT** with no
   findings (telemetry redaction, unchanged throttle/fail-open path, guarded

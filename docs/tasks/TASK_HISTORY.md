@@ -11,6 +11,18 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001 (completed via timer, 2026-11-29)
+
+- **ID:** `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001`.
+- **Результат:** exact process-local counter `(scope, layer)` плюс не более
+  одного bounded `room.throttle.rejected` события на 60-секундное окно с
+  `scope`/`layer`/`window`/`suppressed`; identity/секреты не пишутся;
+  fail-open/лимиты/permissions не менялись. Full pytest/ruff/mypy/
+  makemigrations/JS exit 0; QA pass; reviewer accept (3 minor).
+- **Статус:** **COMPLETED (technical, `1faf31c`, timer-triggered); QA pass;
+  reviewer accept; security audit ACCEPT (3 minor); not owner-accepted.** No
+  external alert is claimed.
+
 ### ARCADE-THROTTLE-FAILOPEN-COUNTER-001 (completed via timer, 2026-11-29)
 
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`.
@@ -54,13 +66,15 @@ player start-error i18n, email reset race, trusted sandbox).
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` — **COMPLETED
   (technical, `92f212d`)**; QA pass + reviewer accept + security audit accept.
   Safe counter/event only; no external alert claim.
-- **ID:** `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001` — **READY**; bound repeated
-  denial log lines without losing counter evidence; no external alert.
+- **ID:** `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001` — **COMPLETED
+  (technical, `1faf31c`)**; QA pass + reviewer accept + security audit accept.
+- **ID:** `ARCADE-THROTTLE-FAILOPEN-HARDENING-001` — **READY**; lock 60s log
+  limiter, add OSError/concurrency tests, document `error` whitelist convention.
 - **ID:** `ARCADE-PRODUCTION-PROXY-TRUST-001` — **BLOCKED**; production
   topology/trusted proxies/XFF/config generation/staging-like target absent.
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` — **BLOCKED**; Sentry
   DSN/alert destination/owner/SLO absent.
-- **Статус:** queue 1 READY / 15 BLOCKED / 46 COMPLETED; READY ≠ ACCEPTED.
+- **Статус:** queue 1 READY / 15 BLOCKED / 47 COMPLETED; READY ≠ ACCEPTED.
 
 ### AUTONOMY-WSL-UNITS-001
 

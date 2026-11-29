@@ -8,10 +8,10 @@
   ACCEPT with two minor findings; independent security review ACCEPT with no
   findings. Not owner-accepted, not Production Ready.**
   `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` (commit `504cd8b`).
-- Identity-free `room.throttle.rejected` event (`scope`, `layer`,
-  `retry_after`) for subject and IP room throttle denials; 429
-  `Retry-After` + telemetry tests for read/command/leave; deterministic
-  1/2/3/4 × 12-player replay behind one IP at the shipped 1200 ms interval:
+- Identity-free `room.throttle.rejected` telemetry was later bounded by
+  `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001`; the current event carries
+  `scope`/`layer`/`window`/`suppressed`, not `retry_after`. 429 `Retry-After`
+  remains a response header. The original 1/2/3/4 × 12-player replay remains:
   1/2/3 rooms 0 false 429, 4 rooms 600/2400 (25%).
 - Checks: full pytest exit 0, ruff check/format exit 0 (538 files), mypy exit
   0 (414 files), makemigrations no changes, JS 47/47; QA pass; reviewer accept.
@@ -34,13 +34,25 @@
   `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` remains BLOCKED.
 - Report: `docs/foundation/ARCADE-THROTTLE-FAILOPEN-COUNTER-001_REPORT.md`.
 
+## Bounded room-throttle logs — completed via timer 2026-11-29
+
+- **Status: COMPLETED (technical, `1faf31c`, timer-triggered); QA PASS;
+  reviewer ACCEPT (3 minor); security audit ACCEPT (3 minor); not
+  owner-accepted.** `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001`.
+- Exact process-local counter `(scope, layer)`; at most one bounded
+  `room.throttle.rejected` event per 60-second window with only
+  `scope`/`layer`/`window`/`suppressed`; no identity/secrets. Full pytest,
+  ruff/format (539 files), mypy (414), makemigrations and JS 47/47 exit 0.
+- Report: `docs/foundation/ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001_REPORT.md`.
+
 ## READY queue for R-074/R-075 — 2026-11-29
 
 - Owner created **2 READY** and **2 BLOCKED** tasks; queue is no longer empty.
-- READY: `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001` (created 2026-11-29 for the
-  next timer cycle). `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` is COMPLETED
-  (`92f212d`, timer-triggered run; QA pass, reviewer accept, security pending);
-  queue is **1 READY / 15 BLOCKED / 46 COMPLETED**.
+- READY: `ARCADE-THROTTLE-FAILOPEN-HARDENING-001` (created 2026-11-29 for the
+  next timer cycle). `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001` is COMPLETED
+  (`1faf31c`, timer-triggered; QA pass/reviewer accept/security pending);
+  `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` is COMPLETED (`92f212d`); queue is
+  **1 READY / 15 BLOCKED / 47 COMPLETED**.
 - BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (missing production topology
   and trusted-proxy parameters) and `ARCADE-THROTTLE-FAILOPEN-MONITORING-001`
   (missing Sentry DSN/alert destination/owner). The safe counter is split into

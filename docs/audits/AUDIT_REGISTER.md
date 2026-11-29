@@ -11,6 +11,17 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Ограничить поток `room.throttle.rejected` логов без потери точного счётчика; identity/PII не писать |
+| Область | `apps/rooms/api/throttling.py`, `apps/core/logging.py`, tests |
+| Итоговый статус | **COMPLETED (technical, `1faf31c`, timer-triggered) / QA PASS / REVIEWER ACCEPT (3 minor) / SECURITY AUDIT ACCEPT (3 minor); not owner-accepted** |
+| Доказательства | Exact process-local counter `(scope, layer)`; one bounded event per 60s window with `scope`/`layer`/`window`/`suppressed`; full pytest/ruff/mypy/makemigrations/JS exit 0; QA pass; reviewer accept; no identity/secrets; fail-open/rates unchanged; no external alert |
+| Остаётся | Security review; process-local/window-tail limitations documented; monitoring remains BLOCKED; R-074/R-075 open |
+| Документы | `docs/foundation/ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001_REPORT.md`, `docs/status/BACKLOG.md`, R-075 |
+
 ## ARCADE-THROTTLE-FAILOPEN-COUNTER-001
 
 | Поле | Значение |
@@ -39,8 +50,8 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 |---|---|
 | Цель | Превратить R-074/R-075 в проверяемые READY/BLOCKED задачи без изменения лимитов и без доступа к неподтверждённой production-инфраструктуре |
 | Область | `.autonomy/state.json`, R-074/R-075, docs |
-| Итоговый статус | **1 READY, 2 BLOCKED, 46 COMPLETED (queue 1/15/46); observability + counter completed with QA/reviewer/security accept** |
-| Доказательства | READY: `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001`; BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (production topology/trusted proxies/XFF/config generation/verification target absent), `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` (Sentry optional, `SENTRY_DSN` empty, alert routing/owner/SLO absent); observability COMPLETED with QA/reviewer/security accept; counter COMPLETED `92f212d` with QA pass/reviewer accept; queue counts 1/15/46 |
+| Итоговый статус | **1 READY, 2 BLOCKED, 47 COMPLETED (queue 1/15/47); observability + counter + log-bounding completed with QA/reviewer/security accept** |
+| Доказательства | READY: `ARCADE-THROTTLE-FAILOPEN-HARDENING-001`; BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (production topology/trusted proxies/XFF/config generation/verification target absent), `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` (Sentry optional, `SENTRY_DSN` empty, alert routing/owner/SLO absent); log-bounding COMPLETED `1faf31c` with QA pass/reviewer accept; queue counts 1/15/47 |
 | Остаётся | Запуск READY-задачи через orchestrator, journal/QA/review evidence, затем решение владельца по production-параметрам |
 | Документы | `docs/status/BACKLOG.md`, `docs/risks/RISK_REGISTER.md`, `docs/tasks/TASK_HISTORY.md` |
 

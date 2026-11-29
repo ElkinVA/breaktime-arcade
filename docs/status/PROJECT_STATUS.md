@@ -6,29 +6,29 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
-## 0.0v. Live Room throttle observability — implementation 2026-11-29
+## 0.0v. Bounded room-throttle denial logs — 2026-11-29
 
-- **Status: IMPLEMENTED — orchestrator checks, QA and independent review
-  pending; no acceptance claimed; limits unchanged.**
-  `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`.
-- Room subject/IP throttle denials emit one low-cardinality
-  `room.throttle.rejected` event with `scope`, `layer` and `retry_after` only;
-  raw IP/user/guest/session identity is omitted (not hashed) from labels.
-- Read/command/leave 429 responses keep the DRF `Retry-After`; tests assert the
-  header, the structured telemetry and the absence of client identity.
-- Deterministic 1/2/3/4 × 12-player replay behind one IP at the shipped
-  1200 ms interval: 1/2/3 full rooms produce 0 false 429; 4 rooms produce
-  600/2400 (25%) IP-layer false 429 with 0 subject denials.
-- Recommendation only (not applied): `rooms_read_ip` ≥2400/min (prefer 3000),
-  `rooms_command_ip` ≥1440/min (prefer 1800). No schema, migration,
-  permission, CSRF, CSP or fail-open change.
-- Report: `docs/foundation/ARCADE-ROOM-THROTTLE-OBSERVABILITY-001_REPORT.md`.
-  R-074 remains open pending QA/review and a target-environment sample.
+- **Status: COMPLETED (technical, `1faf31c`, timer-triggered); QA PASS;
+  reviewer ACCEPT (3 minor); security audit ACCEPT (3 minor); not
+  owner-accepted; limits unchanged.**
+  `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001`.
+- Room subject/IP denials increment an exact process-local
+  `(scope, layer)` counter; at most one bounded `room.throttle.rejected` event
+  is emitted per 60-second window with `scope`, `layer`, `window` and
+  `suppressed` only. `retry_after` is no longer in the event; 429 responses
+  keep the `Retry-After` header.
+- Raw IP/user/guest/session identity is omitted (not hashed); telemetry is
+  best-effort and cannot change allow/deny or fail-open decisions.
+- Full pytest, ruff/format (539 files), mypy (414 files), makemigrations and
+  JS 47/47 exit 0; no external alert claimed;
+  `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` remains BLOCKED.
+- Report: `docs/foundation/ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001_REPORT.md`.
+  R-074/R-075 remain open; no target-environment sample.
 
 ## 0.0u. READY queue for R-074/R-075 — 2026-11-29
 
-- Owner directive created two READY tasks and two BLOCKED tasks; after the first
-  timer-triggered cycle: **1 READY, 15 BLOCKED, 46 COMPLETED**.
+- Owner directive created two READY tasks and two BLOCKED tasks; after the
+  timer-triggered cycles: **1 READY, 15 BLOCKED, 47 COMPLETED**.
 - **COMPLETED (technical)** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`: trusted
   sandbox full pytest exit 0, ruff/format exit 0, mypy exit 0 (414 files),
   makemigrations no changes, JS 47/47; QA **pass**; independent reviewer
@@ -40,9 +40,14 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   makemigrations/JS exit 0; QA **pass**; reviewer **accept** (3 minor);
   independent security review **ACCEPT** (2 minor). Commit `92f212d`; not
   owner-accepted.
-- **READY** `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001`: bound repeated room
-  denial log lines while preserving exact low-cardinality counters; no external
-  alert.
+- **COMPLETED (technical)** `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001`
+  (`1faf31c`, timer-triggered): one bounded event per `(scope, layer)` 60s
+  window with `scope`/`layer`/`window`/`suppressed`; exact process-local
+  counter; full pytest/ruff/mypy/makemigrations/JS exit 0; QA pass; reviewer
+  accept (3 minor); security review pending. Not owner-accepted.
+- **READY** `ARCADE-THROTTLE-FAILOPEN-HARDENING-001`: lock the 60s log
+  limiter, add OSError/concurrency tests, document the `error` whitelist
+  convention; no external alert.
 - **BLOCKED** `ARCADE-PRODUCTION-PROXY-TRUST-001`: production topology,
   trusted proxies, XFF policy, config generation and staging-like target are
   absent; do not copy dev/staging.
