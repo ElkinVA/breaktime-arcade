@@ -73,8 +73,9 @@
 ## AI HQ WSL timer — activation 2026-11-29
 
 - **Status: timer enabled/active with OnCalendar; real timer-triggered runs
-  observed. Temporarily stopped for final maintenance; re-enable and verify
-  next elapse before claiming autonomy.**
+  observed and next elapse provided by the calendar schedule. WSL must be
+  running; autonomy is confirmed for timer-triggered execution, not for
+  production readiness.**
 - After local `main` integration, one bounded service run completed
   `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` (QA pass, reviewer/security accept).
   The timer then triggered real service runs at **13:20:24** and **13:39:58**

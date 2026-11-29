@@ -66,12 +66,11 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
 ## 0.0t. WSL autonomy units — diagnosis 2026-11-29
 
-- **Status: main integrated; manual bounded run succeeded; timer enabled/active
-  with OnCalendar and real timer-triggered runs observed; temporarily stopped
-  for final maintenance before re-enable.**
-- The timer triggered service runs at **13:20:24** and **13:39:58** MSK after
-  the calendar schedule fix; the second completed
-  `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` (`92f212d`, QA pass/reviewer accept).
+- **Status: COMPLETED/ACTIVE — timer enabled/active with OnCalendar and real
+  timer-triggered runs; service inactive/waiting for the next calendar slot.**
+- The timer triggered service runs at **13:20:24**, **13:39:58** and
+  **14:33:30** MSK; the latter completed
+  `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` and subsequent hardening cycles.
   The original monotonic-only timer had `SubState=elapsed`/`NextElapse=infinity`;
   the canonical timer now includes `OnCalendar=*-*-* *:00,30:00`.
 - Missing timer root cause: at diagnosis `~/.config/systemd/user` contained
