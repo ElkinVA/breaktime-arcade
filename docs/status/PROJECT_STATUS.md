@@ -26,14 +26,18 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   `apps/gameplay/api/throttling.py` was mode 600 (fixed by restoring 644 and
   restarting web; `/en/` and `/healthz` now 200); `worker` was false-unhealthy
   because the healthcheck's `celery inspect ping -t 5` deadline was too short
-  (10 s succeeds; healthcheck now uses `-t 10`, 25 s timeout and is healthy);
-  `make up` now starts Beat (base `beat` plus dev-lite `manual` compose
-  profiles merge), but the schedule-file freshness and actual 5-minute task
-  execution still need observation. `/readyz` is degraded (`backup: stale`).
-- Current queue is paused for reorientation. Immediate task:
-  `ARCADE-DEV-WORKER-HEALTH-001` in its original scope (worker healthcheck,
-  `make up`, `verify_stack`), followed by dev Beat verification. No AI HQ
-  expansion, no automatic READY consumption, no rate changes.
+  (healthcheck now `-t 10`, 25 s timeout; healthy). `make up` starts Beat
+  (base `beat` plus dev-lite `manual` profiles merge); all three 5-minute
+  tasks were observed, `rooms-expire` completed 40 expired/54 cleaned, the
+  backup task succeeded and `/readyz` is ready. Report:
+  `docs/foundation/ARCADE-LIVE-BEAT-VERIFY-001_REPORT.md`.
+- Source-permission regression test added; missing/stale backup now fails
+  readiness when backup checking is enabled. Public static content route
+  `/<lang>/pages/<slug>/` implemented with tests; legal/static content and
+  legal versioning remain P0.
+- Current queue is paused for reorientation; only tests/docs website work is
+  eligible until the owner answers the P0 questions. No AI HQ expansion,
+  automatic unrelated READY consumption, or rate changes.
 
 ## 0.0y. Real logging handler failure — implemented 2026-11-29
 

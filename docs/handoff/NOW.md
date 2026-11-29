@@ -18,17 +18,23 @@
 - The autonomous timer was paused during the audit to prevent it from
   consuming unrelated READY/R-074/R-075 tasks. It remains enabled and is
   re-enabled only after the website queue and the first safe task are chosen.
-- Immediate site-critical work: `ARCADE-DEV-WORKER-HEALTH-001` is being
-  completed in its original scope; then verify the Beat schedule and 5-minute
-  task execution. No new AI HQ features, throttle experiments or automatic
-  READY consumption while the website plan is active.
-- Live check during the audit: `web` returned 502 because a source file was
-  mode 600; after restoring 644 and restarting `web`, `/en/` and `/healthz`
-  return 200. The worker was false-unhealthy because the 5-second
-  `celery inspect ping` deadline was too short; `-t 10` succeeds. `make up`
-  now starts Beat (base `beat` profile plus dev-lite `manual` merge); actual
-  schedule freshness/execution is still to verify. `/readyz` is degraded
-  (`backup: stale`).
+- `ARCADE-DEV-WORKER-HEALTH-001` completed in its original scope: the
+  worker healthcheck now allows a realistic Celery control round trip
+  (`-t 10`, 25 s timeout) and the worker is healthy. `make up` starts Beat
+  (base `beat` plus dev-lite `manual` merge); Beat/worker are healthy, the
+  backup task ran, `/readyz` is ready, and the three 5-minute tasks were
+  observed — `rooms-expire` completed 40 expired/54 cleaned. Report:
+  `docs/foundation/ARCADE-LIVE-BEAT-VERIFY-001_REPORT.md`.
+- Source mode 600 caused a live 502 on `web`; modes were restored to 644 and
+  `tests/unit/test_source_permissions.py` now guards readability. Missing or
+  stale backups now fail `/readyz`.
+- Public static content route `/<lang>/pages/<slug>/` was implemented for the
+  existing `ContentPage` model/template with tests; actual about/help/legal
+  content still needs owner/CRM data and legal texts.
+- Next safe work is limited to website tests/docs (CRM publish E2E, recovery/
+  ratings browser E2E, current-head full gate) while the owner answers the P0
+  questions in the master plan. No new AI HQ features, throttle experiments
+  or automatic unrelated READY consumption while the website plan is active.
 
 ## Real logging handler failure — implemented 2026-11-29
 

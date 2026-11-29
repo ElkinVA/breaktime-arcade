@@ -38,6 +38,17 @@ player start-error i18n, email reset race, trusted sandbox).
   `ARCADE-DEV-WORKER-HEALTH-001` в исходном scope, затем Beat verification.
   R-074/R-075 не закрываются; rates не меняются; AI HQ expansion
   приостановлен.
+- **Выполнено после плана:** worker healthcheck исправлен (`-t 10`, 25 s
+  timeout; 13 compose tests pass), `make up` запускает Beat, все три
+  5-минутные задачи наблюдались, `rooms-expire` завершил 40 expired/54
+  cleaned; backup task успешен, `/readyz` ready; source-permission guard
+  добавлен; `missing`/stale backup теперь 503; публичный
+  `/<lang>/pages/<slug>/` route/view/template реализован. Отчёт Beat:
+  `docs/foundation/ARCADE-LIVE-BEAT-VERIFY-001_REPORT.md`.
+- **Дальше:** только безопасные website tests/docs (CRM publish E2E,
+  recovery/ratings E2E, current-HEAD gate) до ответов владельца по P0:
+  legal texts, production topology, backup/DR/monitoring, email, draft
+  isolation/scheduled publish, launch catalogue/rights, Live Room sign-off.
 
 ### ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001 (implemented 2026-11-29)
 

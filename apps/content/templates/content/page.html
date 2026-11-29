@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ seo.title }} — Breaktime Arcade{% endblock %}
+{% block meta %}{% include "partials/seo_meta.html" %}{% endblock %}
+{% block content %}
+<article class="max-w-3xl mx-auto px-4 py-10" data-testid="content-page">
+    <p class="text-sm text-muted mb-2">
+        <a class="text-accent" href="{% url 'catalog:home' %}">Breaktime Arcade</a>
+    </p>
+    <h1 class="text-3xl md:text-4xl font-display font-bold mb-6">{{ page_title }}</h1>
+    <div class="prose prose-invert max-w-none" data-testid="content-page-body">
+        {{ page_body|safe }}
+    </div>
+</article>
+{% endblock %}

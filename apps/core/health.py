@@ -58,7 +58,9 @@ def readyz(request: HttpRequest) -> JsonResponse:
         except Exception:
             checks["backup"] = "fail"
 
-    ready = all(v in ("ok", "missing") for v in checks.values())
+    # A missing or stale backup is a readiness failure when backup checking is
+    # enabled: production must not claim readiness before the DR path exists.
+    ready = all(v == "ok" for v in checks.values())
     return JsonResponse(
         {"status": "ready" if ready else "degraded", "checks": checks}, status=200 if ready else 503
     )

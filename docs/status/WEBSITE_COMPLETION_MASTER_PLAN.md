@@ -96,15 +96,15 @@ PARTIAL claim is treated as current without code.
 | P1-I18N-001 | DE/NL/FR/ES interface strings are not complete; those locales fall back to EN. The spec requires 100% UI strings in each active language and a test 7th language without deploy. | `apps/i18n` data and card report; owner decision whether launch is EN/RU-only with explicit fallback or six complete languages. |
 | P1-LIVE-001 | Live Room is an owner extension, not BA-PLAT. 5-minute forfeit, 120-second host claim, bets/UX and per-phase timeout still need owner sign-off; R-074 false 429s at 4+ full rooms per NAT; R-075 fail-open/proxy/alerting open. | `ADR-LIVE-ROOM-001`, `RISK_REGISTER` R-074/R-075. No rate change without owner evidence. |
 | P1-PROXY-001 | Default trusted-proxy networks include all RFC1918; a LAN/VPC peer could spoof XFF and evade IP buckets. Production must require explicit trusted proxies; prod topology remains blocked. | `config/settings/base.py:235-241`; security audit. |
-| P1-READYZ-001 | `/readyz` treats `backup: missing` as ready and dev backup is stale (`degraded`). Make missing/stale fail readiness when backup checking is enabled; run a safe backup/restore-check cycle. | `apps/core/health.py:61`; live `/readyz`. |
-| P1-PAGES-001 | Static content pages (`ContentPage`) have model/service but no route/view; `/en/pages/...` is 404. Required for legal/about/help content. | `apps/content/urls.py`, `views.py` empty; live 404. |
+| P1-READYZ-001 | **Done for readiness semantics:** missing/stale backup now returns 503 when backup checking is enabled; the actual dev backup ran successfully and live `/readyz` is ready. Production off-site/encrypted backup remains P0. | `apps/core/health.py`; `tests/unit/test_quality_002.py`; live `/readyz`. |
+| P1-PAGES-001 | **Public route implemented:** `ContentPage` now has `/<lang>/pages/<slug>/` view, template, language fallback, canonical/hreflang and integration tests. Content itself (about/help) still needs owner/CRM data; legal versioning/pages remain P0. | `apps/content/views.py`, `urls.py`, `page.html`; `tests/integration/test_content_pages.py`. |
 | P1-ANALYTICS-001 | CRM analytics aggregates existing records, but the spec's `AnalyticsEvent` raw event/partition/90-day retention pipeline is absent (`apps/analytics/models` empty, no migrations). Decide if internal analytics is launch-required and implement it safely. | §2.18; `apps/analytics`; CRM template exists. |
 | P1-A11Y-001 | Targeted accessibility E2E exists, not a formal WCAG 2.2 AA / EN 301 549 audit of public, account, CRM and game screens. | Spec §2.7; card report. |
 | P1-PERF-001 | Spec performance budgets (TTFB/LCP/INP/CLS, catalog HTML, S1–S4 on staging) were not measured on staging; only local/isolated evidence. | §2.7; staging absent. |
 | P1-STAGING-001 | No live staging run; `.env.staging` presence is contradictory in docs; browser autotest gate disabled in staging; insufficient RAM historically. | `config/settings/staging.py`; `FIRST_WORKING_VERSION.md`. |
 | P1-SEO-001 | Owner policies open: filtered/search indexing, play-shell noindex, empty-genre sitemap; legal/static pages missing. | `ARCADE-SEO-TECH-ACCEPTANCE-001_REPORT.md`. |
 | P1-ACCOUNT-001 | Owner decisions pending: device cookie + cookie-policy consent, PoW/progressive challenge after IP thresholds, hard-limit semantics, account-lockout DoS policy. | `ARCADE-OWNER-THROTTLE-DIVERGENCE-001`; spec Appendix E. |
-| P1-SOURCE-PERM-001 | Source files can be mode 600 and make the container web process fail (observed 502). Add a startup/CI guard and document the normalization; this is a recurrence of a pre-existing operational issue. | live log `PermissionError .../throttling.py`; platform baseline report. |
+| P1-SOURCE-PERM-001 | **Guard added:** source files were mode 600 and made the web process fail (observed 502); normalized to 644 and `tests/unit/test_source_permissions.py` now fails if source becomes non-world-readable. | live log `PermissionError .../throttling.py`; new regression test; platform baseline report. |
 | P1-CI-001 | Current feature HEAD has no fresh hosted CI run; historical CI #174 is at an older commit. Required checks/PR status must be verified before release. | `PLATFORM_INTEGRATION_BASELINE...`; current HEAD not pushed to main. |
 | P1-LEGAL-OPS-001 | Cookie consent/versioning, retention confirmations, DSA/complaints legal review and content rights remain owner/legal gates. | `OWNER_DECISIONS`, `RISK_REGISTER`. |
 
@@ -130,6 +130,43 @@ PARTIAL claim is treated as current without code.
 - Avatars/extended profiles (`ARCADE-PROFILE-AVATAR-001`, deferred).
 - Additional content/analytics features and external counter integration.
 - AI Headquarters expansion only after Breaktime Arcade owner acceptance.
+
+### 2.5 Independent QA evidence and test gaps
+
+Actual evidence at audit time:
+
+- Latest documented isolated browser suite: **59 passed, 0 failed, 0 skipped**
+  (959.51 s) at `37df8d7`, including the real 120-second Live Room host-loss
+  scenario in a disposable `ba-e2e` project with real ZIP import/publish.
+- Latest documented fresh-DB Python gates: **1454 passed, 21 skipped** at
+  `37df8d7`; **1441 passed, 21 skipped** in a 1462-test gate after `fc2397d`.
+  At current HEAD `127e1db` QA has only `pytest -q` exit 0 evidence, not a
+  fresh-DB gate.
+- Dev catalogue has exactly two published games. Their published versions are
+  both **1.0.0**; `whos_undercover` source is **1.0.1**. Both published
+  versions have `e2e_report.playwright=false` (dev import path); they would
+  not pass the production browser-autotest publication gate without a fresh
+  isolated import/publish. This is release hygiene, not a public-runtime
+  failure.
+- Both published games have `leaderboard_enabled=false`; Archer/Neon Snake
+  have leaderboards enabled but are unpublished. There is no published
+  leaderboard/record journey in the current catalogue.
+- Missing launch-critical browser E2E: legal/consent, full CRM ZIP upload →
+  publish → rollback, real published-game score/leaderboard/rating, password
+  reset/verification through Mailpit, rating vote UI, mobile/touch Live Room,
+  and published-game update (blocked by draft isolation). Existing service,
+  integration and unit tests do not replace these journeys.
+- `worker` was unhealthy and Beat was absent during the pre-audit state; after
+  the worker healthcheck fix and `make up`, both are healthy in dev. Beat
+  delivered `crm.backup_status_alert`, `crm.backup_full`, retention, ZIP
+  reaper and stale-session tasks; the backup succeeded and `/readyz` moved
+  from degraded/stale to ready. At the next 5-minute tick,
+  `apps.rooms.tasks.expire_rooms` completed (`expired_count=40`,
+  `cleaned_count=54`, 586 ms), proving the third required task. See
+  `docs/foundation/ARCADE-LIVE-BEAT-VERIFY-001_REPORT.md`.
+- `web` was unavailable during the audit because source files were mode 600;
+  normalized to 644 and a regression test now checks source readability
+  (`tests/unit/test_source_permissions.py`).
 
 ## 3. Launch acceptance gate
 
@@ -190,14 +227,20 @@ evidenced at one release commit:
    fixed the worker healthcheck (`-t 10`, 25 s timeout), verified worker
    health and web/portal recovery; no rate, schema, product or production
    change. This unblocks QA.
-2. **P0-DEV-002** — verify the Beat schedule and the three 5-minute tasks
-   actually execute after `make up`; do not change the schedule or cadence
-   without evidence. The earlier “profile mismatch” premise is not repeated.
-3. **P1-READYZ-001 / P1-SOURCE-PERM-001** — make readiness strict for missing
-   backups and prevent source-permission drift; safe, small verification.
-4. **Owner decision pack** — send the ten questions above; do not invent
+2. **P0-DEV-002** — completed: Beat starts via `make up`; all three 5-minute
+   tasks were observed, `rooms-expire` completed with 40 expired/54 cleaned,
+   and the backup task repaired `/readyz`. No schedule/cadence change.
+   Report: `docs/foundation/ARCADE-LIVE-BEAT-VERIFY-001_REPORT.md`.
+3. **P1-READYZ-001 / P1-SOURCE-PERM-001** — done: missing/stale backup now
+   fails readiness, the actual dev backup ran, and the source-permission
+   regression test is in place. Production off-site/encrypted backup remains
+   a P0 owner-parameter task.
+4. **P1-PAGES-001** — public `/<lang>/pages/<slug>/` route/view/template with
+   tests is implemented; legal versioning and actual page/legal content remain
+   owner/CRM work.
+5. **Owner decision pack** — send the ten questions above; do not invent
    legal/infra answers.
-5. After owner answers: implement legal/static pages, draft isolation,
+6. After owner answers: implement legal/static pages, draft isolation,
    scheduled publish, production config/backup/monitoring/email, then run the
    full staging acceptance gate.
 

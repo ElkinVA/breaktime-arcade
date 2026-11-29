@@ -38,6 +38,8 @@ urlpatterns += i18n_patterns(
     # Аккаунты и кабинет
     path("auth/", include("apps.accounts.urls", namespace="accounts")),
     path("account/", include("apps.accounts.account_urls", namespace="account")),
+    # CRM-managed static pages
+    path("", include("apps.content.urls", namespace="content")),
     # Каталог
     path("", include("apps.catalog.urls", namespace="catalog")),
     prefix_default_language=True,
