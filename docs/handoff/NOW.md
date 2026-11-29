@@ -28,9 +28,10 @@
 - Source mode 600 caused a live 502 on `web`; modes were restored to 644 and
   `tests/unit/test_source_permissions.py` now guards readability. Missing or
   stale backups now fail `/readyz`.
-- Public static content route `/<lang>/pages/<slug>/` was implemented for the
-  existing `ContentPage` model/template with tests; actual about/help/legal
-  content still needs owner/CRM data and legal texts.
+- Public static content route `/<lang>/pages/<slug>/` and language-specific
+  sitemap entries were implemented for the existing `ContentPage`
+  model/template with tests; actual about/help/legal content still needs
+  owner/CRM data and legal texts.
 - Next safe work is limited to website tests/docs (CRM publish E2E, recovery/
   ratings browser E2E, current-head full gate) while the owner answers the P0
   questions in the master plan. No new AI HQ features, throttle experiments

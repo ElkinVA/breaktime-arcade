@@ -43,7 +43,8 @@ player start-error i18n, email reset race, trusted sandbox).
   5-минутные задачи наблюдались, `rooms-expire` завершил 40 expired/54
   cleaned; backup task успешен, `/readyz` ready; source-permission guard
   добавлен; `missing`/stale backup теперь 503; публичный
-  `/<lang>/pages/<slug>/` route/view/template реализован. Отчёт Beat:
+  `/<lang>/pages/<slug>/` route/view/template и языковые записи sitemap для
+  опубликованных переведённых ContentPage реализованы. Отчёт Beat:
   `docs/foundation/ARCADE-LIVE-BEAT-VERIFY-001_REPORT.md`.
 - **Дальше:** только безопасные website tests/docs (CRM publish E2E,
   recovery/ratings E2E, current-HEAD gate) до ответов владельца по P0:

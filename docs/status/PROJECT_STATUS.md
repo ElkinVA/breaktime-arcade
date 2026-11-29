@@ -33,8 +33,8 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   `docs/foundation/ARCADE-LIVE-BEAT-VERIFY-001_REPORT.md`.
 - Source-permission regression test added; missing/stale backup now fails
   readiness when backup checking is enabled. Public static content route
-  `/<lang>/pages/<slug>/` implemented with tests; legal/static content and
-  legal versioning remain P0.
+  `/<lang>/pages/<slug>/` and language-specific sitemap entries implemented
+  with tests; legal/static content and legal versioning remain P0.
 - Current queue is paused for reorientation; only tests/docs website work is
   eligible until the owner answers the P0 questions. No AI HQ expansion,
   automatic unrelated READY consumption, or rate changes.

@@ -13,6 +13,7 @@ from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse
 
 from apps.catalog.models import Game, Genre
+from apps.content.models import ContentPage
 from apps.i18n.models import Language
 
 FALLBACK_LANGUAGE_CODE = "en"
@@ -89,6 +90,19 @@ def sitemap_language(request: HttpRequest) -> HttpResponse:
 
     genres = Genre.objects.prefetch_related("translations__language").order_by("sort_order", "code")
     locations.extend(_genre_location(genre, language_code) for genre in genres)
+
+    # Only pages translated into this language are indexed here. A fallback
+    # rendering remains available at the URL, but an unlocalized fallback must
+    # not create duplicate sitemap entries across every language.
+    pages = (
+        ContentPage.objects.filter(is_published=True)
+        .prefetch_related("translations__language")
+        .order_by("slug")
+    )
+    for page in pages:
+        translated_codes = {str(tr.language.code).lower() for tr in page.translations.all()}
+        if language_code in translated_codes:
+            locations.append(_absolute(f"/{language_code}/pages/{page.slug}/"))
 
     entries = "".join(f"<url><loc>{escape(location)}</loc></url>" for location in locations)
     body = (

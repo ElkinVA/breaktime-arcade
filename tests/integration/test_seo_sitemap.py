@@ -8,6 +8,7 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.catalog.models import Game, GameTranslation, Genre, GenreTranslation
+from apps.content.models import ContentPage, ContentPageTranslation
 from apps.i18n.models import Language
 from apps.i18n.services.language_registry import invalidate_language_cache
 
@@ -123,6 +124,28 @@ def test_language_sitemap_lists_localized_urls_for_published_games_only() -> Non
     assert f"<loc>{_origin()}/de/games/published-game-de/</loc>" in german_body
     assert f"<loc>{_origin()}/de/genres/puzzle-de/</loc>" in german_body
     assert "published-game-en/" not in german_body
+
+
+@pytest.mark.django_db
+def test_language_sitemap_includes_only_published_pages_translated_to_that_language() -> None:
+    published = ContentPage.objects.create(slug="about-sitemap", is_published=True)
+    ContentPageTranslation.objects.create(
+        page=published,
+        language=Language.objects.get(code="en"),
+        title="About",
+        body="<p>About</p>",
+    )
+    ContentPage.objects.create(slug="draft-sitemap", is_published=False)
+    client = Client()
+
+    english = client.get("/en/sitemap.xml").content.decode()
+    german = client.get("/de/sitemap.xml").content.decode()
+
+    assert f"<loc>{_origin()}/en/pages/about-sitemap/</loc>" in english
+    assert "draft-sitemap" not in english
+    # The English fallback rendering still exists, but it is not indexed as a
+    # German translation.
+    assert "about-sitemap" not in german
 
 
 @pytest.mark.django_db
