@@ -6,6 +6,34 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0z. Website completion priority — strategic correction 2026-11-29
+
+- **Owner priority changed:** finish Breaktime Arcade as the complete,
+  launch-ready website first; AI Headquarters expansion is deferred. AI HQ is
+  retained only as the bounded development/QA substrate for website work.
+- Full audit and ordered plan:
+  [`WEBSITE_COMPLETION_MASTER_PLAN.md`](WEBSITE_COMPLETION_MASTER_PLAN.md).
+  Verdict: substantial dev/demo product; **not launch-complete**.
+- P0 blockers: legal/static content and consent are not implemented
+  (`/en/legal/terms/` = 404; `apps/content` legal/urls/views empty);
+  `compose.prod.yml` and `infra/nginx/prod.conf.j2` are 0 bytes; production
+  backup/DR (`restore.sh` empty, `BACKUP_TARGET_URI` unused) and monitoring
+  (`prometheus.yml`/`alerts.yml` empty) are absent; real transactional email
+  provider missing; published-game update is blocked by draft isolation and
+  scheduled publish is dead code; launch catalogue/rights and final
+  current-HEAD/staging QA are open.
+- Immediate site-critical defects found live: `web` was 502 because
+  `apps/gameplay/api/throttling.py` was mode 600 (fixed by restoring 644 and
+  restarting web; `/en/` and `/healthz` now 200); `worker` is unhealthy
+  because the healthcheck's `celery inspect ping -t 5` deadline is too short
+  under the dev workload (10 s succeeds); Beat is not started because
+  `compose.dev-lite.yml` uses profile `manual` while `make up` requests
+  `beat`; `/readyz` is degraded with `backup: stale`.
+- Current queue is paused for reorientation. Immediate task:
+  `ARCADE-DEV-WORKER-HEALTH-001` in its original scope (worker healthcheck,
+  `make up`, `verify_stack`), followed by dev Beat verification. No AI HQ
+  expansion, no automatic READY consumption, no rate changes.
+
 ## 0.0y. Real logging handler failure — implemented 2026-11-29
 
 - **IMPLEMENTED (technical candidate); trusted checks/QA/review/security

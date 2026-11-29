@@ -11,6 +11,32 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-WEBSITE-COMPLETION-001 (strategic reorientation, 2026-11-29)
+
+- **ID:** `ARCADE-WEBSITE-COMPLETION-001`.
+- **Решение владельца:** сначала полностью завершить Breaktime Arcade как
+  игровой сайт; AI Headquarters — только инструмент разработки, без
+  масштабного развития до приёмки сайта.
+- **Аудит:** master plan
+  `docs/status/WEBSITE_COMPLETION_MASTER_PLAN.md`; проверены ТЗ, продукт,
+  код, игры, тесты, live dev stack. Вердикт: существенный dev/demo-продукт,
+  **не launch-complete**.
+- **P0:** отсутствуют legal/static pages и consent (`/en/legal/terms/` 404);
+  `compose.prod.yml`/`infra/nginx/prod.conf.j2` — 0 байт; backup/DR и
+  monitoring не production-capable; реальный email provider отсутствует;
+  published-game update заблокирован draft isolation, scheduled publish —
+  мёртвый код; launch catalogue/rights и финальный current-HEAD/staging QA
+  не закрыты.
+- **Live-дефекты:** `web` 502 из-за mode 600 на
+  `apps/gameplay/api/throttling.py` (восстановлен 644, `/en/` 200);
+  worker unhealthy из-за слишком короткого `celery inspect ping -t 5`
+  (10 с succeeds); Beat не стартует из-за profile `manual` vs
+  `--profile beat`; `/readyz` degraded (`backup: stale`).
+- **Статус:** plan recorded; timer paused; первый безопасный website task —
+  `ARCADE-DEV-WORKER-HEALTH-001` в исходном scope, затем Beat verification.
+  R-074/R-075 не закрываются; rates не меняются; AI HQ expansion
+  приостановлен.
+
 ### ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001 (implemented 2026-11-29)
 
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001`.

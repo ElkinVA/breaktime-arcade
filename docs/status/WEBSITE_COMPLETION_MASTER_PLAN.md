@@ -1,0 +1,204 @@
+# BREAKTIME ARCADE — WEBSITE COMPLETION MASTER PLAN
+
+**Date:** 2026-11-29. **Audited HEAD:** `127e1db` (local `main`; no active
+orchestrator run during the audit; timer paused for the audit). **Normative
+basis:** BA-PLAT-4.2 (12.11.2026), BA-GAME-2.2, BA-SDK-1.1, BA-ENV-1.1.
+**Scope:** the public Breaktime Arcade website and its owner workflow. AI
+Headquarters expansion is explicitly out of scope until this plan is accepted
+and the site is accepted by the owner.
+
+## 0. Verdict
+
+Breaktime Arcade is a substantial dev/demo product, not yet a launch-complete
+website. The public catalogue, two published party games, accounts, ratings,
+leaderboards, ZIP/CRM pipeline, Live Room extension and isolated browser E2E
+have real technical evidence. Launch is blocked by missing production
+infrastructure, legal/email gates, a broken owner update/schedule workflow,
+and several infrastructure/QA gaps. Unit tests alone are not acceptance.
+
+**Do not call the site finished or Production Ready.** Current dev site was
+also found down during this audit (HTTP 502, `web` PermissionError on source
+files); the immediate cause was repaired by restoring source permissions, but
+the recurrence needs a guard.
+
+Readiness summary:
+
+| Area | State | Highest priority |
+|---|---|---|
+| Public portal, catalogue, cards, filters, search, genres, SEO basics | Implemented; technical evidence; card experience owner-accepted | P2 polish |
+| Game detail/play/results | Implemented; published games verified in isolated E2E | P1 final staging run |
+| Games/portfolio | 2 party games published; Archer/Neon sources not published; rights/product decisions open | P1 owner |
+| Accounts/auth/profile | Largely implemented; legal/email gates open | P0 external |
+| Ratings/leaderboards | Implemented and tested; current party games have leaderboard disabled | P2 product decision |
+| Live Room | Owner extension, technically strong; R-074/R-075 and product sign-off open | P1 owner |
+| Economy/progression | **Not in the specification; no work** | n/a |
+| CRM/package pipeline | New game import works; published-game update and scheduled publish not complete | P0 owner decision + code |
+| i18n | EN/RU complete; DE/NL/FR/ES fallback | P1 product decision |
+| Accessibility/responsive | Targeted E2E green; formal WCAG/EN 301 549 audit absent | P1/P2 |
+| Security code | Strong deny-by-default/CSRF/CSP/2FA/ZIP isolation at code level | P1 hardening |
+| Backup/DR/monitoring | Production backup/DR/monitoring not implemented; dev readyz degraded | P0 |
+| Production deployment | `compose.prod.yml` and `infra/nginx/prod.conf.j2` are 0 bytes; no domains/TLS/proxy facts | P0 external |
+| Final QA | Latest isolated browser suite 59/59 at an earlier checkpoint; not re-run at current HEAD/staging | P0/1 |
+
+## 1. What is actually implemented
+
+Evidence is current code/tests plus the latest accepted reports; no historical
+PARTIAL claim is treated as current without code.
+
+- Public catalogue: home, list, detail, genre pages, filters (genre,
+  additional genre, tags, language, mobile, duration), search/FTS+trigram,
+  sorting, pagination, canonical/hreflang/sitemap/robots, structured data.
+  Card experience (16:9 cover/placeholder, Play CTA, 120-character clamp,
+  duration buckets, EN/RU labels, responsive screenshots) is owner-accepted.
+- Game runtime: published `whos_undercover` 1.0.1 (Pass & Play) and
+  `whos_undercover_live` 1.0.0 (Live Room, SDK ^1.2); isolated browser E2E
+  previously passed 59/59 including LR-3 host loss with a real import/publish.
+- Accounts: registration/login/logout, profile, optional email, verification
+  and reset flows, password change, export/deletion request, staff TOTP 2FA,
+  owner recovery, login events, rate limiting. Email delivery is not
+  production-configured.
+- Ratings: 1–5 stars, playtime eligibility, vote limits, moderation and
+  aggregate recalculation. Leaderboards: TOP-10/TOP-100 pagination, personal
+  section, per-game epoch, rank and quarantine checks. Current published
+  party games intentionally set `leaderboard.enabled=false`.
+- CRM/pipeline: ZIP-only wizard, isolated zip-worker extraction, validation,
+  SDK injection/runtime bundle, preview/autotest, publish/rollback, versions,
+  artifacts, quota and retention. New game creation is technically usable.
+- Live Room: PostgreSQL-authoritative lobby/roles/clues/vote/Mr. White/tie/
+  restart, reconnect/stale handling, host claim, cleanup, CSRF and
+  subject/IP throttles. This is an owner extension, not a BA-PLAT normative
+  section; its product acceptance is separate.
+- Security code: deny-by-default DRF, explicit CSRF for public writes, Argon2,
+  staff 2FA, step-up, CSP nonce, separate Redis instances, game-origin
+  isolation, ZIP worker isolation, identity-free throttle telemetry.
+
+## 2. What is partial or missing
+
+### 2.1 P0 — launch blockers and critical defects
+
+| ID | Gap / defect | Evidence | Owner or internal | Required acceptance |
+|---|---|---|---|---|
+| P0-LEGAL-001 | Legal/static content subsystem is not implemented. `apps/content/models/legal.py`, `services/legal.py`, `apps/content/urls.py`, `views.py` are empty; `/en/legal/terms/` and `/en/legal/privacy/` return 404; registration links point to `/legal/terms/` and `/legal/privacy/` with no language prefix or route; footer deliberately omits legal links. Terms/Privacy versions are settings default `"draft"`. | `apps/content/models/legal.py`, `apps/content/urls.py`, `apps/content/views.py`, `apps/accounts/templates/accounts/register.html:15-16`, `config/settings/base.py:186-189`, live 404 | **Owner/legal text + internal implementation** | Versioned Terms/Privacy/Cookie/Rules pages in all launched languages, CRM-editable, consent versions recorded, legal review recorded. No launch before approved texts. |
+| P0-PROD-001 | No production stack/config: `compose.prod.yml` 0 bytes, `infra/nginx/prod.conf.j2` 0 bytes, production portal/game server blocks, TLS, domains, trusted proxy CIDRs and XFF policy absent; `infra/scripts/cron/backup.cron` references the missing compose file. | file sizes; `docs/risks/RISK_REGISTER.md` R-075; security audit | **Owner infrastructure facts + internal config** | Renderable production compose + nginx; TLS/domain/proxy parameters supplied; `nginx -t`/config tests; staged launch verification. Do not invent domains/CIDRs. |
+| P0-BACKUP-001 | Production backup/DR is not implemented: `BACKUP_TARGET_URI`/`BACKUP_PASSPHRASE` are unused, dumps are local/unencrypted, `restore.sh` is empty, no off-site copy, WAL/PITR or monthly restore drill; `/readyz` treats missing backup as ready. | `apps/crm/services/backup.py`, `infra/scripts/restore.sh` (0 bytes), `infra/scripts/gen_dev_env.sh:58-59`, `apps/core/health.py:61` | **Internal code + owner target/passphrase** | Encrypted backup at rest, off-site upload, tested restore/restore-check, missing/stale backup fails readiness, RPO/RTO evidence. No production data in tests. |
+| P0-MON-001 | Monitoring/alerting is absent: `infra/monitoring/prometheus.yml` and `alerts.yml` are 0 bytes; Sentry is optional and DSN empty; throttle fail-open has no external alert. | file sizes; `config/settings/prod.py:39-47`; R-075 | **Owner destination + internal templates** | Metrics/alerts template, real destination configured by owner, fail-open alert tested; no claim before delivery. |
+| P0-EMAIL-001 | Transactional email provider is not configured: production settings require `EMAIL_HOST/USER/PASSWORD`/From but no provider/SPF/DKIM/DMARC/bounce webhook exists. Password reset/verification cannot work in production. | `config/settings/prod.py:23-35`; owner action B2 | **Owner provider + internal bounce flow** | Real EU provider, deliverability, bounce handling, staging mail-sandbox E2E for verification/reset. |
+| P0-UPDATE-001 | Owner cannot update a published game through the required ZIP flow. `V_PUBLISHED_UPDATE_BLOCKED` intentionally blocks import from mutating published/hidden/archived rows until draft isolation §4.1; the normal §2.14.6 update path is therefore unavailable. | `apps/pipeline/services/importer.py:80,361-370,476-482`; `FIRST_WORKING_VERSION.md` | **Owner schema/design decision + internal implementation** | Version-scoped draft isolation, diff/conflict flow, update E2E preserving records/ratings/storage and rollback. Do not bypass the guard. |
+| P0-SCHEDULE-001 | Scheduled publish is dead code: `schedule_publish()` sets `Game.publish_at`, but no Celery Beat task switches the target version at the scheduled time; cancel/race semantics are unproven. | `apps/pipeline/services/publishing.py:132-149`; no `publish_at__lte`/scheduled task in `apps/`; spec §2.14.5/§2.14.9 | **Owner schema decision + internal implementation** | Target-version record, Beat task, cancel, duplicate/race tests, wizard step 5 E2E. |
+| P0-DEV-001 | Dev/QA infrastructure is not reliable: `worker` healthcheck reports unhealthy although the Celery worker answers `celery inspect ping` without a destination; `-d celery@$HOSTNAME` times out under `--pool=solo`. `make up` does not start Beat because `compose.dev-lite.yml` uses profile `manual` while Makefile requests `beat`. `web` was down with 502 from source-file mode 600. | live `docker compose ps`; worker command tests; `compose.yml:113`; `compose.dev-lite.yml:56-58`; `Makefile:35`; worker/beat blocked tasks | **Internal; safe now** | Worker `healthy` after `make up`; Beat starts and scheduled 5-minute tasks succeed; source permissions readable by container; `web`/`/en/`/`/readyz` checks recorded. |
+| P0-CATALOG-001 | Launch catalogue and rights are not formally decided. Only `whos_undercover` and `whos_undercover_live` are published; both have leaderboard disabled. `archer`/`neon_snake` exist and were historically tested, but are not in the current dev catalogue; rights/prototype evidence and product acceptance are open. | live catalogue; game manifests; `PRODUCT_ACCEPTANCE_REPORT.md`; owner action B1 | **Owner product/rights decision** | Explicit launch game set, per-game product acceptance, rights/licenses recorded, leaderboard policy for each game. |
+| P0-FINAL-QA-001 | No final green gate at current HEAD/staging. Latest isolated browser suite 59/59 was at an earlier checkpoint; full Python gate evidence is historical; no production-like staging run; current worker/beat and page 502 were found during this audit. | latest card report (59/59 at earlier HEAD); live stack audit | **Internal after infrastructure + owner staging** | Fresh-DB Python gate, full isolated E2E, staging browser/API, security, backup/restore and performance evidence at the release commit; no critical/major findings. |
+
+### 2.2 P1 — required product quality and owner decisions
+
+| ID | Gap | Evidence / decision |
+|---|---|---|
+| P1-I18N-001 | DE/NL/FR/ES interface strings are not complete; those locales fall back to EN. The spec requires 100% UI strings in each active language and a test 7th language without deploy. | `apps/i18n` data and card report; owner decision whether launch is EN/RU-only with explicit fallback or six complete languages. |
+| P1-LIVE-001 | Live Room is an owner extension, not BA-PLAT. 5-minute forfeit, 120-second host claim, bets/UX and per-phase timeout still need owner sign-off; R-074 false 429s at 4+ full rooms per NAT; R-075 fail-open/proxy/alerting open. | `ADR-LIVE-ROOM-001`, `RISK_REGISTER` R-074/R-075. No rate change without owner evidence. |
+| P1-PROXY-001 | Default trusted-proxy networks include all RFC1918; a LAN/VPC peer could spoof XFF and evade IP buckets. Production must require explicit trusted proxies; prod topology remains blocked. | `config/settings/base.py:235-241`; security audit. |
+| P1-READYZ-001 | `/readyz` treats `backup: missing` as ready and dev backup is stale (`degraded`). Make missing/stale fail readiness when backup checking is enabled; run a safe backup/restore-check cycle. | `apps/core/health.py:61`; live `/readyz`. |
+| P1-PAGES-001 | Static content pages (`ContentPage`) have model/service but no route/view; `/en/pages/...` is 404. Required for legal/about/help content. | `apps/content/urls.py`, `views.py` empty; live 404. |
+| P1-ANALYTICS-001 | CRM analytics aggregates existing records, but the spec's `AnalyticsEvent` raw event/partition/90-day retention pipeline is absent (`apps/analytics/models` empty, no migrations). Decide if internal analytics is launch-required and implement it safely. | §2.18; `apps/analytics`; CRM template exists. |
+| P1-A11Y-001 | Targeted accessibility E2E exists, not a formal WCAG 2.2 AA / EN 301 549 audit of public, account, CRM and game screens. | Spec §2.7; card report. |
+| P1-PERF-001 | Spec performance budgets (TTFB/LCP/INP/CLS, catalog HTML, S1–S4 on staging) were not measured on staging; only local/isolated evidence. | §2.7; staging absent. |
+| P1-STAGING-001 | No live staging run; `.env.staging` presence is contradictory in docs; browser autotest gate disabled in staging; insufficient RAM historically. | `config/settings/staging.py`; `FIRST_WORKING_VERSION.md`. |
+| P1-SEO-001 | Owner policies open: filtered/search indexing, play-shell noindex, empty-genre sitemap; legal/static pages missing. | `ARCADE-SEO-TECH-ACCEPTANCE-001_REPORT.md`. |
+| P1-ACCOUNT-001 | Owner decisions pending: device cookie + cookie-policy consent, PoW/progressive challenge after IP thresholds, hard-limit semantics, account-lockout DoS policy. | `ARCADE-OWNER-THROTTLE-DIVERGENCE-001`; spec Appendix E. |
+| P1-SOURCE-PERM-001 | Source files can be mode 600 and make the container web process fail (observed 502). Add a startup/CI guard and document the normalization; this is a recurrence of a pre-existing operational issue. | live log `PermissionError .../throttling.py`; platform baseline report. |
+| P1-CI-001 | Current feature HEAD has no fresh hosted CI run; historical CI #174 is at an older commit. Required checks/PR status must be verified before release. | `PLATFORM_INTEGRATION_BASELINE...`; current HEAD not pushed to main. |
+| P1-LEGAL-OPS-001 | Cookie consent/versioning, retention confirmations, DSA/complaints legal review and content rights remain owner/legal gates. | `OWNER_DECISIONS`, `RISK_REGISTER`. |
+
+### 2.3 P2 — important before final acceptance, not launch-blocking
+
+- Formal SEO/structured-data review after legal/static pages; owner SEO
+  policies; Google/Bing verification fields.
+- Full WCAG audit for play/game screens; motion/flash/contrast audit; 360 px
+  regression matrix across all public/account/CRM pages.
+- Performance measurement and image/critical-path optimization on a
+  production-like staging target; remote cover `storage.exists()` latency.
+- Additional game portfolio and leaderboard-enabled games; current party
+  games intentionally have no leaderboard, so the platform's record feature is
+  not visible in the launch catalogue.
+- CRM/analytics completeness: raw event pipeline/partitions, scheduled
+  reports, full write-flow E2E for translations/moderation/analytics.
+- Live Room UX/polish if included in launch; per-phase timeouts and spectator
+  behavior sign-off.
+
+### 2.4 P3 — after the site is accepted
+
+- Ads/ad-slot system (§2.17) while ads remain off.
+- Avatars/extended profiles (`ARCADE-PROFILE-AVATAR-001`, deferred).
+- Additional content/analytics features and external counter integration.
+- AI Headquarters expansion only after Breaktime Arcade owner acceptance.
+
+## 3. Launch acceptance gate
+
+The website may be called complete only when all of the following are
+evidenced at one release commit:
+
+1. Owner-approved legal texts/versions and consent flow; public legal pages in
+   every launched language; legal review recorded.
+2. Owner-confirmed launch catalogue, game rights and product acceptance for
+   every included game/mode.
+3. Published-game update and scheduled publish work through the real ZIP
+   pipeline without bypassing `V_PUBLISHED_UPDATE_BLOCKED`.
+4. Production compose/nginx/TLS/domain/proxy configuration rendered and
+   verified; no 0-byte production placeholder in the release path.
+5. Real EU email provider, verified verification/reset/bounce flows.
+6. Encrypted off-site backup, restore-check and documented RPO/RTO; missing or
+   stale backup blocks readiness.
+7. Monitoring/alert destination and a tested fail-open alert; no silent
+   throttle outage.
+8. Fresh-DB Python gate, full browser E2E, current CI, security review,
+   performance budgets and staging checks green; no open P0/Critical defect
+   and no unowned Major release blocker.
+9. Current `docs/status` and `docs/handoff/NOW.md` reflect actual evidence;
+   owner signs product acceptance.
+
+## 4. Owner questions (exact)
+
+1. **Legal:** provide approved Terms/Privacy/Cookie/Platform Rules texts and
+   versions for all launch languages; who is the legal reviewer and what is
+   the effective date?
+2. **Launch catalogue:** which games/modes are in the launch release? Is it
+   only the two `whos_undercover*` games, or are `archer`/`neon_snake` also
+   launch content? Are rights/licenses confirmed for each?
+3. **Game updates:** approve a draft-isolation design for editing published
+   games (version-scoped metadata/diff storage) and scheduled-publish target
+   version schema, or explicitly defer updates before launch.
+4. **Live Room:** approve 5-minute forfeit, 120-second host claim and whether
+   Live Room is in the public launch; approve or reject the recommended
+   `rooms_read_ip`/`rooms_command_ip` rates after a CGNAT sample. No rate
+   change without this.
+5. **Languages:** require complete DE/NL/FR/ES UI before launch, or launch
+   EN/RU with an explicit fallback badge and record the limitation?
+6. **Production topology:** portal domain, games domain strategy, hosting,
+   TLS issuance, trusted-proxy CIDRs, staging allowlist and monitoring/backup
+   destinations.
+7. **Email/Sentry:** EU provider, From domain, SPF/DKIM/DMARC, bounce webhook;
+   Sentry/alert destination and on-call owner.
+8. **PB semantics:** should personal-best lookup filter `is_public` rows, and
+   what should a hidden PB show?
+9. **SEO:** index filtered/search URLs? noindex the play shell? include empty
+   genres in sitemaps?
+10. **Staging:** can a real staging host with sufficient RAM and mail sandbox
+    be provided for final acceptance?
+
+## 5. Immediate execution order
+
+1. **P0-DEV-001** — finish the current `ARCADE-DEV-WORKER-HEALTH-001` scope:
+   fix the worker healthcheck, verify worker health and web/portal recovery;
+   no rate, schema, product or production change. This unblocks QA.
+2. **P0-DEV-002** — align the dev Beat profile/`make up` and verify the three
+   5-minute tasks actually execute; keep the schedule/code values unchanged.
+3. **P1-READYZ-001 / P1-SOURCE-PERM-001** — make readiness strict for missing
+   backups and prevent source-permission drift; safe, small verification.
+4. **Owner decision pack** — send the ten questions above; do not invent
+   legal/infra answers.
+5. After owner answers: implement legal/static pages, draft isolation,
+   scheduled publish, production config/backup/monitoring/email, then run the
+   full staging acceptance gate.
+
+Do not start AI HQ feature work while these website tasks are open. Do not
+re-open completed throttle-hardening tasks; their evidence remains valid but
+they do not advance website completion.

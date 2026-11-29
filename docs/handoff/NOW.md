@@ -2,6 +2,32 @@
 
 **Дата:** 2026-11-29
 
+## STRATEGIC CORRECTION — website first, AI HQ second
+
+- **Owner directive 2026-11-29:** finish Breaktime Arcade as a complete,
+  launch-ready game website first; AI Headquarters expansion is deferred until
+  the website passes full QA, blockers are closed and the owner accepts it.
+  AI HQ remains only the development/QA substrate needed for website work.
+- The current website audit and ordered plan are in
+  [`docs/status/WEBSITE_COMPLETION_MASTER_PLAN.md`](../status/WEBSITE_COMPLETION_MASTER_PLAN.md).
+  Verdict: substantial dev/demo product, **not launch-complete**. P0 blockers
+  include missing legal pages/consent, production stack/nginx/TLS/proxy
+  parameters, backup/DR/monitoring, transactional email, published-game update
+  and scheduled-publish workflow, launch catalogue/rights, and final
+  current-HEAD/staging QA.
+- The autonomous timer was paused during the audit to prevent it from
+  consuming unrelated READY/R-074/R-075 tasks. It remains enabled and is
+  re-enabled only after the website queue and the first safe task are chosen.
+- Immediate site-critical work: finish `ARCADE-DEV-WORKER-HEALTH-001` in its
+  original scope, then the dev Beat profile/verification task. No new AI HQ
+  features, throttle experiments or automatic READY consumption while the
+  website plan is active.
+- Live check during the audit: `web` returned 502 because a source file was
+  mode 600; after restoring 644 and restarting `web`, `/en/` and `/healthz`
+  return 200. The worker remains unhealthy and Beat is not started; these are
+  the immediate P0 infrastructure defects. `/readyz` is degraded
+  (`backup: stale`).
+
 ## Real logging handler failure — implemented 2026-11-29
 
 - **Status: IMPLEMENTED (technical candidate); trusted sandbox checks, QA,
