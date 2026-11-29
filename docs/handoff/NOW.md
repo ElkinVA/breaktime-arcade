@@ -2,6 +2,29 @@
 
 **Дата:** 2026-11-29
 
+## Real logging handler failure — implemented 2026-11-29
+
+- **Status: IMPLEMENTED (technical candidate); trusted sandbox checks, QA,
+  independent review and security evidence are produced after handoff; not
+  owner-accepted; R-075 remains OPEN; no production/staging or external alert
+  claim.** `ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001` (tests/docs only,
+  dependency `f0589512`).
+- Adds real logging sinks in
+  `tests/unit/test_throttle_failopen_counter.py`: a real `logging.Handler`
+  whose `emit` raises and a real `logging.Formatter` that raises (driven by a
+  handler that does not swallow the failure). With `RedisError` forced, no
+  exception escapes `allow_request`: fail-open returns `True`, fail-closed
+  returns `False`, the exact `(scope, exception class, fail_closed)` counter
+  increments by one, and the captured bounded event carries only
+  `event`/`scope`/`error`/`fail_closed`/message with no raw
+  IP/user/session/guest/exception text.
+- A control proves the real sink failure escapes ordinary logging dispatch, so
+  the guard tests are not vacuous; a restoration test proves handlers, level,
+  `propagate`, `disabled` and global `logging.disable` are restored in
+  `finally`. Existing mocked-logger tests are unchanged. No production code,
+  rate, settings, permission, CSRF, CSP, fail-open, schema or alert change.
+  Report: `docs/foundation/ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001_REPORT.md`.
+
 ## Command-subject HTTP 429 — implemented 2026-11-29
 
 - **Status: IMPLEMENTED (technical candidate); trusted sandbox checks, QA,

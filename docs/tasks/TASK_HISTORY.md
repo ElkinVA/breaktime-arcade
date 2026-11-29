@@ -11,6 +11,28 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001 (implemented 2026-11-29)
+
+- **ID:** `ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001`.
+- **Результат:** в `tests/unit/test_throttle_failopen_counter.py` добавлены
+  тесты с реальным `logging.Handler`, чей `emit` бросает исключение, и с
+  реальным `logging.Formatter`, который бросает при форматировании (через
+  handler, не глотающий ошибку). При принудительном `RedisError` исключение не
+  выходит из `allow_request`: fail-open возвращает `True`, fail-closed —
+  `False`, точный counter `(scope, exception class, fail_closed)` растёт на
+  единицу, а bounded-событие содержит только
+  `event`/`scope`/`error`/`fail_closed`/message без raw
+  IP/user/session/guest/текста исключения. Control-тест доказывает, что
+  реальный сбой sink действительно выходит из обычного logging dispatch;
+  тест восстановления доказывает, что handlers, level, `propagate`, `disabled`
+  и глобальный `logging.disable` восстанавливаются в `finally`. Существующие
+  mocked-logger тесты не изменены. Production-код, rates, settings,
+  permissions, CSRF, CSP, fail-open, schema и alerts не менялись.
+- **Статус:** **IMPLEMENTED (technical candidate); trusted checks, QA,
+  reviewer и security evidence — после handoff; not owner-accepted; R-075
+  OPEN; no production/staging или external-alert claim.** Отчёт:
+  `docs/foundation/ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001_REPORT.md`.
+
 ### ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001 (implemented 2026-11-29)
 
 - **ID:** `ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001`.

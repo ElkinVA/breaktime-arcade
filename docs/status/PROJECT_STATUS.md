@@ -6,6 +6,29 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0y. Real logging handler failure — implemented 2026-11-29
+
+- **IMPLEMENTED (technical candidate); trusted checks/QA/review/security
+  pending; not owner-accepted; R-075 OPEN; no production/staging or external
+  alert claim.** `ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001` (tests/docs only,
+  dependency `f0589512`).
+- Adds real-sink tests in
+  `tests/unit/test_throttle_failopen_counter.py`: a real `logging.Handler`
+  whose `emit` raises and a real `logging.Formatter` that raises (driven by a
+  handler that does not swallow the failure). With `RedisError` forced, no
+  exception escapes `allow_request`; fail-open returns `True`, fail-closed
+  returns `False`, the exact `(scope, exception class, fail_closed)` counter
+  increments by one, and the bounded event carries only
+  `event`/`scope`/`error`/`fail_closed`/message with no raw
+  IP/user/session/guest/exception text.
+- A control proves the real sink failure escapes ordinary logging dispatch
+  (guard tests are not vacuous); a restoration test proves handlers, level,
+  `propagate`, `disabled` and global `logging.disable` are restored in
+  `finally`. Existing mocked-logger tests are unchanged. No production code,
+  rate, settings, permission, CSRF, CSP, fail-open, schema or alert change.
+  Report:
+  `docs/foundation/ARCADE-THROTTLE-FAILOPEN-REAL-HANDLER-001_REPORT.md`.
+
 ## 0.0x. Command-subject HTTP 429 coverage — implemented 2026-11-29
 
 - **IMPLEMENTED (technical candidate); trusted checks/QA/review/security
