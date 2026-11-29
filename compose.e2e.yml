@@ -6,6 +6,8 @@
 # The project gets its own database, Redis, static/media/runtime volumes and a
 # separate host port (8543). It never reuses or deletes the dev-lite project
 # volumes. The dev-lite `name:` is overridden by `-p ba-e2e`.
+#
+# Requires Docker Compose >= 2.24 for the `!override` merge tag.
 services:
   web:
     environment:
@@ -18,7 +20,7 @@ services:
 
   nginx:
     ports: !override
-      - "8543:8443"
+      - "127.0.0.1:8543:8443"
     volumes: !override
       - ./infra/nginx/e2e.conf:/etc/nginx/nginx.conf:ro
       - ./certs:/etc/nginx/certs:ro

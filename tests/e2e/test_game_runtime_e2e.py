@@ -14,12 +14,20 @@ import os
 import re
 import uuid
 from collections.abc import Iterator
+from urllib.parse import quote, urlsplit
 
 import pytest
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 from tests.e2e.fixture_utils import compose_exec
 
 BASE_URL = os.environ.get("BA_E2E_BASE_URL", "https://portal.test:8443").rstrip("/")
+_PARSED_BASE = urlsplit(BASE_URL)
+PORTAL_ORIGIN = f"{_PARSED_BASE.scheme}://{_PARSED_BASE.netloc}"
+GAME_ORIGIN = (
+    f"https://probe.games.test:{_PARSED_BASE.port}"
+    if _PARSED_BASE.port
+    else "https://probe.games.test"
+)
 
 pytestmark = pytest.mark.e2e
 
@@ -84,7 +92,7 @@ def test_probe_handshake_and_storage_relay(page: Page) -> None:
     status = frame.locator("#probe-status")
     expect(status).to_have_attribute("data-state", "ready", timeout=15000)
     expect(frame.locator("#probe-context")).to_contain_text('"gameId": "probe"')
-    assert page.frames[1].url.startswith("https://probe.games.test:8443/v/")
+    assert page.frames[1].url.startswith(f"{GAME_ORIGIN}/v/")
 
     frame.locator("#probe-storage").click()
     expect(status).to_have_attribute("data-state", "storage", timeout=10000)
@@ -158,8 +166,10 @@ def test_authenticated_player_submits_leaderboard_and_returns(page: Page) -> Non
     expect(status).to_have_attribute("data-state", "ready", timeout=15000)
 
     # Probe declares durationMs = minPlaytimeSeconds * 1000 (15 s) and the
-    # server allows a 5 s tolerance, so credited time must be >= 10 s.
-    page.wait_for_timeout(11000)
+    # server allows a 5 s tolerance, so credited time must be >= 10 s. Keep a
+    # 3 s margin: the WSL host clock can step backward (R-063), so an 11 s
+    # wait is too close to the 10 s boundary under load.
+    page.wait_for_timeout(13000)
     frame.locator("#probe-submit").click()
     expect(status).to_have_attribute("data-state", "submitted", timeout=15000)
     expect(status).to_contain_text('"status":"saved"')
@@ -191,8 +201,8 @@ def test_probe_rejects_mismatched_portal_origin(page: Page) -> None:
     runtime_url = frame_locator.get_attribute("src")
     assert runtime_url is not None
     bad_url = runtime_url.replace(
-        "p=https%3A%2F%2Fportal.test%3A8443",
-        "p=https%3A%2F%2Fevil.test",
+        f"p={quote(PORTAL_ORIGIN, safe='')}",
+        f"p={quote('https://evil.test', safe='')}",
     )
     page.evaluate(
         """(src) => {

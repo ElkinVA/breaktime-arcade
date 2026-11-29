@@ -13,6 +13,7 @@ from django.contrib.postgres.search import (
     SearchVector,
     TrigramSimilarity,
 )
+from django.core.exceptions import SuspiciousFileOperation
 from django.db.models import (
     F,
     FloatField,
@@ -51,6 +52,8 @@ DURATION_BUCKETS = {
     "long": (16, 30),
     "epic": (31, 10_000),
 }
+
+
 def duration_bucket(minutes: int) -> str:
     """Map integer estimated minutes to the approved non-overlapping buckets.
 
@@ -306,12 +309,13 @@ def _card_cover(
     try:
         available = bool(asset.file.storage.exists(asset.file.name))
         url = asset.file.url if available else ""
-    except OSError, ValueError:
+    except OSError, ValueError, SuspiciousFileOperation:
         return None
     if not available or not url:
         return None
     alt = asset.alt if isinstance(asset.alt, dict) else {}
-    localized_alt = str(alt.get(language_code) or alt.get("en") or fallback_alt or "")
+    raw_alt = alt.get(language_code) or alt.get("en")
+    localized_alt = raw_alt if isinstance(raw_alt, str) and raw_alt.strip() else fallback_alt
     return {
         "url": url,
         "width": asset.width or 640,

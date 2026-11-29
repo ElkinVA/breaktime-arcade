@@ -3,6 +3,7 @@
 #
 # Only the dedicated ba-e2e compose project is ever created or removed here.
 # The dev-lite project (breaktime-arcade) and its volumes are never touched.
+# Requires Docker Compose >= 2.24 for the `!override` merge tag.
 set -euo pipefail
 
 PROJECT="ba-e2e"
@@ -48,7 +49,9 @@ case "$action" in
             exit 1
         fi
         compose down -v --remove-orphans
-        compose up -d --wait web nginx
+        # zip-worker owns the real extraction queue used by `seed`; mailpit
+        # keeps the dev e-mail sandbox available for account scenarios.
+        compose up -d --wait --wait-timeout 240 web nginx zip-worker mailpit
         ;;
     seed)
         compose exec -T web sh -c \

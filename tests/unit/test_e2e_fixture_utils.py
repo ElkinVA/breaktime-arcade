@@ -42,7 +42,10 @@ def test_timeout_is_reported() -> None:
         compose_exec(["manage.py", "check"], docker_path="/usr/bin/docker", runner=runner)
 
 
-def test_success_uses_fixed_compose_command_without_shell() -> None:
+def test_success_uses_fixed_compose_command_without_shell(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("COMPOSE_PROJECT_NAME", raising=False)
     captured: dict[str, object] = {}
 
     def runner(command, **kwargs):
@@ -80,3 +83,44 @@ def test_success_uses_fixed_compose_command_without_shell() -> None:
     ]
     assert captured["kwargs"]["check"] is False
     assert captured["kwargs"]["timeout"] == 120
+
+
+def test_isolated_project_loads_e2e_compose_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COMPOSE_PROJECT_NAME", "ba-e2e")
+    captured: dict[str, object] = {}
+
+    def runner(command, **kwargs):
+        captured["command"] = command
+        return _Result(returncode=0)
+
+    compose_exec(
+        ["python", "manage.py", "shell", "-c", "print('ok')"],
+        docker_path="/usr/bin/docker",
+        env=("BA_RUNTIME_ROOT=/app/runtime",),
+        runner=runner,
+    )
+
+    assert captured["command"] == [
+        "/usr/bin/docker",
+        "compose",
+        "-p",
+        "ba-e2e",
+        "-f",
+        "compose.yml",
+        "-f",
+        "compose.dev-lite.yml",
+        "-f",
+        "compose.e2e.yml",
+        "exec",
+        "-T",
+        "--user",
+        "1000:1000",
+        "-e",
+        "BA_RUNTIME_ROOT=/app/runtime",
+        "web",
+        "python",
+        "manage.py",
+        "shell",
+        "-c",
+        "print('ok')",
+    ]

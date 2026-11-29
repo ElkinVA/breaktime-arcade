@@ -207,6 +207,43 @@ def test_card_clamps_description_to_120_chars_while_detail_keeps_full_text() -> 
 
 @pytest.mark.django_db
 @override_settings(CACHES=LOCMEM_CACHES)
+def test_card_ignores_non_string_alt_values() -> None:
+    genre = _genre("card_bad_alt_genre", "BadAlt", "card-bad-alt-genre")
+    game = _game("card_bad_alt", genre, name_en="Readable fallback")
+    GameAsset.objects.create(
+        game=game,
+        type=GameAsset.TYPE_COVER,
+        file=f"games/assets/{game.technical_id}-cover.png",
+        alt={"en": ["not", "a", "string"], "ru": {"nested": "value"}},
+    )
+
+    with patch.object(default_storage, "exists", return_value=True):
+        content = Client().get("/en/games/").content.decode()
+
+    card = _article(content, game.technical_id)
+    assert 'alt="Readable fallback"' in card
+    assert "not a string" not in card
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_card_description_keeps_exactly_120_and_truncates_121() -> None:
+    genre = _genre("card_clamp_genre", "Clamp", "card-clamp-genre")
+    exact = _game("card_exact_120", genre, short_en="B" * 120)
+    over = _game("card_over_120", genre, short_en="C" * 121)
+
+    content = Client().get("/en/games/").content.decode()
+    exact_card = _article(content, exact.technical_id)
+    assert ("B" * 120) in exact_card
+    assert (("B" * 120) + "…") not in exact_card
+
+    over_card = _article(content, over.technical_id)
+    assert (("C" * 119) + "…") in over_card
+    assert ("C" * 121) not in over_card
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
 def test_duration_buckets_have_no_overlap_or_gap_at_integer_boundaries() -> None:
     genre = _genre("card_duration_genre", "Duration", "card-duration-genre")
     cases = {

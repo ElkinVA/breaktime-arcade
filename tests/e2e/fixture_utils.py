@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from collections.abc import Callable, Sequence
@@ -9,7 +10,26 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-COMPOSE_ARGS = ("compose", "-f", "compose.yml", "-f", "compose.dev-lite.yml")
+BASE_COMPOSE_FILES = ("compose.yml", "compose.dev-lite.yml")
+ISOLATED_PROJECT = "ba-e2e"
+
+
+def compose_args() -> tuple[str, ...]:
+    """Return the compose invocation for the stack under test.
+
+    The isolated LR-3 option B project (``ba-e2e``) must also load
+    ``compose.e2e.yml`` so its overrides match the running containers. Every
+    other invocation keeps the original dev-lite command unchanged.
+    """
+    project = os.environ.get("COMPOSE_PROJECT_NAME", "")
+    args = ["compose"]
+    files = BASE_COMPOSE_FILES
+    if project == ISOLATED_PROJECT:
+        args.extend(["-p", project])
+        files = (*BASE_COMPOSE_FILES, "compose.e2e.yml")
+    for compose_file in files:
+        args.extend(["-f", compose_file])
+    return tuple(args)
 
 
 class FixtureError(RuntimeError):
@@ -33,7 +53,7 @@ def compose_exec(
     docker = docker_path or shutil.which("docker")
     if docker is None:
         raise FixtureError("BA_E2E requires Docker for the local dev stack fixture")
-    command = [docker, *COMPOSE_ARGS, "exec", "-T", "--user", user]
+    command = [docker, *compose_args(), "exec", "-T", "--user", user]
     for item in env:
         command.extend(["-e", item])
     command.extend(["web", *args])

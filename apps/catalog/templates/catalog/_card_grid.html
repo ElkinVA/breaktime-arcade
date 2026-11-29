@@ -8,7 +8,7 @@
                href="{% url 'catalog:game_detail' card.game.slug %}"
                data-testid="card-cover-link">
                 {% if card.cover %}
-                    <img class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                    <img class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02] group-focus-within:scale-[1.02]"
                          src="{{ card.cover.url }}"
                          alt="{{ card.cover.alt }}"
                          width="{{ card.cover.width }}"
