@@ -11,6 +11,20 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-THROTTLE-FAILOPEN-COUNTER-001 (completed via timer, 2026-11-29)
+
+- **ID:** `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`.
+- **Результат:** process-local lock-protected counter
+  `(scope, exception class, fail_closed)` increments on every RedisError/OSError;
+  existing 60-second rate-limited `throttle.cache_failed` event retained with
+  bounded fields. No raw IP/user/session/guest/exception text. Fail-open and
+  fail-closed decisions unchanged. Full pytest, ruff/format, mypy,
+  makemigrations and JS checks exit 0; QA pass; reviewer accept (process-local
+  counter, global whitelist convention, registry-process minors).
+- **Статус:** **COMPLETED (technical, `92f212d`); QA pass; reviewer accept;
+  security audit ACCEPT (2 minor); not owner-accepted.** No external alert is
+  claimed; `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` remains BLOCKED.
+
 ### ARCADE-ROOM-THROTTLE-OBSERVABILITY-001 (completed 2026-11-29)
 
 - **ID:** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`.
@@ -37,14 +51,16 @@ player start-error i18n, email reset race, trusted sandbox).
   (technical, `504cd8b`)**; QA pass + reviewer accept (two minor) + security
   audit ACCEPT. Telemetry, 429/Retry-After, 1/2/3/4 replay and recommendation;
   `rooms_read_ip`/`rooms_command_ip` unchanged.
-- **ID:** `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` — **READY**; safe counter/event
-  and tests only; no external alert claim.
+- **ID:** `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` — **COMPLETED
+  (technical, `92f212d`)**; QA pass + reviewer accept + security audit accept.
+  Safe counter/event only; no external alert claim.
+- **ID:** `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001` — **READY**; bound repeated
+  denial log lines without losing counter evidence; no external alert.
 - **ID:** `ARCADE-PRODUCTION-PROXY-TRUST-001` — **BLOCKED**; production
   topology/trusted proxies/XFF/config generation/staging-like target absent.
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` — **BLOCKED**; Sentry
-  DSN/alert destination/owner/SLO absent. Counter split into the READY task.
-- **Статус:** queue 1 READY / 15 BLOCKED / 45 COMPLETED; fail-open counter ещё
-  не выполнен; READY ≠ ACCEPTED.
+  DSN/alert destination/owner/SLO absent.
+- **Статус:** queue 1 READY / 15 BLOCKED / 46 COMPLETED; READY ≠ ACCEPTED.
 
 ### AUTONOMY-WSL-UNITS-001
 
@@ -77,8 +93,12 @@ player start-error i18n, email reset race, trusted sandbox).
   `NextElapse=infinity`, потому что monotonic-триггеры уже прошли.
 - **Исправление расписания:** в канонический timer добавлен
   `OnCalendar=*-*-* *:00,30:00`; `daemon-reload` и restart требуются.
-- **Статус:** PARTIAL — timer enabled/active после исправления, но реальный
-  timer-triggered run ещё не подтверждён; autonomy не заявлена.
+- **Фактические timer-triggered runs:** 13:20:24 и 13:39:58 MSK; второй
+  завершил `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` (`92f212d`, QA pass,
+  reviewer accept). Timer временно остановлен на финальное обслуживание;
+  требуется re-enable и проверка next elapse.
+- **Статус:** PARTIAL — реальный timer-triggered run подтверждён; финальный
+  re-enable/next-elapse ещё не зафиксирован. Autonomy не заявлена до этого.
 - **Дата:** 2026-11-29.
 
 ### ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001

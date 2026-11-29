@@ -27,16 +27,22 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
 ## 0.0u. READY queue for R-074/R-075 — 2026-11-29
 
-- Owner directive created two READY tasks and two BLOCKED tasks; queue after
-  the first completed task: **1 READY, 15 BLOCKED, 45 COMPLETED**.
+- Owner directive created two READY tasks and two BLOCKED tasks; after the first
+  timer-triggered cycle: **1 READY, 15 BLOCKED, 46 COMPLETED**.
 - **COMPLETED (technical)** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`: trusted
   sandbox full pytest exit 0, ruff/format exit 0, mypy exit 0 (414 files),
   makemigrations no changes, JS 47/47; QA **pass**; independent reviewer
   **accept** with two minor findings; independent security review **ACCEPT**
   with no findings. Candidate/merge commit `504cd8b`. Not owner-accepted, not
   Production Ready; R-074 remains open.
-- **READY** `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`: safe fail-open
-  counter/event and tests only; no external alert claim.
+- **COMPLETED (technical)** `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`:
+  process-local counter + existing rate-limited event; full pytest/ruff/mypy/
+  makemigrations/JS exit 0; QA **pass**; reviewer **accept** (3 minor);
+  independent security review **ACCEPT** (2 minor). Commit `92f212d`; not
+  owner-accepted.
+- **READY** `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001`: bound repeated room
+  denial log lines while preserving exact low-cardinality counters; no external
+  alert.
 - **BLOCKED** `ARCADE-PRODUCTION-PROXY-TRUST-001`: production topology,
   trusted proxies, XFF policy, config generation and staging-like target are
   absent; do not copy dev/staging.
@@ -49,12 +55,13 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 ## 0.0t. WSL autonomy units — diagnosis 2026-11-29
 
 - **Status: main integrated; manual bounded run succeeded; timer enabled/active
-  after OnCalendar fix; actual timer-triggered run pending.**
-- After local `main` integration, the service completed
-  `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`. The original timer then reported
-  `SubState=elapsed` and `NextElapse=infinity` because its monotonic triggers
-  were already past. The canonical timer now also has
-  `OnCalendar=*-*-* *:00,30:00`; `daemon-reload` and restart are required.
+  with OnCalendar and real timer-triggered runs observed; temporarily stopped
+  for final maintenance before re-enable.**
+- The timer triggered service runs at **13:20:24** and **13:39:58** MSK after
+  the calendar schedule fix; the second completed
+  `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` (`92f212d`, QA pass/reviewer accept).
+  The original monotonic-only timer had `SubState=elapsed`/`NextElapse=infinity`;
+  the canonical timer now includes `OnCalendar=*-*-* *:00,30:00`.
 - Missing timer root cause: at diagnosis `~/.config/systemd/user` contained
   only the service symlink; `is-enabled` returned `No such file or directory`.
   Journal shows a manually started timer ran every 30 min (06:07–10:08) and was

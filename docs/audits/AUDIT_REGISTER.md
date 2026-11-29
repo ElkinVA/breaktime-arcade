@@ -11,6 +11,17 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## ARCADE-THROTTLE-FAILOPEN-COUNTER-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Счётчик fail-open событий throttle-cache с low-cardinality метками; fail-open policy и внешний alert не меняются |
+| Область | `apps/gameplay/api/throttling.py`, `apps/core/logging.py`, `tests/unit/test_throttle_failopen_counter.py` |
+| Итоговый статус | **COMPLETED (technical, `92f212d`, timer-triggered) / QA PASS / REVIEWER ACCEPT (3 minor) / SECURITY AUDIT ACCEPT (2 minor); not owner-accepted** |
+| Доказательства | Process-local lock-protected Counter `(scope, exception class, fail_closed)`; existing 60s rate-limited `throttle.cache_failed` event with bounded fields; full pytest/ruff/mypy/makemigrations/JS exit 0; QA pass; reviewer accept; security accept (non-atomic 60s log limiter and missing OSError/concurrency test as minors; identity/secret checks passed); no raw identity/exception text; fail-open/fail-closed unchanged |
+| Остаётся | External alerting/monitoring destination remains BLOCKED; R-075 open; optional OSError/concurrency test and log-whitelist convention comment |
+| Документы | `docs/foundation/ARCADE-THROTTLE-FAILOPEN-COUNTER-001_REPORT.md`, `docs/status/BACKLOG.md`, R-075 |
+
 ## ARCADE-ROOM-THROTTLE-OBSERVABILITY-001
 
 | Поле | Значение |
@@ -28,8 +39,8 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 |---|---|
 | Цель | Превратить R-074/R-075 в проверяемые READY/BLOCKED задачи без изменения лимитов и без доступа к неподтверждённой production-инфраструктуре |
 | Область | `.autonomy/state.json`, R-074/R-075, docs |
-| Итоговый статус | **1 READY, 2 BLOCKED, 45 COMPLETED (queue 1/15/45); observability task completed (`504cd8b`), QA/reviewer/security accepted** |
-| Доказательства | READY: `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`; BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (production topology/trusted proxies/XFF/config generation/verification target absent), `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` (Sentry optional, `SENTRY_DSN` empty, alert routing/owner/SLO absent); `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` COMPLETED with QA pass/reviewer accept; queue counts 1/15/45 |
+| Итоговый статус | **1 READY, 2 BLOCKED, 46 COMPLETED (queue 1/15/46); observability + counter completed with QA/reviewer/security accept** |
+| Доказательства | READY: `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001`; BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (production topology/trusted proxies/XFF/config generation/verification target absent), `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` (Sentry optional, `SENTRY_DSN` empty, alert routing/owner/SLO absent); observability COMPLETED with QA/reviewer/security accept; counter COMPLETED `92f212d` with QA pass/reviewer accept; queue counts 1/15/46 |
 | Остаётся | Запуск READY-задачи через orchestrator, journal/QA/review evidence, затем решение владельца по production-параметрам |
 | Документы | `docs/status/BACKLOG.md`, `docs/risks/RISK_REGISTER.md`, `docs/tasks/TASK_HISTORY.md` |
 
@@ -39,9 +50,9 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 |---|---|
 | Цель | Восстановить регистрацию WSL user timer/service и установить причины отсутствия timer и `failed` service |
 | Область | `autonomy/vps/wsl`, `~/.config/systemd/user`, systemd user journal |
-| Итоговый статус | **PARTIAL — main integrated; one bounded manual run completed; timer enabled/active after OnCalendar fix; actual timer-triggered run pending** |
-| Доказательства | `install.sh` added/run (idempotent, checks unit/dir ownership and group/other-writable mode bits via `find -perm /022`, links both units, no enable/start); timer `LoadState=loaded`, `UnitFileState=linked`, `ActiveState=inactive`; `is-enabled` → `linked` exit 1; `list-timers` empty; journal: a manually started timer ran 06:07–10:08 every 30 min, stopped 10:17; service exit 2 cause = `orchestrator must run on main`; ExecStart/venv/claude/env/`systemd-analyze verify` clean; service reset to inactive (`Result=success`, `ExecMainStatus=0`); WSL package unit tests 13 passed, ruff clean; security audit ACCEPT with minors M2–M4 — M2 mode-bit checks implemented, M3 env 0600 documented, M4 monotonic-timer caveat documented; independent code review initially rejected the invalid `-o`/`-g` permission test, fixed and delta **ACCEPT**; no enable/start |
-| Остаётся | Real timer-triggered run, journal and next-elapse evidence; timer schedule now uses `OnCalendar=*-*-* *:00,30:00` because monotonic triggers were already elapsed; verify autonomy only from actual execution |
+| Итоговый статус | **PARTIAL/MITIGATED — main integrated; manual run completed; timer enabled/active with OnCalendar; real timer-triggered runs at 13:20:24 and 13:39:58; temporarily stopped for final re-enable** |
+| Доказательства | `install.sh` added/run (idempotent, checks unit/dir ownership and group/other-writable mode bits via `find -perm /022`, links both units, no enable/start); timer `LoadState=loaded`, `UnitFileState=linked` before enable; `is-enabled` → `linked` exit 1; journal: a manually started timer ran 06:07–10:08 every 30 min, stopped 10:17; service exit 2 cause = `orchestrator must run on main`; ExecStart/venv/claude/env/`systemd-analyze verify` clean; service reset to inactive (`Result=success`, `ExecMainStatus=0`); WSL package unit tests 13 passed, ruff clean; security audit ACCEPT with minors M2–M4 — M2 mode-bit checks implemented, M3 env 0600 documented, M4 monotonic-timer caveat documented; independent code review initially rejected the invalid `-o`/`-g` permission test, fixed and delta **ACCEPT**; after OnCalendar fix timer enabled/active and triggered service at 13:20:24/13:39:58; second run completed `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` (`92f212d`). |
+| Остаётся | Final re-enable after clean main/docs commit; verify `is-enabled`, `is-active`, `list-timers`, next elapse; keep actual timer-run journal evidence; autonomy is claimed only after this final check |
 | Документы | `autonomy/vps/wsl/install.sh`, `docs/handoff/NOW.md`, R-076 |
 
 ## ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001

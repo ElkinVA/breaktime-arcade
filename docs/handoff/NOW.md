@@ -20,12 +20,27 @@
   CSRF, CSP or fail-open change.
 - Report: `docs/foundation/ARCADE-ROOM-THROTTLE-OBSERVABILITY-001_REPORT.md`.
 
+## Fail-open counter — completed via timer 2026-11-29
+
+- **Status: COMPLETED (technical, `92f212d`, timer-triggered); QA PASS;
+  reviewer ACCEPT (3 minor); security audit ACCEPT (2 minor); not
+  owner-accepted.** `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`.
+- Process-local lock-protected counter `(scope, exception class, fail_closed)`
+  increments on every RedisError/OSError; existing 60s rate-limited
+  `throttle.cache_failed` event retained with bounded fields. No raw IP/user/
+  session/guest/exception text; fail-open/fail-closed decisions unchanged.
+- Full pytest, ruff/format (539 files), mypy (414 files), makemigrations and
+  JS 47/47 exit 0. No external alert is claimed;
+  `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` remains BLOCKED.
+- Report: `docs/foundation/ARCADE-THROTTLE-FAILOPEN-COUNTER-001_REPORT.md`.
+
 ## READY queue for R-074/R-075 — 2026-11-29
 
 - Owner created **2 READY** and **2 BLOCKED** tasks; queue is no longer empty.
-- READY: `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` (safe counter/tests only).
-  `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` is COMPLETED (QA pass, reviewer
-  accept, security pending); queue is 1 READY / 15 BLOCKED / 45 COMPLETED.
+- READY: `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001` (created 2026-11-29 for the
+  next timer cycle). `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` is COMPLETED
+  (`92f212d`, timer-triggered run; QA pass, reviewer accept, security pending);
+  queue is **1 READY / 15 BLOCKED / 46 COMPLETED**.
 - BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (missing production topology
   and trusted-proxy parameters) and `ARCADE-THROTTLE-FAILOPEN-MONITORING-001`
   (missing Sentry DSN/alert destination/owner). The safe counter is split into
@@ -36,11 +51,16 @@
 
 ## AI HQ WSL timer — activation 2026-11-29
 
-- **Status: timer enabled/active after the OnCalendar fix; actual
-  timer-triggered run pending. Autonomy is not claimed working yet.**
+- **Status: timer enabled/active with OnCalendar; real timer-triggered runs
+  observed. Temporarily stopped for final maintenance; re-enable and verify
+  next elapse before claiming autonomy.**
 - After local `main` integration, one bounded service run completed
   `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` (QA pass, reviewer/security accept).
-  Enabling the original timer then produced `SubState=elapsed` with
+  The timer then triggered real service runs at **13:20:24** and **13:39:58**
+  MSK; the second run completed `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`
+  (`92f212d`, QA pass/reviewer accept). The first attempt failed pytest and
+  retried with a corrected candidate.
+- Enabling the original timer produced `SubState=elapsed` with
   `NextElapse=infinity`: `OnBootSec`/`OnUnitActiveSec` were already in the
   past, so the timer would not fire. The canonical timer now also has
   `OnCalendar=*-*-* *:00,30:00`; `daemon-reload` and a restart are required.
@@ -1252,6 +1272,10 @@ cross-language negative and concurrent tests; no schema change; full suite
   security auditor — `deepseek-v4-pro` (text-only). Три bounded попытки:
   две correction-цикла по sandbox-проверкам (Retry-After tolerance и
   ruff format), затем QA pass + reviewer/security ACCEPT.
+- 2026-11-29 fail-open counter (`92f212d`, timer-triggered): developer/QA
+  `deepseek-flash`; independent reviewer `deepseek-v4-pro` (text-only);
+  timer run retried once after a pytest test-harness defect, then QA pass и
+  reviewer accept; security review запущен отдельно.
 - Факт маршрутизации подтверждается `message.model` в транскриптах.
 
 ## Git
