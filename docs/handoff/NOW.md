@@ -2,6 +2,24 @@
 
 **Дата:** 2026-11-29
 
+## Live Room secondary throttling — 2026-11-29
+
+- **Status: implementation and verification complete; independent code review
+  and security audit ACCEPT; product acceptance owner.**
+  `ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001`, base `fc2397d`.
+- R-059: room `read`, `command` and `leave` now have IP-secondary buckets
+  (`rooms_read_ip` 1800/min, `rooms_command_ip` 1200/min) while the subject
+  buckets stay primary; create/join keep `rooms_ip` 300/hour. `leave` shares
+  the command IP bucket.
+- `ready` now requires a JSON boolean; `"false"`, `"true"`, `0`, `1`, `null`
+  return `E_INVALID_PAYLOAD` and do not change readiness.
+- Checks: 5 new targeted tests; live-room integration set **62 passed**;
+  ruff/format/mypy/makemigrations clean; full fresh-DB gate **1459 passed,
+  21 skipped, exit 0, 1102.88 s**; isolated live-room browser E2E **4 passed,
+  exit 0, 340.01 s**; code review and security audit **ACCEPT**.
+- Risks: bets remain owner decision; GET `read_room` presence/sweep and
+  per-phase timeout remain; IP-rate tuning is not load-tested (R-074).
+
 ## Card experience and LR-3 option B — 2026-11-29
 
 - **Status: ACCEPTED (owner product acceptance 2026-11-29); technical

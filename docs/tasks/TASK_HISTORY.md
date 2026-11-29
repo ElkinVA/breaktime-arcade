@@ -10,6 +10,25 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001
+
+- **ID:** ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001.
+- **Результат:** для room `read`/`command`/`leave` добавлены IP-secondary
+  buckets (`rooms_read_ip` 1800/min, `rooms_command_ip` 1200/min) при
+  сохранении subject-primary; `leave` использует command IP bucket;
+  нестроковый/небулев `ready` теперь возвращает `E_INVALID_PAYLOAD` вместо
+  приведения к truthy.
+- **Проверки:** 5 новых targeted tests; live-room набор (rooms, races,
+  idempotency, recovery, observability) **62 passed**; ruff/format/mypy/
+  makemigrations clean; full gate **1459 passed, 21 skipped, exit 0,
+  1102.88 s**; isolated live-room E2E **4 passed, exit 0, 340.01 s**;
+  code review и security audit — **ACCEPT**.
+- **Статус:** IMPLEMENTED / INDEPENDENT CODE REVIEW + SECURITY AUDIT ACCEPT;
+  product acceptance owner.
+- **Остаток:** bets — owner decision; side-effecting GET read_room; per-phase
+  timeout; IP-rate tuning не load-tested (R-074).
+- **Дата:** 2026-11-29.
+
 ### ARCADE-PUBLIC-CATALOG-CARD-EXPERIENCE-001
 
 - **ID:** ARCADE-PUBLIC-CATALOG-CARD-EXPERIENCE-001.

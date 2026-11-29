@@ -6,6 +6,24 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0s. Live Room secondary throttling — 2026-11-29
+
+- **Status: implementation and verification complete; independent code review
+  and security audit ACCEPT; product acceptance owner.**
+  `ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001`, base `fc2397d`.
+- `read`, `command` and `leave` now have IP-secondary buckets
+  (`rooms_read_ip` 1800/min, `rooms_command_ip` 1200/min) in addition to the
+  unchanged subject-primary buckets; `leave` shares the command IP bucket.
+  Create/join keep the existing `rooms_ip` 300/hour.
+- Non-boolean `ready` payloads now return `E_INVALID_PAYLOAD` instead of being
+  coerced to a truthy value.
+- New targeted tests **5 passed**; live-room integration set **62 passed**;
+  ruff/format/mypy/makemigrations clean; full fresh-DB gate **1459 passed,
+  21 skipped, exit 0, 1102.88 s**; isolated live-room browser E2E **4 passed,
+  exit 0, 340.01 s**; code review and security audit **ACCEPT**.
+- Residuals: bets are an owner product decision; GET `read_room` presence/sweep
+  and per-phase timeout remain; IP rate tuning is not load-tested (R-074).
+
 ## 0.0r. Card experience and LR-3 option B — 2026-11-29
 
 - **Status: ACCEPTED (owner product acceptance 2026-11-29); technical

@@ -11,6 +11,17 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Закрыть R-059 (IP-secondary для read/command/leave) и bool-coercion `ready` |
+| Область | `apps/rooms/api/views.py`, `apps/rooms/services/rooms.py`, `config/settings/base.py`, `tests/integration/test_live_rooms.py` |
+| Итоговый статус | **IMPLEMENTED / INDEPENDENT CODE REVIEW + SECURITY AUDIT ACCEPT; product acceptance owner** |
+| Доказательства | 5 новых targeted tests (IP read/command/leave, subject-primary, strict ready); live-room набор 62 passed; ruff/format/mypy/makemigrations clean; full gate **1459 passed, 21 skipped, exit 0, 1102.88 s**; isolated live-room E2E **4 passed, exit 0, 340.01 s**; code review и security audit — **ACCEPT** |
+| Остаётся | Bets owner decision; GET read_room side effect; per-phase timeout; IP-rate tuning не load-tested (R-074); staging/production NOT TESTED |
+| Документы | `docs/foundation/ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001_REPORT.md`, `docs/tasks/ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001_PLAN.md` |
+
 ## ARCADE-PUBLIC-CATALOG-CARD-EXPERIENCE-001
 
 | Поле | Значение |
