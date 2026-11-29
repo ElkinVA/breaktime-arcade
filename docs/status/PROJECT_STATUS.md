@@ -24,11 +24,12 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   current-HEAD/staging QA are open.
 - Immediate site-critical defects found live: `web` was 502 because
   `apps/gameplay/api/throttling.py` was mode 600 (fixed by restoring 644 and
-  restarting web; `/en/` and `/healthz` now 200); `worker` is unhealthy
-  because the healthcheck's `celery inspect ping -t 5` deadline is too short
-  under the dev workload (10 s succeeds); Beat is not started because
-  `compose.dev-lite.yml` uses profile `manual` while `make up` requests
-  `beat`; `/readyz` is degraded with `backup: stale`.
+  restarting web; `/en/` and `/healthz` now 200); `worker` was false-unhealthy
+  because the healthcheck's `celery inspect ping -t 5` deadline was too short
+  (10 s succeeds; healthcheck now uses `-t 10`, 25 s timeout and is healthy);
+  `make up` now starts Beat (base `beat` plus dev-lite `manual` compose
+  profiles merge), but the schedule-file freshness and actual 5-minute task
+  execution still need observation. `/readyz` is degraded (`backup: stale`).
 - Current queue is paused for reorientation. Immediate task:
   `ARCADE-DEV-WORKER-HEALTH-001` in its original scope (worker healthcheck,
   `make up`, `verify_stack`), followed by dev Beat verification. No AI HQ

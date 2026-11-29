@@ -29,9 +29,11 @@ player start-error i18n, email reset race, trusted sandbox).
   не закрыты.
 - **Live-дефекты:** `web` 502 из-за mode 600 на
   `apps/gameplay/api/throttling.py` (восстановлен 644, `/en/` 200);
-  worker unhealthy из-за слишком короткого `celery inspect ping -t 5`
-  (10 с succeeds); Beat не стартует из-за profile `manual` vs
-  `--profile beat`; `/readyz` degraded (`backup: stale`).
+  worker был false-unhealthy из-за слишком короткого
+  `celery inspect ping -t 5` (10 с succeeds; healthcheck исправлен на
+  `-t 10`, 25 s timeout); `make up` запускает Beat (base `beat` + dev-lite
+  `manual`), но свежесть schedule-файла и реальное выполнение 5-минутных
+  задач ещё нужно проверить; `/readyz` degraded (`backup: stale`).
 - **Статус:** plan recorded; timer paused; первый безопасный website task —
   `ARCADE-DEV-WORKER-HEALTH-001` в исходном scope, затем Beat verification.
   R-074/R-075 не закрываются; rates не меняются; AI HQ expansion

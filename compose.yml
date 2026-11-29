@@ -110,9 +110,13 @@ services:
       redis-broker: { condition: service_healthy }
       web: { condition: service_healthy }
     healthcheck:
-      test: ["CMD-SHELL", "timeout -k 2 8 celery -A config inspect ping -d celery@$$HOSTNAME -t 5 | grep -q pong"]
+      # `celery inspect ping` can take close to 10 s in the dev-lite solo
+      # worker under load; a 5 s deadline produced false unhealthy states.
+      # Keep the per-container destination check, but allow a realistic
+      # control-queue round trip.
+      test: ["CMD-SHELL", "timeout -k 2 20 celery -A config inspect ping -d celery@$$HOSTNAME -t 10 | grep -q pong"]
       interval: 30s
-      timeout: 15s
+      timeout: 25s
       retries: 3
       start_period: 30s
     deploy:
