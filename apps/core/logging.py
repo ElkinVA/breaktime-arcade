@@ -29,6 +29,10 @@ class JsonFormatter(logging.Formatter):
         }
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)
+        # Whitelisted fields are emitted verbatim. Callers must pass ``error``
+        # as an exception class name (``type(exc).__name__``), never raw
+        # exception text or ``str(exc)``: messages can carry secrets, client
+        # identities or backend details into structured logs.
         for key in (
             "event",
             "actor",

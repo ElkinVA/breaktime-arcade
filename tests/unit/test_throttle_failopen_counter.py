@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -53,6 +55,15 @@ def _install_failing_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(throttling.ThrottleCacheMixin, "cache", property(_failing_cache))
 
 
+def _install_failing_cache_with(
+    monkeypatch: pytest.MonkeyPatch, error_type: type[BaseException]
+) -> None:
+    def failing_cache(self: object) -> object:
+        raise error_type(SECRET_BACKEND_DETAIL)
+
+    monkeypatch.setattr(throttling.ThrottleCacheMixin, "cache", property(failing_cache))
+
+
 def _delta(
     before: dict[FailureLabels, int],
     after: dict[FailureLabels, int],
@@ -91,6 +102,52 @@ def test_fail_closed_scope_is_counted_and_still_denies(
 
     after = throttling.throttle_failure_counts()
     assert _delta(before, after, ("reports_ip", "RedisError", True)) == 1
+
+
+def test_os_error_is_counted_and_still_fails_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(throttling, "_last_failure_log", -1e9)
+    _install_failing_cache_with(monkeypatch, OSError)
+    before = throttling.throttle_failure_counts()
+    request = _request()
+    view = SimpleNamespace()
+
+    assert RoomReadIpRateThrottle().allow_request(request, view) is True
+
+    after = throttling.throttle_failure_counts()
+    assert _delta(before, after, ("rooms_read_ip", "OSError", False)) == 1
+
+
+def test_concurrent_failures_are_all_counted_and_log_is_bounded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(throttling, "_last_failure_log", -1e9)
+    _install_failing_cache_with(monkeypatch, RedisError)
+    logger = Mock()
+    monkeypatch.setattr(throttling, "logger", logger)
+    labels: FailureLabels = ("rooms_read_ip", "RedisError", False)
+    before = throttling.throttle_failure_counts()
+    request = _request()
+    view = SimpleNamespace()
+    workers = 32
+    barrier = threading.Barrier(workers)
+
+    def hit() -> None:
+        barrier.wait(timeout=30)
+        assert RoomReadIpRateThrottle().allow_request(request, view) is True
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(hit) for _ in range(workers)]
+        for future in futures:
+            future.result()
+
+    after = throttling.throttle_failure_counts()
+    # Every concurrent failure increments the exact counter exactly once.
+    assert _delta(before, after, labels) == workers
+    # The 60-second window is atomic with the counter: the first failure emits
+    # one event and the remaining ones are coalesced instead of flooding logs.
+    assert logger.error.call_count == 1
 
 
 def test_cache_failed_event_is_rate_limited_and_carries_no_identity(

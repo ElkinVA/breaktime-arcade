@@ -59,11 +59,16 @@ def _record_throttle_failure(scope: str | None, exc: BaseException, *, fail_clos
     global _last_failure_log
     with _throttle_failure_counts_lock:
         _throttle_failure_counts[(scope, type(exc).__name__, fail_closed)] += 1
+        # Read and update the rate-limit timestamp under the same lock as the
+        # counter: concurrent failures cannot both pass the window check and
+        # emit duplicate events. Logging stays outside the lock.
+        now = time.monotonic()
+        should_log = now - _last_failure_log >= _FAILURE_LOG_INTERVAL_SECONDS
+        if should_log:
+            _last_failure_log = now
 
-    now = time.monotonic()
-    if now - _last_failure_log < _FAILURE_LOG_INTERVAL_SECONDS:
+    if not should_log:
         return
-    _last_failure_log = now
     logger.error(
         THROTTLE_CACHE_FAILED_EVENT,
         extra={
