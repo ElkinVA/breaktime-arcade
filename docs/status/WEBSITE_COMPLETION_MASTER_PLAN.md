@@ -247,3 +247,25 @@ evidenced at one release commit:
 Do not start AI HQ feature work while these website tasks are open. Do not
 re-open completed throttle-hardening tasks; their evidence remains valid but
 they do not advance website completion.
+
+## 6. Selected next READY task
+
+**`ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001` — prove the owner's ZIP upload
+→ publish → rollback journey through the real CRM views.**
+
+- Scope: tests/docs only; use disposable fixture ZIP/game IDs and real staff
+  authorization/step-up fixtures; no production/staging, no published
+  canonical game mutation, no permission/CSRF/throttle bypass.
+- Acceptance: a pytest integration test drives the real wizard upload,
+  analysis, card, check and publish path; asserts `current_version` and the
+  public detail/play route; performs rollback and asserts the previous
+  version; a negative invalid ZIP is rejected; cleanup is deterministic.
+  The test must not re-enter manifest fields manually.
+- Tests: targeted integration + full pytest/ruff/mypy/makemigrations/JS.
+  If a browser E2E cannot run in the trusted sandbox, state that honestly;
+  do not claim browser coverage.
+- Dependencies: `dd7564e` (current website baseline).
+- Risks: fixture complexity, step-up/2FA setup, existing immutable-version
+  guards; do not bypass `V_PUBLISHED_UPDATE_BLOCKED` or `LIVE_ROOM_GAMES`.
+- It is the next READY task; after it, the recovery/Mailpit and ratings
+  browser tests remain separate P1/P2 gaps.
