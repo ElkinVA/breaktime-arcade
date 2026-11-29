@@ -4,8 +4,8 @@
 
 ## Card experience and LR-3 option B — 2026-11-29
 
-- **Status: implementation and verification complete; independent code review
-  and security audit ACCEPT; product acceptance owner.**
+- **Status: ACCEPTED (owner product acceptance 2026-11-29); technical
+  evidence: independent code review and security audit ACCEPT.**
 - Recovery: the WSL host shut down with card work uncommitted. The branch was
   level with origin at `f067f44`; seven modified and six new files were
   preserved unchanged in recovery checkpoint `3dbca57`; final code HEAD

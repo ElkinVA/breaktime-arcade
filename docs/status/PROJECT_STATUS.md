@@ -8,8 +8,8 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
 ## 0.0r. Card experience and LR-3 option B — 2026-11-29
 
-- **Status: implementation and verification complete; independent code review
-  and security audit ACCEPT; product acceptance owner.**
+- **Status: ACCEPTED (owner product acceptance 2026-11-29); technical
+  evidence: independent code review and security audit ACCEPT.**
   `ARCADE-PUBLIC-CATALOG-CARD-EXPERIENCE-001` on
   `feature/ARCADE-HOME-DISCOVERY-001`. Recovery checkpoint `3dbca57` from
   `f067f44`; final code HEAD `37df8d7`; no reset/clean/rebase/force, no PR

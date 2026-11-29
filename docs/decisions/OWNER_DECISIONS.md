@@ -326,6 +326,12 @@ ADR:
 | OD-CATALOG-002 | **APPROVED — CARD EXPERIENCE SCOPE.** Реализовать cover 16:9 + placeholder, Play CTA, описание до 120 символов в карточке, duration ≤5 / >5–15 / >15–30 / >30 минут, жанры сразу после hero, EN/RU, responsive и реальные browser screenshots | Продуктовая приёмка остаётся за владельцем; существующие production guards и immutable versions не ослаблять |
 | OD-E2E-001 | **APPROVED — LR-3 E2E OPTION B.** Проверять host-loss в fresh isolated environment с настоящим import/publish pipeline | Не изменять PR #1, `main` и review branch; systemd timer не включать; `LIVE_ROOM_GAMES`, `V_PUBLISHED_UPDATE_BLOCKED` и авторизационные ограничения сохранять |
 
+**Owner product acceptance (2026-11-29):** `ARCADE-PUBLIC-CATALOG-CARD-EXPERIENCE-001`
+— **ACCEPT**. Подтверждены cover 16:9 + placeholder, Play CTA только для
+published `current_version`, clamp 120, duration-бакеты, порядок home-блоков,
+EN/RU, адаптивность и LR-3 option B; результаты проверок и независимых
+аудитов приняты.
+
 ## Неразрешённые вопросы
 
 | Вопрос | Статус |

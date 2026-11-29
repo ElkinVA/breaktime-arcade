@@ -1,7 +1,7 @@
 # ARCADE-PUBLIC-CATALOG-CARD-EXPERIENCE-001 — owner report
 
-**Status: implementation and verification complete; independent code review
-and security audit ACCEPT; product acceptance owner.**
+**Status: ACCEPTED (owner product acceptance 2026-11-29); technical evidence:
+independent code review and security audit ACCEPT.**
 **Models:** implementation `deepseek-flash[1m]`; independent code review and
 security audit `deepseek-v4-pro` (text-only inputs).
 **Date:** 2026-11-29. **Branch:** `feature/ARCADE-HOME-DISCOVERY-001`.

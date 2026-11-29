@@ -17,7 +17,7 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 |---|---|
 | Цель | Закрыть P0/P1 карточки: 16:9 cover/placeholder, Play CTA, clamp 120, duration §2.8, home hierarchy; проверить LR-3 host-loss в fresh isolated runtime |
 | Область | `apps/catalog` service/templates, `apps/i18n` data migration, integration/browser tests, isolated compose/nginx/script; recovery `3dbca57`, final code `37df8d7` |
-| Итоговый статус | **IMPLEMENTED / INDEPENDENT CODE REVIEW + SECURITY AUDIT ACCEPT; product acceptance owner** |
+| Итоговый статус | **ACCEPTED (owner product acceptance 2026-11-29); technical evidence: independent code review + security audit ACCEPT** |
 | Доказательства | Real cover/placeholder/Play at 360/768/1280; description 120/121 boundary; duration 5/6/15/16/30/31; home hero<genres<popular<rated<new<cta; canonical `whos_undercover_live` imported/published via real pipeline and host-loss test passed in `ba-e2e`; targeted integration 103 + new cases; card browser 15/15 in 189 s; full isolated E2E **59 passed, exit 0, 959.51 s**; fresh-DB gate **1454 passed, 21 skipped, exit 0, 990.25 s**; ruff/format/mypy/makemigrations clean; two canonical published games after teardown |
 | Исправлено | Card experience; batched storage-checked cover; fail-safe card fixture cleanup by suffix; project-aware E2E compose helper; probe port derived from base URL |
 | Остаётся | R-071 cover exists() cost/onerror race; R-072 i18n override caveat; staging/production run not performed; pre-existing dev worker/readyz |

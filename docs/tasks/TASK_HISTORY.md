@@ -24,8 +24,8 @@ player start-error i18n, email reset race, trusted sandbox).
   gate **1454 passed, 21 skipped, exit 0, 990.25 s**; ruff/format/mypy/
   makemigrations clean; published surface после прогона — две канонические
   игры; code reviewer и security auditor — **ACCEPT**.
-- **Статус:** IMPLEMENTED / INDEPENDENT REVIEW ACCEPT; product acceptance
-  owner.
+- **Статус:** ACCEPTED (продуктовая приёмка владельца, 2026-11-29);
+  техническая приёмка — независимые code review и security audit ACCEPT.
 - **Остаток:** cover storage.exists per card (R-071); i18n.0021 override
   caveat (R-072); staging/production browser run не выполнялся; dev
   `worker`/`readyz` residuals pre-existing.
