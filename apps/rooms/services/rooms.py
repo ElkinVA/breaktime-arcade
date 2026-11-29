@@ -892,7 +892,10 @@ def _command_ready(room: Room, member: RoomMember, payload: dict[str, Any]) -> N
         raise RoomError("E_PHASE", "Room is not in the lobby", 409)
     if member.role == RoomMember.ROLE_HOST:
         raise RoomError("E_HOST_READY", "Host is always ready", 409)
-    member.ready = bool(payload.get("ready", True))
+    value = payload.get("ready", True)
+    if not isinstance(value, bool):
+        raise RoomError("E_INVALID_PAYLOAD", "ready must be a boolean", 400)
+    member.ready = value
     member.save(update_fields=["ready", "updated_at"])
 
 

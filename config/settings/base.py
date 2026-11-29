@@ -451,7 +451,9 @@ REST_FRAMEWORK = {
         "rooms_join": "60/hour",
         "rooms_ip": "300/hour",
         "rooms_read": "180/min",
+        "rooms_read_ip": "1800/min",
         "rooms_command": "120/min",
+        "rooms_command_ip": "1200/min",
     },
     "UNAUTHENTICATED_USER": "django.contrib.auth.models.AnonymousUser",
 }

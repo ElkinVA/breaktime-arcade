@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -68,12 +69,19 @@ def _client() -> tuple[Client, str]:
     return client, match.group(1)
 
 
-def _post(client: Client, csrf: str, path: str, payload: dict[str, object]):
+def _post(
+    client: Client,
+    csrf: str,
+    path: str,
+    payload: dict[str, object],
+    **extra: object,
+):
     return client.post(
         path,
         data=json.dumps(payload),
         content_type="application/json",
         HTTP_X_CSRFTOKEN=csrf,
+        **extra,
     )
 
 
@@ -156,6 +164,39 @@ def _start_room(
         "host": (host_client, host_csrf, created_payload["you"]["memberId"]),
         "actors": actors,
         "version": started.json()["room"]["version"],
+    }
+
+
+def _lobby() -> dict[str, object]:
+    """Create a room with one host and one non-host player, still in the lobby."""
+    game = _game()
+    host_client, host_csrf = _client()
+    created = _post(
+        host_client,
+        host_csrf,
+        API,
+        {
+            "game_id": game.technical_id,
+            "max_players": 4,
+            "undercover_count": 1,
+            "name": "Host",
+        },
+    )
+    assert created.status_code == 201, created.content
+    created_payload = created.json()
+    room_id = created_payload["room"]["id"]
+    code = created_payload["room"]["code"]
+
+    player_client, player_csrf = _client()
+    joined = _post(player_client, player_csrf, f"{API}/join", {"code": code, "name": "P1"})
+    assert joined.status_code == 200, joined.content
+    snapshot = player_client.get(f"{API}/{room_id}")
+    assert snapshot.status_code == 200
+    return {
+        "room_id": room_id,
+        "host": (host_client, host_csrf, created_payload["you"]["memberId"]),
+        "player": (player_client, player_csrf, joined.json()["you"]["memberId"]),
+        "version": snapshot.json()["room"]["version"],
     }
 
 
@@ -1020,3 +1061,158 @@ def test_wrong_mr_white_guess_continues_when_undercover_remains() -> None:
     assert advanced.status_code == 200
     assert advanced.json()["game"]["round"] == 2
     assert advanced.json()["game"]["phase"] == "clues"
+
+
+@pytest.mark.django_db
+def test_room_read_ip_secondary_throttle_is_isolated() -> None:
+    lobby = _lobby()
+    room_id = str(lobby["room_id"])
+    client = lobby["player"][0]
+    key = "throttle_rooms_read_ip:127.0.0.1"
+    try:
+        caches["throttle"].set(key, [time.time()] * 1800, timeout=3600)
+        denied = client.get(f"{API}/{room_id}")
+        assert denied.status_code == 429
+        assert denied.json()["code"] == "E_RATE_LIMIT"
+        other = client.get(f"{API}/{room_id}", REMOTE_ADDR="198.51.100.20")
+        assert other.status_code == 200
+    finally:
+        caches["throttle"].delete(key)
+
+
+@pytest.mark.django_db
+def test_room_read_subject_primary_bucket_still_applies() -> None:
+    lobby = _lobby()
+    room_id = str(lobby["room_id"])
+    client = lobby["player"][0]
+    # The first read creates the subject-primary key; discover it from the
+    # local-memory throttle cache so the test does not depend on the identity
+    # serialization format.
+    assert client.get(f"{API}/{room_id}").status_code == 200
+    internal_key = next(
+        key
+        for key in caches["throttle"]._cache
+        if "throttle_rooms_read_" in key and "throttle_rooms_read_ip:" not in key
+    )
+    # LocMemCache stores ``:<version>:<raw key>``; set through the public API
+    # with the raw key so the throttle sees the pre-filled history.
+    subject_key = internal_key.split(":", 2)[2]
+    try:
+        caches["throttle"].set(subject_key, [time.time()] * 180, timeout=3600)
+        denied = client.get(f"{API}/{room_id}")
+        assert denied.status_code == 429
+        assert denied.json()["code"] == "E_RATE_LIMIT"
+        # The subject is primary: a different IP must not bypass it.
+        other = client.get(f"{API}/{room_id}", REMOTE_ADDR="198.51.100.20")
+        assert other.status_code == 429
+    finally:
+        caches["throttle"].delete(subject_key)
+
+
+@pytest.mark.django_db
+def test_room_command_ip_secondary_throttle_is_isolated() -> None:
+    lobby = _lobby()
+    room_id = str(lobby["room_id"])
+    client, csrf, _ = lobby["player"]
+    version = int(lobby["version"])
+    key = "throttle_rooms_command_ip:127.0.0.1"
+    payload = {"ready": True}
+    try:
+        caches["throttle"].set(key, [time.time()] * 1200, timeout=3600)
+        denied = _command(
+            client,
+            csrf,
+            room_id,
+            command="ready",
+            payload=payload,
+            version=version,
+        )
+        assert denied.status_code == 429
+        assert denied.json()["code"] == "E_RATE_LIMIT"
+        allowed = _post(
+            client,
+            csrf,
+            f"{API}/{room_id}/commands",
+            {
+                "command": "ready",
+                "payload": payload,
+                "requestId": str(uuid4()),
+                "expectedVersion": version,
+            },
+            REMOTE_ADDR="198.51.100.20",
+        )
+        assert allowed.status_code == 200, allowed.content
+    finally:
+        caches["throttle"].delete(key)
+
+
+@pytest.mark.django_db
+def test_room_leave_ip_secondary_throttle_is_isolated() -> None:
+    lobby = _lobby()
+    room_id = str(lobby["room_id"])
+    client, csrf, _ = lobby["player"]
+    key = "throttle_rooms_command_ip:127.0.0.1"
+    try:
+        caches["throttle"].set(key, [time.time()] * 1200, timeout=3600)
+        denied = _post(client, csrf, f"{API}/{room_id}/leave", {})
+        assert denied.status_code == 429
+        assert denied.json()["code"] == "E_RATE_LIMIT"
+        allowed = _post(
+            client,
+            csrf,
+            f"{API}/{room_id}/leave",
+            {},
+            REMOTE_ADDR="198.51.100.20",
+        )
+        assert allowed.status_code == 204
+    finally:
+        caches["throttle"].delete(key)
+
+
+@pytest.mark.django_db
+def test_ready_payload_requires_json_boolean() -> None:
+    lobby = _lobby()
+    room_id = str(lobby["room_id"])
+    client, csrf, member_id = lobby["player"]
+    version = int(lobby["version"])
+    member = RoomMember.objects.get(pk=member_id)
+    before = member.ready
+
+    for invalid in ("false", "true", 0, 1, None):
+        denied = _command(
+            client,
+            csrf,
+            room_id,
+            command="ready",
+            payload={"ready": invalid},
+            version=version,
+        )
+        assert denied.status_code == 400, (invalid, denied.content)
+        assert denied.json()["code"] == "E_INVALID_PAYLOAD"
+        member.refresh_from_db()
+        assert member.ready == before
+
+    allowed = _command(
+        client,
+        csrf,
+        room_id,
+        command="ready",
+        payload={"ready": False},
+        version=version,
+    )
+    assert allowed.status_code == 200, allowed.content
+    member.refresh_from_db()
+    assert member.ready is False
+    version = allowed.json()["room"]["version"]
+
+    allowed = _command(
+        client,
+        csrf,
+        room_id,
+        command="ready",
+        payload={"ready": True},
+        version=version,
+    )
+    assert allowed.status_code == 200, allowed.content
+    member.refresh_from_db()
+    assert member.ready is True

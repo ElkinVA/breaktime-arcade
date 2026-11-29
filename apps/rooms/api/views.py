@@ -35,6 +35,18 @@ class RoomIpThrottle(IpRateThrottle):
     scope = "rooms_ip"
 
 
+class RoomReadIpThrottle(IpRateThrottle):
+    """Secondary IP cap for room polling; the subject read bucket stays primary."""
+
+    scope = "rooms_read_ip"
+
+
+class RoomCommandIpThrottle(IpRateThrottle):
+    """Secondary IP cap for room commands and leave; subject bucket stays primary."""
+
+    scope = "rooms_command_ip"
+
+
 class RoomJSONParser(JSONParser):
     def parse(self, stream, media_type=None, parser_context=None):
         try:
@@ -136,7 +148,7 @@ class RoomJoinView(RoomAPIView):
 class RoomDetailView(RoomAPIView):
     authentication_classes = [SessionAuthentication]
     permission_classes = [AllowAny]
-    throttle_classes = [SubjectScopedRateThrottle]
+    throttle_classes = [SubjectScopedRateThrottle, RoomReadIpThrottle]
     throttle_scope = "rooms_read"
 
     def get(self, request, room_id: UUID):
@@ -158,7 +170,7 @@ class RoomDetailView(RoomAPIView):
 class RoomCommandView(RoomAPIView):
     authentication_classes = [CsrfEnforcedSessionAuthentication]
     permission_classes = [AllowAny]
-    throttle_classes = [SubjectScopedRateThrottle]
+    throttle_classes = [SubjectScopedRateThrottle, RoomCommandIpThrottle]
     throttle_scope = "rooms_command"
 
     def post(self, request, room_id: UUID):
@@ -189,7 +201,7 @@ class RoomCommandView(RoomAPIView):
 class RoomLeaveView(RoomAPIView):
     authentication_classes = [CsrfEnforcedSessionAuthentication]
     permission_classes = [AllowAny]
-    throttle_classes = [SubjectScopedRateThrottle]
+    throttle_classes = [SubjectScopedRateThrottle, RoomCommandIpThrottle]
     throttle_scope = "rooms_command"
 
     def post(self, request, room_id: UUID):
