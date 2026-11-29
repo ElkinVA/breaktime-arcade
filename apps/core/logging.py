@@ -71,6 +71,8 @@ class JsonFormatter(logging.Formatter):
             "scope",
             "layer",
             "retry_after",
+            "error",
+            "fail_closed",
         ):
             value = getattr(record, key, None)
             if value is not None:

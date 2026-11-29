@@ -14,7 +14,9 @@ throttle работает fail-open: падение Redis не должно ло
 from __future__ import annotations
 
 import logging
+import threading
 import time
+from collections import Counter
 from uuid import UUID
 
 from django.core.cache import caches
@@ -33,6 +35,44 @@ logger = logging.getLogger(__name__)
 
 _FAILURE_LOG_INTERVAL_SECONDS = 60
 _last_failure_log = 0.0
+
+THROTTLE_CACHE_FAILED_EVENT = "throttle.cache_failed"
+
+# Process-local, low-cardinality counter of throttle-backend failures. Labels
+# are the fixed throttle scope, the exception class name and whether the scope
+# fails closed; request identity (IP, user, session, guest) is never a label.
+# The counter is intentionally not exported or alerted on here: it is the
+# in-process signal that the rate-limited ``throttle.cache_failed`` event
+# exposes to operators.
+_throttle_failure_counts: Counter[tuple[str | None, str, bool]] = Counter()
+_throttle_failure_counts_lock = threading.Lock()
+
+
+def throttle_failure_counts() -> dict[tuple[str | None, str, bool], int]:
+    """Snapshot of the process-local throttle-cache failure counter."""
+    with _throttle_failure_counts_lock:
+        return dict(_throttle_failure_counts)
+
+
+def _record_throttle_failure(scope: str | None, exc: BaseException, *, fail_closed: bool) -> None:
+    """Count every cache failure and emit one rate-limited structured event."""
+    global _last_failure_log
+    with _throttle_failure_counts_lock:
+        _throttle_failure_counts[(scope, type(exc).__name__, fail_closed)] += 1
+
+    now = time.monotonic()
+    if now - _last_failure_log < _FAILURE_LOG_INTERVAL_SECONDS:
+        return
+    _last_failure_log = now
+    logger.error(
+        THROTTLE_CACHE_FAILED_EVENT,
+        extra={
+            "event": THROTTLE_CACHE_FAILED_EVENT,
+            "scope": scope,
+            "error": type(exc).__name__,
+            "fail_closed": fail_closed,
+        },
+    )
 
 
 def _client_ip(request) -> str:
@@ -94,22 +134,15 @@ class ResilientThrottleMixin:
     fail_open = True
 
     def allow_request(self, request, view) -> bool:
-        global _last_failure_log
         try:
             allowed = super().allow_request(request, view)  # type: ignore[misc]
             return bool(allowed)
         except (RedisError, OSError) as exc:
-            now = time.monotonic()
-            if now - _last_failure_log >= _FAILURE_LOG_INTERVAL_SECONDS:
-                _last_failure_log = now
-                logger.error(
-                    "throttle.cache_failed",
-                    extra={
-                        "scope": getattr(self, "scope", None),
-                        "error": type(exc).__name__,
-                        "fail_closed": not self.fail_open,
-                    },
-                )
+            _record_throttle_failure(
+                getattr(self, "scope", None),
+                exc,
+                fail_closed=not self.fail_open,
+            )
             if self.fail_open:
                 return True
             # DRF's check_throttles() calls wait() on a denied throttle; it
