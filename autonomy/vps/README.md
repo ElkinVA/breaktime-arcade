@@ -158,18 +158,28 @@ user-unit комплект `autonomy/vps/wsl/`:
 
 Владелец разрешил 30-минутный heartbeat, Pro architect/reviewer +
 Flash developer/QA и текущие лимиты (`max-tasks 1`,
-`BA_MAX_RUN_SECONDS=3600`). Установка — только через явную команду:
+`BA_MAX_RUN_SECONDS=3600`). Установка — каноническим installer'ом: он
+идемпотентно линкует **оба** unit-файла, отказывается заменять посторонние
+файлы, делает `daemon-reload` и показывает состояние. Он **не включает и не
+запускает** таймер/сервис.
 
 ```bash
-systemctl --user link "$HOME/projects/ba/autonomy/vps/wsl/ba-autonomy-orchestrator.service"
-systemctl --user link "$HOME/projects/ba/autonomy/vps/wsl/ba-autonomy-orchestrator.timer"
-systemctl --user daemon-reload
-# Сначала проверить один bounded-run:
+./autonomy/vps/wsl/install.sh
+# Сначала проверить один bounded-run (только на чистом main):
 systemctl --user start ba-autonomy-orchestrator.service
 journalctl --user -u ba-autonomy-orchestrator.service -n 100 --no-pager
 # Включать timer только после успешного тестового запуска:
 systemctl --user enable --now ba-autonomy-orchestrator.timer
 ```
+
+`autonomy.orchestrator run` требует **чистый `main`**: на другой ветке он
+завершается с `MergeGateError`/exit 2, и timer будет падать на каждом слоте.
+Перед включением таймера убедитесь, что `WorkingDirectory` репозитория стоит
+на `main` и рабочее дерево чистое.
+
+`Persistent=true` не даёт calendar catch-up для `OnBootSec`/`OnUnitActiveSec`:
+это monotonic-таймеры, поэтому WSL должен быть запущен; пропущенный после
+suspend слот не догоняется.
 
 `~/.config/ba/deepseek.env` (0600) обязан содержать рабочие
 `ANTHROPIC_BASE_URL` и `ANTHROPIC_AUTH_TOKEN` (или `ANTHROPIC_API_KEY`).

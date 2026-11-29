@@ -20,6 +20,7 @@ RUNBOOK_PATH = PACKAGE_DIR / "README.md"
 WSL_DIR = PACKAGE_DIR / "wsl"
 WSL_SERVICE_PATH = WSL_DIR / "ba-autonomy-orchestrator.service"
 WSL_TIMER_PATH = WSL_DIR / "ba-autonomy-orchestrator.timer"
+WSL_INSTALL_PATH = WSL_DIR / "install.sh"
 
 # Values that are tuning, not credentials. BA_MAX_TOKENS contains "TOKEN" but
 # is a numeric budget, so the allowlist must win over the name heuristic.
@@ -277,3 +278,25 @@ def test_wsl_timer_is_bounded_and_uses_the_service() -> None:
     assert timer["OnUnitActiveSec"] == "30min"
     assert timer["Persistent"] == "true"
     assert parser["Install"]["WantedBy"] == "timers.target"
+
+
+def test_wsl_installer_links_both_units_without_auto_start() -> None:
+    text = _read(WSL_INSTALL_PATH)
+    assert WSL_INSTALL_PATH.stat().st_mode & 0o111
+    for unit in (
+        "ba-autonomy-orchestrator.service",
+        "ba-autonomy-orchestrator.timer",
+    ):
+        assert unit in text
+    assert "systemctl --user link" in text
+    assert "daemon-reload" in text
+    assert "unsafe unit ownership/permissions" in text
+    assert "unsafe unit directory permissions" in text
+    assert '-O "$source_path"' in text
+    for forbidden in (
+        "systemctl --user enable",
+        "systemctl --user start",
+        "enable --now",
+    ):
+        assert forbidden not in text
+    _assert_no_tokens(text, "WSL installer")
