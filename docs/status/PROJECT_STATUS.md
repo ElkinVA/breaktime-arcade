@@ -6,6 +6,25 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0u. READY queue for R-074/R-075 — 2026-11-29
+
+- Owner directive created two READY tasks and two BLOCKED tasks; queue at
+  creation: **2 READY, 15 BLOCKED, 44 COMPLETED**.
+- **READY** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`: low-cardinality
+  subject/IP throttle telemetry, 429/Retry-After observability, reproducible
+  1/2/3/4 full-room load scenarios, actual false-429 data and a limit
+  recommendation; thresholds unchanged.
+- **READY** `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`: safe fail-open
+  counter/event and tests only; no external alert claim.
+- **BLOCKED** `ARCADE-PRODUCTION-PROXY-TRUST-001`: production topology,
+  trusted proxies, XFF policy, config generation and staging-like target are
+  absent; do not copy dev/staging.
+- **BLOCKED** `ARCADE-THROTTLE-FAILOPEN-MONITORING-001`: Sentry is optional,
+  `SENTRY_DSN` is empty in examples/scripts and alert routing/owner/SLO are
+  undefined; alert acceptance cannot be verified.
+- Task creation is not completion; statuses are only READY/BLOCKED until an
+  actual orchestrator run produces evidence.
+
 ## 0.0t. WSL autonomy units — diagnosis 2026-11-29
 
 - **Status: PARTIAL — units repaired/registered, timer inactive, no successful run.**

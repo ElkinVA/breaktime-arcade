@@ -11,6 +11,17 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## READY-QUEUE-R074-R075-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Превратить R-074/R-075 в проверяемые READY/BLOCKED задачи без изменения лимитов и без доступа к неподтверждённой production-инфраструктуре |
+| Область | `.autonomy/state.json`, R-074/R-075, docs |
+| Итоговый статус | **2 READY, 2 BLOCKED; ни одна задача ещё не выполнена** |
+| Доказательства | READY: `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`, `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`; BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (production topology/trusted proxies/XFF/config generation/verification target absent), `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` (Sentry optional, `SENTRY_DSN` empty, alert routing/owner/SLO absent); queue counts 2/15/44 |
+| Остаётся | Запуск READY-задачи через orchestrator, journal/QA/review evidence, затем решение владельца по production-параметрам |
+| Документы | `docs/status/BACKLOG.md`, `docs/risks/RISK_REGISTER.md`, `docs/tasks/TASK_HISTORY.md` |
+
 ## AUTONOMY-WSL-UNITS-001
 
 | Поле | Значение |

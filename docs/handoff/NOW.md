@@ -2,6 +2,19 @@
 
 **Дата:** 2026-11-29
 
+## READY queue for R-074/R-075 — 2026-11-29
+
+- Owner created **2 READY** and **2 BLOCKED** tasks; queue is no longer empty.
+- READY: `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` (telemetry, 429/Retry-After,
+  1/2/3/4 full-room load evidence, no limit changes) and
+  `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` (safe counter/tests only).
+- BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (missing production topology
+  and trusted-proxy parameters) and `ARCADE-THROTTLE-FAILOPEN-MONITORING-001`
+  (missing Sentry DSN/alert destination/owner). The safe counter is split into
+  the READY task; no alert is claimed.
+- Creating a task is not completion: no task has run yet; require journal,
+  candidate commit, QA and review evidence.
+
 ## AI HQ WSL timer diagnosis — 2026-11-29
 
 - **Status: units repaired and registered; timer NOT enabled/active; no

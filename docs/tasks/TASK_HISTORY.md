@@ -11,6 +11,19 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### READY queue for R-074/R-075 (created 2026-11-29)
+
+- **ID:** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` — **READY**; telemetry,
+  429/Retry-After, 1/2/3/4 full-room load evidence and limit recommendation;
+  `rooms_read_ip`/`rooms_command_ip` unchanged.
+- **ID:** `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` — **READY**; safe counter/event
+  and tests only; no external alert claim.
+- **ID:** `ARCADE-PRODUCTION-PROXY-TRUST-001` — **BLOCKED**; production
+  topology/trusted proxies/XFF/config generation/staging-like target absent.
+- **ID:** `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` — **BLOCKED**; Sentry
+  DSN/alert destination/owner/SLO absent. Counter split into the READY task.
+- **Статус:** задачи созданы, но ещё не выполнены; READY ≠ ACCEPTED.
+
 ### AUTONOMY-WSL-UNITS-001
 
 - **ID:** AUTONOMY-WSL-UNITS-001.
