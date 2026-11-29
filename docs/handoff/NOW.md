@@ -1222,6 +1222,10 @@ cross-language negative and concurrent tests; no schema change; full suite
 - Реализация: основная сессия / `deepseek-flash[1m]`.
 - 2026-11-29 card package: реализация `deepseek-flash[1m]`; независимые
   code review и security audit — `deepseek-v4-pro` (text-only входы).
+- 2026-11-29 Live Room throttling + WSL units: реализация/тесты —
+  `deepseek-flash[1m]`; code review и security audit — `deepseek-v4-pro`
+  (text-only); установщик получил initial reject и delta ACCEPT после
+  исправления mode-bit проверки.
 - Факт маршрутизации подтверждается `message.model` в транскриптах.
 
 ## Git
