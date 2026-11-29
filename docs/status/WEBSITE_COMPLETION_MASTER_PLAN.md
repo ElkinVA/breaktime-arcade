@@ -126,6 +126,10 @@ PARTIAL claim is treated as current without code.
 
 - Formal SEO/structured-data review after legal/static pages; owner SEO
   policies; Google/Bing verification fields.
+- Test-database reliability: `make test` (reuse-db) can miss data migrations
+  such as `i18n.0021`, producing false card-placeholder/duration failures;
+  `make test-fresh` is authoritative. Add a deterministic seed/check so the
+  normal gate cannot be mistaken for a product regression.
 - Full WCAG audit for play/game screens; motion/flash/contrast audit; 360 px
   regression matrix across all public/account/CRM pages.
 - Performance measurement and image/critical-path optimization on a
@@ -181,6 +185,11 @@ Actual evidence at audit time:
 - `web` was unavailable during the audit because source files were mode 600;
   normalized to 644 and a regression test now checks source readability
   (`tests/unit/test_source_permissions.py`).
+- Current-HEAD `make test` (reuse-db) produced **1484 passed, 2 failed, 21
+  skipped**: the two failures are the known stale-reuse-database case
+  (`i18n.0021` card strings absent: cover placeholder and duration labels),
+  not a code failure. The same card module passes **8/8 with `--create-db`**;
+  a full fresh-DB gate is running before any green claim.
 
 ## 3. Launch acceptance gate
 
