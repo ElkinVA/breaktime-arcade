@@ -81,8 +81,11 @@ player start-error i18n, email reset race, trusted sandbox).
   (technical, `1faf31c`)**; QA pass + reviewer accept + security audit accept.
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-HARDENING-001` — **COMPLETED
   (technical, `b3b1e75`)**; QA pass + reviewer accept + security audit accept.
-- **ID:** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001` — **READY**; deterministic
-  command-profile replay, subject/IP 429 data and recommendation only.
+- **ID:** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001` — **IMPLEMENTED
+  (candidate; orchestrator checks/QA/review pending)**; deterministic
+  event-driven command replay: one full room 61/61/0/0, IP boundary
+  1200/1200/0/0, subject envelope 1440/1200/0/240 (IP binds before the
+  12×120/min subject caps); recommendation only, no rate change.
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001` — **READY**; guard
   `logger.error` so handler/formatter failure cannot escape `allow_request`.
 - **ID:** `ARCADE-PRODUCTION-PROXY-TRUST-001` — **BLOCKED**; production

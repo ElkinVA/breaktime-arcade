@@ -2,6 +2,27 @@
 
 **Дата:** 2026-11-29
 
+## Live Room command-load replay — implemented 2026-11-29 (candidate)
+
+- **Status: IMPLEMENTED (candidate); orchestrator trusted checks, QA and
+  independent review pending; not owner-accepted.** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`.
+- New deterministic event-driven replay
+  (`tests/unit/test_room_command_throttle_load_replay.py`) drives the real
+  `RoomSubjectRateThrottle` (`rooms_command`) and `RoomCommandIpRateThrottle`
+  (`rooms_command_ip`) for one full 12-player room behind one IP; rates are
+  read from settings, no polling loop.
+- Measured offered/allowed/subject-429/IP-429: `round_phase_events`
+  61/61/0/0; `ip_boundary_events` 1200/1200/0/0; `subject_cap_envelope`
+  1440/1200/0/**240**. The 1200/min IP bucket binds before the 12 × 120/min
+  subject caps above 100 commands/min/player average.
+- Recommendation only — **no rate change**: `rooms_command_ip` minimum
+  1440/min, prefer 1800/min (~25% headroom). Identity-free summary/telemetry;
+  subject decision and fail-open policy unchanged; no schema/permission/CSRF/
+  CSP/alert change. Report:
+  `docs/foundation/ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001_REPORT.md`.
+- Checks not run in the model sandbox; orchestrator runs full pytest,
+  ruff/format, mypy and makemigrations after handoff. No result is claimed here.
+
 ## Live Room throttle observability — completed 2026-11-29
 
 - **Status: COMPLETED; trusted sandbox checks + QA PASS; independent reviewer

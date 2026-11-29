@@ -50,9 +50,16 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   32-thread tests; whitelist convention documented; QA pass; reviewer accept;
   security audit **ACCEPT** (3 minor, including a logger-handler guard
   follow-up). Not owner-accepted.
-- **READY** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`: deterministic
-  command-profile replay against the command subject/IP buckets; recommendation
-  only, no rate change.
+- **IMPLEMENTED (candidate)** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`:
+  deterministic event-driven command replay against the real command
+  subject/IP buckets, rates read from settings. Measured 61/61/0/0
+  (`round_phase_events`), 1200/1200/0/0 (`ip_boundary_events`) and
+  1440 offered/1200 allowed/0 subject 429/240 IP 429
+  (`subject_cap_envelope`): the 1200/min IP bucket binds before the 12 ×
+  120/min subject caps above 100 commands/min/player average. Recommendation
+  only (minimum 1440/min, prefer 1800/min); no rate change. Identity-free
+  output/telemetry, fail-open unchanged. Orchestrator checks/QA/review pending;
+  not owner-accepted. Report `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001_REPORT.md`.
 - **READY** `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001`: guard the fail-open
   event logger itself.
 - **BLOCKED** `ARCADE-PRODUCTION-PROXY-TRUST-001`: production topology,
