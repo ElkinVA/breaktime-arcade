@@ -1152,6 +1152,8 @@ cross-language negative and concurrent tests; no schema change; full suite
 - План/ревью: `architect`, `code-reviewer`, `security-auditor` /
   `deepseek-v4-pro`, text-only (0 tool calls).
 - Реализация: основная сессия / `deepseek-flash[1m]`.
+- 2026-11-29 card package: реализация `deepseek-flash[1m]`; независимые
+  code review и security audit — `deepseek-v4-pro` (text-only входы).
 - Факт маршрутизации подтверждается `message.model` в транскриптах.
 
 ## Git

@@ -2,6 +2,8 @@
 
 **Status: implementation and verification complete; independent code review
 and security audit ACCEPT; product acceptance owner.**
+**Models:** implementation `deepseek-flash[1m]`; independent code review and
+security audit `deepseek-v4-pro` (text-only inputs).
 **Date:** 2026-11-29. **Branch:** `feature/ARCADE-HOME-DISCOVERY-001`.
 **Recovery checkpoint:** `3dbca57` (recovered from `f067f44`, equal to
 `origin/feature/ARCADE-HOME-DISCOVERY-001`). **Final code HEAD:** `37df8d7`
