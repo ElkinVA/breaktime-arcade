@@ -154,7 +154,9 @@ user-unit комплект `autonomy/vps/wsl/`:
   `autonomy.orchestrator run --max-tasks 1`, с абсолютными путями
   `/home/elkinva/projects/ba`, venv Python и nvm `claude` в `PATH`;
 - `ba-autonomy-orchestrator.timer` — `OnBootSec=5min`,
-  `OnUnitActiveSec=30min`, `Persistent=true`.
+  `OnUnitActiveSec=30min`, `OnCalendar=*-*-* *:00,30:00`,
+  `Persistent=true`. Календарные слоты гарантируют next elapse после ручного
+  запуска; monotonic-триггеры одни этого не дают.
 
 Владелец разрешил 30-минутный heartbeat, Pro architect/reviewer +
 Flash developer/QA и текущие лимиты (`max-tasks 1`,
@@ -178,8 +180,9 @@ systemctl --user enable --now ba-autonomy-orchestrator.timer
 на `main` и рабочее дерево чистое.
 
 `Persistent=true` не даёт calendar catch-up для `OnBootSec`/`OnUnitActiveSec`:
-это monotonic-таймеры, поэтому WSL должен быть запущен; пропущенный после
-suspend слот не догоняется.
+это monotonic-таймеры. Для календарных слотов `OnCalendar=*:00,30` он даёт
+catch-up после простоя WSL. WSL всё равно должен быть запущен; пропущенный
+слот догоняется только в пределах calendar-политики systemd.
 
 `~/.config/ba/deepseek.env` (0600) обязан содержать рабочие
 `ANTHROPIC_BASE_URL` и `ANTHROPIC_AUTH_TOKEN` (или `ANTHROPIC_API_KEY`).

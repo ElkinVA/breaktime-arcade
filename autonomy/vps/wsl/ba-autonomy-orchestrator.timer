@@ -6,6 +6,7 @@ ConditionPathExists=/home/elkinva/projects/ba/autonomy/orchestrator.py
 [Timer]
 OnBootSec=5min
 OnUnitActiveSec=30min
+OnCalendar=*-*-* *:00,30:00
 AccuracySec=1min
 Persistent=true
 Unit=ba-autonomy-orchestrator.service

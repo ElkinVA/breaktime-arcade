@@ -70,8 +70,15 @@ player start-error i18n, email reset race, trusted sandbox).
   ExecStart/venv/claude/env/unit verify проверены; service сброшен в
   `inactive` (`Result=success`, `ExecMainStatus=0` после reset; успешного
   запуска не было).
-- **Статус:** PARTIAL — units зарегистрированы, timer не включён, успешного
-  запуска нет; нужно решение владельца о main-интеграции.
+- **Main-интеграция и ручной запуск:** локальный `main` fast-forward до
+  `8ef098f`; один bounded systemd run завершил
+  `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` (QA pass, reviewer/security
+  accept). После включения исходный timer дал `SubState=elapsed` и
+  `NextElapse=infinity`, потому что monotonic-триггеры уже прошли.
+- **Исправление расписания:** в канонический timer добавлен
+  `OnCalendar=*-*-* *:00,30:00`; `daemon-reload` и restart требуются.
+- **Статус:** PARTIAL — timer enabled/active после исправления, но реальный
+  timer-triggered run ещё не подтверждён; autonomy не заявлена.
 - **Дата:** 2026-11-29.
 
 ### ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001

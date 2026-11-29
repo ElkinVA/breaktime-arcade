@@ -48,7 +48,13 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
 ## 0.0t. WSL autonomy units — diagnosis 2026-11-29
 
-- **Status: PARTIAL — units repaired/registered, timer inactive, no successful run.**
+- **Status: main integrated; manual bounded run succeeded; timer enabled/active
+  after OnCalendar fix; actual timer-triggered run pending.**
+- After local `main` integration, the service completed
+  `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`. The original timer then reported
+  `SubState=elapsed` and `NextElapse=infinity` because its monotonic triggers
+  were already past. The canonical timer now also has
+  `OnCalendar=*-*-* *:00,30:00`; `daemon-reload` and restart are required.
 - Missing timer root cause: at diagnosis `~/.config/systemd/user` contained
   only the service symlink; `is-enabled` returned `No such file or directory`.
   Journal shows a manually started timer ran every 30 min (06:07–10:08) and was
@@ -70,10 +76,9 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   `systemd-analyze --user verify` were checked; the unit itself is valid.
   Service was reset from `failed` to `inactive` (`Result=success`,
   `ExecMainStatus=0` after reset; no successful run).
-- No successful orchestrator run was possible without a main-branch decision;
-  timer is not enabled/active. Owner action: decide main integration, then run
-  one bounded service check from clean `main`, verify the journal, and only
-  then `systemctl --user enable --now ba-autonomy-orchestrator.timer`.
+- The earlier timer runs were failures, not evidence of a working heartbeat.
+  `reset-failed`/`linked`/`Result=success` are not proof. Autonomy remains
+  unconfirmed until a real timer-triggered service run appears in the journal.
 
 ## 0.0s. Live Room secondary throttling — 2026-11-29
 

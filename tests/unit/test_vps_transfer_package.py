@@ -276,6 +276,7 @@ def test_wsl_timer_is_bounded_and_uses_the_service() -> None:
     assert timer["Unit"] == "ba-autonomy-orchestrator.service"
     assert timer["OnBootSec"] == "5min"
     assert timer["OnUnitActiveSec"] == "30min"
+    assert timer["OnCalendar"] == "*-*-* *:00,30:00"
     assert timer["Persistent"] == "true"
     assert parser["Install"]["WantedBy"] == "timers.target"
 

@@ -39,9 +39,9 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 |---|---|
 | Цель | Восстановить регистрацию WSL user timer/service и установить причины отсутствия timer и `failed` service |
 | Область | `autonomy/vps/wsl`, `~/.config/systemd/user`, systemd user journal |
-| Итоговый статус | **PARTIAL — units linked/loaded; timer inactive/not enabled; no successful run; owner decision on main needed** |
+| Итоговый статус | **PARTIAL — main integrated; one bounded manual run completed; timer enabled/active after OnCalendar fix; actual timer-triggered run pending** |
 | Доказательства | `install.sh` added/run (idempotent, checks unit/dir ownership and group/other-writable mode bits via `find -perm /022`, links both units, no enable/start); timer `LoadState=loaded`, `UnitFileState=linked`, `ActiveState=inactive`; `is-enabled` → `linked` exit 1; `list-timers` empty; journal: a manually started timer ran 06:07–10:08 every 30 min, stopped 10:17; service exit 2 cause = `orchestrator must run on main`; ExecStart/venv/claude/env/`systemd-analyze verify` clean; service reset to inactive (`Result=success`, `ExecMainStatus=0`); WSL package unit tests 13 passed, ruff clean; security audit ACCEPT with minors M2–M4 — M2 mode-bit checks implemented, M3 env 0600 documented, M4 monotonic-timer caveat documented; independent code review initially rejected the invalid `-o`/`-g` permission test, fixed and delta **ACCEPT**; no enable/start |
-| Остаётся | Timer not enabled/active, no next elapse and no successful orchestrator run; owner must decide main integration or alternative branch policy, then run one bounded service check from clean `main` and verify journal before enabling |
+| Остаётся | Real timer-triggered run, journal and next-elapse evidence; timer schedule now uses `OnCalendar=*-*-* *:00,30:00` because monotonic triggers were already elapsed; verify autonomy only from actual execution |
 | Документы | `autonomy/vps/wsl/install.sh`, `docs/handoff/NOW.md`, R-076 |
 
 ## ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001

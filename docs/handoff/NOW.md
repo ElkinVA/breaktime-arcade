@@ -34,46 +34,35 @@
   orchestrator checks, QA and independent review evidence. The observability
   task has those checks; formal owner acceptance remains open.
 
-## AI HQ WSL timer diagnosis — 2026-11-29
+## AI HQ WSL timer — activation 2026-11-29
 
-- **Status: units repaired and registered; timer NOT enabled/active; no
-  successful orchestrator run. Autonomy is not claimed working.**
-- Root cause of the missing timer: at diagnosis `~/.config/systemd/user`
-  contained only the service symlink; `systemctl --user is-enabled
-  ba-autonomy-orchestrator.timer` returned `No such file or directory`. The
-  journal shows a timer had been started manually earlier (06:07) and ran every
-  30 min until it was stopped at 10:17; those runs failed on the main-branch
-  guard. Because the timer was never persistently linked/enabled, it was absent
-  after that stop. Added `autonomy/vps/wsl/install.sh` (idempotent, links both
-  units, refuses unrelated files, checks unit/dir ownership and
-  group/other-writable bits, daemon-reload, no enable/start); ran it. Timer now
-  `LoadState=loaded`, `UnitFileState=linked`, `ActiveState=inactive`;
-  `is-enabled` prints `linked` (exit 1, **not** enabled), `list-timers` lists
-  none, no next elapse. WSL package unit tests: 13 passed; ruff clean.
-  Security audit: ACCEPT with minors M2–M4; M2 mode-bit checks
+- **Status: timer enabled/active after the OnCalendar fix; actual
+  timer-triggered run pending. Autonomy is not claimed working yet.**
+- After local `main` integration, one bounded service run completed
+  `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` (QA pass, reviewer/security accept).
+  Enabling the original timer then produced `SubState=elapsed` with
+  `NextElapse=infinity`: `OnBootSec`/`OnUnitActiveSec` were already in the
+  past, so the timer would not fire. The canonical timer now also has
+  `OnCalendar=*-*-* *:00,30:00`; `daemon-reload` and a restart are required.
+- Earlier root cause: at diagnosis `~/.config/systemd/user` contained only the
+  service symlink; `is-enabled` returned `No such file or directory`. A
+  manually started timer had run every 30 min (06:07–10:08) and was stopped at
+  10:17; it was not persistently linked/enabled. Added
+  `autonomy/vps/wsl/install.sh` (idempotent, links both units, refuses
+  unrelated files, checks unit/dir ownership and group/other-writable bits,
+  daemon-reload, no enable/start); ran it. WSL package unit tests: 13 passed;
+  ruff clean. Security audit: ACCEPT with minors M2–M4; M2 mode-bit checks
   (`find -perm /022`) implemented, M3 env 0600 documented, M4 monotonic-timer
   caveat documented. Independent code review initially rejected the invalid
   `-o`/`-g` permission test; after the fix — delta **ACCEPT**.
-- Cause of the service `failed`: `autonomy.orchestrator._assert_main_clean`
-  requires a clean `main`; the repo is on
-  `feature/ARCADE-HOME-DISCOVERY-001`, so the unit exits 2 with
-  `orchestrator must run on main`. ExecStart (`.venv/bin/python`, import),
-  `claude` 2.1.332 on the unit PATH, `~/.config/ba/deepseek.env` (0600),
-  unit ownership/permissions and `systemd-analyze --user verify` were checked;
-  the unit itself is valid. Service was reset from `failed` to `inactive`
-  (`Result=success`, `ExecMainStatus=0` after reset; no successful run).
-- Owner action required before enabling: decide the main-branch integration
-  (fast-forward `main` to the feature HEAD is possible and non-destructive, but
-  it publishes the feature work to `main`) or approve another branch policy.
-  Then, from a clean `main`:
-  `systemctl --user start ba-autonomy-orchestrator.service` → check
-  `journalctl --user -u ba-autonomy-orchestrator.service -n 100 --no-pager`
-  → only after a successful bounded run:
-  `systemctl --user enable --now ba-autonomy-orchestrator.timer`.
-  Do not enable while the repo remains on the feature branch.
-- No successful orchestrator `run` was executed; a successful run cannot be
-  claimed until the main-branch decision is made. The earlier timer runs are
-  failures, not evidence of a working heartbeat.
+- Service `failed` cause: `autonomy.orchestrator._assert_main_clean` requires a
+  clean `main`; the earlier repo state was the feature branch, so the unit
+  exited 2. ExecStart (`.venv/bin/python`, import), `claude` 2.1.332 on the
+  unit PATH, `~/.config/ba/deepseek.env` (0600), unit ownership/permissions and
+  `systemd-analyze --user verify` were checked; the unit itself is valid.
+- The previous timer runs were failures, not evidence of a working heartbeat.
+  Do not claim autonomy until a real timer-triggered service run is observed;
+  `reset-failed`/`linked`/`Result=success` are not proof.
 
 ## Live Room secondary throttling — 2026-11-29
 
