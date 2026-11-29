@@ -28,7 +28,7 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 ## 0.0u. READY queue for R-074/R-075 — 2026-11-29
 
 - Owner directive created two READY tasks and two BLOCKED tasks; after the
-  timer-triggered cycles: **1 READY, 15 BLOCKED, 47 COMPLETED**.
+  timer-triggered cycles: **1 READY, 15 BLOCKED, 48 COMPLETED**.
 - **COMPLETED (technical)** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`: trusted
   sandbox full pytest exit 0, ruff/format exit 0, mypy exit 0 (414 files),
   makemigrations no changes, JS 47/47; QA **pass**; independent reviewer
@@ -45,9 +45,13 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   window with `scope`/`layer`/`window`/`suppressed`; exact process-local
   counter; full pytest/ruff/mypy/makemigrations/JS exit 0; QA pass; reviewer
   accept (3 minor); security review pending. Not owner-accepted.
-- **READY** `ARCADE-THROTTLE-FAILOPEN-HARDENING-001`: lock the 60s log
-  limiter, add OSError/concurrency tests, document the `error` whitelist
-  convention; no external alert.
+- **COMPLETED (technical)** `ARCADE-THROTTLE-FAILOPEN-HARDENING-001`
+  (`b3b1e75`, timer-triggered): 60s log limiter under counter lock; OSError +
+  32-thread tests; whitelist convention documented; QA pass; reviewer accept;
+  security review pending. Not owner-accepted.
+- **READY** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`: deterministic
+  command-profile replay against the command subject/IP buckets; recommendation
+  only, no rate change.
 - **BLOCKED** `ARCADE-PRODUCTION-PROXY-TRUST-001`: production topology,
   trusted proxies, XFF policy, config generation and staging-like target are
   absent; do not copy dev/staging.

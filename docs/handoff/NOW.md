@@ -45,14 +45,22 @@
   ruff/format (539 files), mypy (414), makemigrations and JS 47/47 exit 0.
 - Report: `docs/foundation/ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001_REPORT.md`.
 
+## Fail-open counter hardening — completed via timer 2026-11-29
+
+- **Status: COMPLETED (technical, `b3b1e75`, timer-triggered); QA PASS;
+  reviewer ACCEPT; security review pending; not owner-accepted.**
+  `ARCADE-THROTTLE-FAILOPEN-HARDENING-001`.
+- 60s log rate-limit timestamp moved under the counter lock; OSError and
+  32-thread concurrency tests; `error` whitelist convention documented. Full
+  pytest/ruff/mypy/makemigrations/JS exit 0; fail-open/rates unchanged.
+- Report: `docs/foundation/ARCADE-THROTTLE-FAILOPEN-HARDENING-001_REPORT.md`.
+
 ## READY queue for R-074/R-075 — 2026-11-29
 
 - Owner created **2 READY** and **2 BLOCKED** tasks; queue is no longer empty.
-- READY: `ARCADE-THROTTLE-FAILOPEN-HARDENING-001` (created 2026-11-29 for the
-  next timer cycle). `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001` is COMPLETED
-  (`1faf31c`, timer-triggered; QA pass/reviewer accept/security pending);
-  `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` is COMPLETED (`92f212d`); queue is
-  **1 READY / 15 BLOCKED / 47 COMPLETED**.
+- READY: `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001` (created 2026-11-29 for the
+  next timer cycle). `ARCADE-THROTTLE-FAILOPEN-HARDENING-001` is COMPLETED
+  (`b3b1e75`, timer-triggered); queue is **1 READY / 15 BLOCKED / 48 COMPLETED**.
 - BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (missing production topology
   and trusted-proxy parameters) and `ARCADE-THROTTLE-FAILOPEN-MONITORING-001`
   (missing Sentry DSN/alert destination/owner). The safe counter is split into
