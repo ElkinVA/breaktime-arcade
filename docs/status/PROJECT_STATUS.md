@@ -1,10 +1,41 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-28 (product completion mode; Platform
-Integration Baseline; autonomous timer stopped; CRM/accounts browser E2E;
-player start-error i18n; email reset race; trusted sandbox config; owner
-checkpoint/notifications; autonomy heartbeat auth; player submit/restart
-hardening; LR-3; LR-2b; CI restore).
+**Дата актуализации:** 2026-11-29 (card experience and LR-3 option B;
+product completion mode; Platform Integration Baseline; autonomous timer
+stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
+trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
+auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
+
+## 0.0r. Card experience and LR-3 option B — 2026-11-29
+
+- **Status: implementation and verification complete; independent code review
+  and security audit ACCEPT; product acceptance owner.**
+  `ARCADE-PUBLIC-CATALOG-CARD-EXPERIENCE-001` on
+  `feature/ARCADE-HOME-DISCOVERY-001`. Recovery checkpoint `3dbca57` from
+  `f067f44`; final code HEAD `37df8d7`; no reset/clean/rebase/force, no PR
+  #1/main/review-branch change, timer off.
+- Delivered: 16:9 cover with storage-checked placeholder and localized alt;
+  direct Play CTA only for a published `current_version`; 120-character card
+  description with two-line clamp and full detail text; §2.8 duration labels
+  `≤5 / >5–15 / >15–30 / >30` (data-only `i18n.0021`); genres immediately after
+  the home hero; EN/RU; 6 real-browser screenshots at 360/768/1280; catalog
+  popularity wording no longer exposes “credits”.
+- LR-3 option B: new `compose.e2e.yml`, `infra/nginx/e2e.conf` and
+  `scripts/e2e_isolated.sh` create a disposable `ba-e2e` project (separate DB,
+  Redis, volumes; loopback 8543/8001/8026), seed both current-source games via
+  the real ZIP import/publish pipeline, and run the browser suite; the
+  unchanged 120-second host-loss test passes. `ba-e2e` volumes/containers are
+  removed only with `make e2e-isolated-down`.
+- Verification: targeted catalog/home/genre/ratings integration **103 passed**
+  plus clamp 120/121 and non-string-alt cases; card browser module **15/15 in
+  189 s**; full isolated browser E2E **59 passed, exit 0, 959.51 s**; fresh-DB Python gate
+  **1454 passed, 21 skipped, exit 0, 990.25 s**; ruff/format/mypy/makemigrations clean; isolated public
+  surface after the run is exactly the two canonical games.
+- Residuals: cover `storage.exists()` per card (R-071); `i18n.0021` overwrite
+  caveat (R-072); isolated E2E is dev-only, no staging/production claim; dev
+  `worker`/`readyz` residuals unchanged.
+- Documents: `docs/foundation/ARCADE-PUBLIC-CATALOG-CARD-EXPERIENCE-001_REPORT.md`,
+  screenshots `docs/review/ARCADE-PUBLIC-CATALOG-CARD-EXPERIENCE-001/`.
 
 ## 0.0q. Public platform acceptance stage — 2026-11-28/29
 

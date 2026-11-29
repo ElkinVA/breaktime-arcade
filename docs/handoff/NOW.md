@@ -1,6 +1,34 @@
 # NOW — Breaktime Arcade
 
-**Дата:** 2026-11-28
+**Дата:** 2026-11-29
+
+## Card experience and LR-3 option B — 2026-11-29
+
+- **Status: implementation and verification complete; independent code review
+  and security audit ACCEPT; product acceptance owner.**
+- Recovery: the WSL host shut down with card work uncommitted. The branch was
+  level with origin at `f067f44`; seven modified and six new files were
+  preserved unchanged in recovery checkpoint `3dbca57`; final code HEAD
+  `37df8d7` (docs closeout follows). No reset, clean,
+  rebase, force push, worktree or unknown-file deletion. Autonomy state had no
+  active task; two orchestrator runs were blocked by its `main`-only guard.
+  Timer off; PR #1, `main` and the review branch were not changed.
+- Delivered: 16:9 cover/placeholder, direct Play CTA, 120-character clamp,
+  §2.8 duration labels (`i18n.0021`), genres immediately after the hero,
+  EN/RU, responsive 360/390/768/1280/1440 and six real screenshots.
+- LR-3 option B: disposable `ba-e2e` project with separate DB/Redis/volumes,
+  loopback ports 8543/8001/8026, real import/publish of both current-source
+  games; the unchanged host-loss test passes in the isolated suite.
+- Checks: targeted integration 103 + clamp/alt; card browser 15/15 in 189 s;
+  full isolated E2E **59 passed, exit 0, 959.51 s**; fresh-DB gate
+  **1454 passed, 21 skipped, exit 0, 990.25 s**; ruff, format, mypy,
+  makemigrations clean; post-run isolated surface exactly the two canonical
+  published games.
+- Review: code reviewer and security auditor — **ACCEPT**; residuals
+  R-071/R-072/R-073 documented.
+- Next: owner product acceptance of cover/CTA/clamp/duration/hierarchy;
+  staging-like browser run optional. No push to `main`, PR #1 change, deploy or
+  timer activation.
 
 ## Public platform acceptance stage — 2026-11-28/29
 

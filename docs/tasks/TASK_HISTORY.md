@@ -10,6 +10,27 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-PUBLIC-CATALOG-CARD-EXPERIENCE-001
+
+- **ID:** ARCADE-PUBLIC-CATALOG-CARD-EXPERIENCE-001.
+- **Результат:** восстановлен после аварийного выключения WSL и сохранён
+  checkpoint `3dbca57` (финальный код — `37df8d7`); реализованы 16:9 cover/placeholder, Play CTA, clamp
+  120 символов, duration-бакеты §2.8 с data-only `i18n.0021`, жанры сразу
+  после hero, EN/RU, responsive и 6 реальных screenshots; добавлен
+  изолированный `ba-e2e` E2E-стек (отдельные БД/Redis/тома, loopback-порты)
+  с настоящим import/publish и неизменённым host-loss тестом.
+- **Проверки:** targeted integration 103 + clamp/alt; card browser 15/15
+  (189 s); full isolated browser E2E **59 passed, exit 0, 959.51 s**; fresh-DB
+  gate **1454 passed, 21 skipped, exit 0, 990.25 s**; ruff/format/mypy/
+  makemigrations clean; published surface после прогона — две канонические
+  игры; code reviewer и security auditor — **ACCEPT**.
+- **Статус:** IMPLEMENTED / INDEPENDENT REVIEW ACCEPT; product acceptance
+  owner.
+- **Остаток:** cover storage.exists per card (R-071); i18n.0021 override
+  caveat (R-072); staging/production browser run не выполнялся; dev
+  `worker`/`readyz` residuals pre-existing.
+- **Дата:** 2026-11-29.
+
 ### ARCADE-PUBLIC-PLATFORM-ACCEPTANCE-STAGE-001
 
 - **ID:** ARCADE-PUBLIC-PLATFORM-ACCEPTANCE-STAGE-001.
