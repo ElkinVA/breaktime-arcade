@@ -18,8 +18,9 @@ player start-error i18n, email reset race, trusted sandbox).
   добавлены OSError и 32-thread concurrency tests; документирована convention
   `error` = exception class name. Full pytest/ruff/mypy/makemigrations/JS
   exit 0; QA pass; reviewer accept.
-- **Статус:** **COMPLETED (technical, `b3b1e75`, timer-triggered); security
-  review pending; not owner-accepted.** No external alert is claimed.
+- **Статус:** **COMPLETED (technical, `b3b1e75`, timer-triggered); QA pass;
+  reviewer accept; security audit ACCEPT (3 minor); not owner-accepted.** No
+  external alert is claimed.
 
 ### ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001 (completed via timer, 2026-11-29)
 
@@ -79,14 +80,16 @@ player start-error i18n, email reset race, trusted sandbox).
 - **ID:** `ARCADE-ROOM-THROTTLE-LOG-BOUNDING-001` — **COMPLETED
   (technical, `1faf31c`)**; QA pass + reviewer accept + security audit accept.
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-HARDENING-001` — **COMPLETED
-  (technical, `b3b1e75`)**; QA pass + reviewer accept; security pending.
+  (technical, `b3b1e75`)**; QA pass + reviewer accept + security audit accept.
 - **ID:** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001` — **READY**; deterministic
   command-profile replay, subject/IP 429 data and recommendation only.
+- **ID:** `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001` — **READY**; guard
+  `logger.error` so handler/formatter failure cannot escape `allow_request`.
 - **ID:** `ARCADE-PRODUCTION-PROXY-TRUST-001` — **BLOCKED**; production
   topology/trusted proxies/XFF/config generation/staging-like target absent.
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` — **BLOCKED**; Sentry
   DSN/alert destination/owner/SLO absent.
-- **Статус:** queue 1 READY / 15 BLOCKED / 48 COMPLETED; READY ≠ ACCEPTED.
+- **Статус:** queue 2 READY / 15 BLOCKED / 48 COMPLETED; READY ≠ ACCEPTED.
 
 ### AUTONOMY-WSL-UNITS-001
 

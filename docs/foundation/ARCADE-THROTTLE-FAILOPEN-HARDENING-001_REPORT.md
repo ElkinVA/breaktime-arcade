@@ -1,9 +1,9 @@
 # ARCADE-THROTTLE-FAILOPEN-HARDENING-001 — report
 
 **Date:** 2026-11-29. **Status:** COMPLETED — trusted sandbox checks and QA
-passed; independent reviewer **accept**; security review pending. Not
-owner-accepted and not Production Ready. **Commit:** `b3b1e75` (timer-triggered
-run, completed 14:51:56 MSK).
+passed; independent reviewer **accept**; independent security review
+**ACCEPT** with three minor observations. Not owner-accepted and not Production
+Ready. **Commit:** `b3b1e75` (timer-triggered run, completed 14:51:56 MSK).
 
 ## 1. What changed
 
@@ -27,6 +27,12 @@ mypy exit 0 (414 files); `makemigrations --check --dry-run` no changes; JS
 
 ## 3. Residuals
 
+- Security review accepted with three minors: `logger.error` itself is not
+  guarded (a logging-handler/formatter failure could propagate and turn an
+  already-degraded cache outage into a 500; follow-up READY task
+  `ARCADE-THROTTLE-FAILOPEN-LOG-GUARD-001`), the 60s window is module-global
+  and per-process, and `_last_failure_log=0.0` suppresses an event in the
+  first 60s after process boot while the counter still increments.
 - The 60s window remains module-global and can coalesce different scopes into
   one event; every failure is still counted.
 - Counter is process-local, resets on restart and is not exported/scraped;
