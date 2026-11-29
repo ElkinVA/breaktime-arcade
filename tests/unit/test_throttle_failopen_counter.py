@@ -181,6 +181,89 @@ def test_cache_failed_event_is_rate_limited_and_carries_no_identity(
     assert SECRET_BACKEND_DETAIL not in serialized
 
 
+def _broken_logger(monkeypatch: pytest.MonkeyPatch) -> tuple[Mock, list[bool]]:
+    """Logger whose ``error`` raises, as a broken handler/formatter would.
+
+    Also records whether the counter lock was held while the log sink ran.
+    """
+    lock_held: list[bool] = []
+
+    def raise_from_log(_message: str, *, extra: dict[str, object]) -> None:
+        lock_held.append(throttling._throttle_failure_counts_lock.locked())
+        raise RuntimeError(
+            f"formatter failed: {SECRET_IP} {SECRET_USER_ID} "
+            f"{SECRET_SESSION_ID} {SECRET_GUEST_ID} {SECRET_BACKEND_DETAIL}"
+        )
+
+    logger = Mock()
+    logger.error.side_effect = raise_from_log
+    monkeypatch.setattr(throttling, "logger", logger)
+    return logger, lock_held
+
+
+def _assert_bounded_event(logger: Mock, *, scope: str, fail_closed: bool) -> None:
+    args, kwargs = logger.error.call_args
+    assert args == (throttling.THROTTLE_CACHE_FAILED_EVENT,)
+    extra = kwargs["extra"]
+    assert extra == {
+        "event": throttling.THROTTLE_CACHE_FAILED_EVENT,
+        "scope": scope,
+        "error": "RedisError",
+        "fail_closed": fail_closed,
+    }
+    serialized = repr(extra)
+    for secret in (
+        SECRET_IP,
+        str(SECRET_USER_ID),
+        SECRET_SESSION_ID,
+        SECRET_GUEST_ID,
+        SECRET_BACKEND_DETAIL,
+    ):
+        assert secret not in serialized
+
+
+def test_broken_logger_keeps_fail_open_and_counts_every_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(throttling, "_last_failure_log", -1e9)
+    _install_failing_cache(monkeypatch)
+    logger, lock_held = _broken_logger(monkeypatch)
+    before = throttling.throttle_failure_counts()
+    request = _request()
+    view = SimpleNamespace()
+
+    # A failing log sink must not escape allow_request for either request.
+    assert RoomReadIpRateThrottle().allow_request(request, view) is True
+    assert RoomReadIpRateThrottle().allow_request(request, view) is True
+
+    after = throttling.throttle_failure_counts()
+    assert _delta(before, after, ("rooms_read_ip", "RedisError", False)) == 2
+    # The second failure was coalesced by the 60-second window, not lost from
+    # the counter; only the bounded event reaches the (broken) sink.
+    assert logger.error.call_count == 1
+    assert lock_held == [False]
+    _assert_bounded_event(logger, scope="rooms_read_ip", fail_closed=False)
+
+
+def test_broken_logger_keeps_fail_closed_and_counts_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(throttling, "_last_failure_log", -1e9)
+    _install_failing_cache(monkeypatch)
+    logger, lock_held = _broken_logger(monkeypatch)
+    before = throttling.throttle_failure_counts()
+    request = _request()
+    view = SimpleNamespace()
+
+    assert throttling.ReportsIpRateThrottle().allow_request(request, view) is False
+
+    after = throttling.throttle_failure_counts()
+    assert _delta(before, after, ("reports_ip", "RedisError", True)) == 1
+    assert logger.error.call_count == 1
+    assert lock_held == [False]
+    _assert_bounded_event(logger, scope="reports_ip", fail_closed=True)
+
+
 def test_json_formatter_exposes_only_bounded_cache_failure_fields() -> None:
     record = logging.LogRecord(
         name="apps.gameplay.api.throttling",

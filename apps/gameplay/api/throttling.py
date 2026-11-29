@@ -13,6 +13,7 @@ throttle работает fail-open: падение Redis не должно ло
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import threading
 import time
@@ -69,15 +70,21 @@ def _record_throttle_failure(scope: str | None, exc: BaseException, *, fail_clos
 
     if not should_log:
         return
-    logger.error(
-        THROTTLE_CACHE_FAILED_EVENT,
-        extra={
-            "event": THROTTLE_CACHE_FAILED_EVENT,
-            "scope": scope,
-            "error": type(exc).__name__,
-            "fail_closed": fail_closed,
-        },
-    )
+    # A broken log handler or formatter must never turn a throttle-backend
+    # outage into an unhandled 500: the counter above is the authoritative
+    # signal and the fail-open/fail-closed decision does not depend on the log.
+    # ``Exception`` (not ``BaseException``) keeps signals and interpreter
+    # shutdown able to interrupt the request.
+    with contextlib.suppress(Exception):
+        logger.error(
+            THROTTLE_CACHE_FAILED_EVENT,
+            extra={
+                "event": THROTTLE_CACHE_FAILED_EVENT,
+                "scope": scope,
+                "error": type(exc).__name__,
+                "fail_closed": fail_closed,
+            },
+        )
 
 
 def _client_ip(request) -> str:
