@@ -2,6 +2,20 @@
 
 **Дата:** 2026-11-29
 
+## Live Room throttle observability — implementation 2026-11-29
+
+- **Status: IMPLEMENTED — orchestrator checks, QA and independent review
+  pending; no acceptance claimed.** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`.
+- Identity-free `room.throttle.rejected` event (`scope`, `layer`,
+  `retry_after`) for subject and IP room throttle denials; 429
+  `Retry-After` + telemetry tests for read/command/leave; deterministic
+  1/2/3/4 × 12-player replay behind one IP at the shipped 1200 ms interval:
+  1/2/3 rooms 0 false 429, 4 rooms 600/2400 (25%).
+- Recommendation only — limits unchanged: `rooms_read_ip` ≥2400/min (prefer
+  3000), `rooms_command_ip` ≥1440/min (prefer 1800). No schema, permission,
+  CSRF, CSP or fail-open change.
+- Report: `docs/foundation/ARCADE-ROOM-THROTTLE-OBSERVABILITY-001_REPORT.md`.
+
 ## READY queue for R-074/R-075 — 2026-11-29
 
 - Owner created **2 READY** and **2 BLOCKED** tasks; queue is no longer empty.
@@ -12,8 +26,9 @@
   and trusted-proxy parameters) and `ARCADE-THROTTLE-FAILOPEN-MONITORING-001`
   (missing Sentry DSN/alert destination/owner). The safe counter is split into
   the READY task; no alert is claimed.
-- Creating a task is not completion: no task has run yet; require journal,
-  candidate commit, QA and review evidence.
+- Creating a task is not completion: no task is accepted yet; require
+  orchestrator checks, QA and independent review evidence (the observability
+  task is implemented but unverified).
 
 ## AI HQ WSL timer diagnosis — 2026-11-29
 

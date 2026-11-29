@@ -11,6 +11,22 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-ROOM-THROTTLE-OBSERVABILITY-001 (implemented 2026-11-29; QA/review pending)
+
+- **ID:** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`.
+- **Результат:** добавлен `room.throttle.rejected` только с `scope`, `layer`,
+  `retry_after` (client identity не пишется и не хешируется); 429
+  read/command/leave сохраняют `Retry-After`, тесты проверяют header,
+  telemetry и отсутствие identity. Детерминированный replay 1/2/3/4 комнат
+  × 12 игроков за одним IP на 1200 ms: 1/2/3 комнаты — 0 false 429, 4 комнаты
+  — 600/2400 (25%) IP-layer false 429. Рекомендация (не применена):
+  `rooms_read_ip` ≥2400/min (предпочтительно 3000), `rooms_command_ip`
+  ≥1440/min (предпочтительно 1800). Лимиты, schema, permissions, CSRF, CSP и
+  fail-open не менялись.
+- **Статус:** **IMPLEMENTED; orchestrator checks, QA и independent review
+  открыты**. Отчёт:
+  `docs/foundation/ARCADE-ROOM-THROTTLE-OBSERVABILITY-001_REPORT.md`.
+
 ### READY queue for R-074/R-075 (created 2026-11-29)
 
 - **ID:** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` — **READY**; telemetry,
@@ -22,7 +38,9 @@ player start-error i18n, email reset race, trusted sandbox).
   topology/trusted proxies/XFF/config generation/staging-like target absent.
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` — **BLOCKED**; Sentry
   DSN/alert destination/owner/SLO absent. Counter split into the READY task.
-- **Статус:** задачи созданы, но ещё не выполнены; READY ≠ ACCEPTED.
+- **Статус:** задачи созданы; `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`
+  реализован (QA/review открыты), счётчик fail-open ещё не выполнен;
+  READY ≠ ACCEPTED.
 
 ### AUTONOMY-WSL-UNITS-001
 

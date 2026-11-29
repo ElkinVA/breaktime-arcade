@@ -68,6 +68,9 @@ class JsonFormatter(logging.Formatter):
             "conflict",
             "rows",
             "query_count",
+            "scope",
+            "layer",
+            "retry_after",
         ):
             value = getattr(record, key, None)
             if value is not None:

@@ -6,6 +6,25 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0v. Live Room throttle observability — implementation 2026-11-29
+
+- **Status: IMPLEMENTED — orchestrator checks, QA and independent review
+  pending; no acceptance claimed; limits unchanged.**
+  `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`.
+- Room subject/IP throttle denials emit one low-cardinality
+  `room.throttle.rejected` event with `scope`, `layer` and `retry_after` only;
+  raw IP/user/guest/session identity is omitted (not hashed) from labels.
+- Read/command/leave 429 responses keep the DRF `Retry-After`; tests assert the
+  header, the structured telemetry and the absence of client identity.
+- Deterministic 1/2/3/4 × 12-player replay behind one IP at the shipped
+  1200 ms interval: 1/2/3 full rooms produce 0 false 429; 4 rooms produce
+  600/2400 (25%) IP-layer false 429 with 0 subject denials.
+- Recommendation only (not applied): `rooms_read_ip` ≥2400/min (prefer 3000),
+  `rooms_command_ip` ≥1440/min (prefer 1800). No schema, migration,
+  permission, CSRF, CSP or fail-open change.
+- Report: `docs/foundation/ARCADE-ROOM-THROTTLE-OBSERVABILITY-001_REPORT.md`.
+  R-074 remains open pending QA/review and a target-environment sample.
+
 ## 0.0u. READY queue for R-074/R-075 — 2026-11-29
 
 - Owner directive created two READY tasks and two BLOCKED tasks; queue at

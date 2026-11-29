@@ -276,6 +276,9 @@ def test_json_formatter_has_a_safe_field_whitelist() -> None:
     )
     record.event = "room.test"
     record.room_id = "room-safe-id"
+    record.scope = "rooms_read_ip"
+    record.layer = "ip"
+    record.retry_after = 60
     record.word = "secret-word"
     record.role = "undercover"
     record.vote = "secret-vote"
@@ -287,6 +290,9 @@ def test_json_formatter_has_a_safe_field_whitelist() -> None:
 
     assert payload["event"] == "room.test"
     assert payload["room_id"] == "room-safe-id"
+    assert payload["scope"] == "rooms_read_ip"
+    assert payload["layer"] == "ip"
+    assert payload["retry_after"] == 60
     for key in ("word", "role", "vote", "cookie"):
         assert key not in payload
     assert payload["request_id"] == "-"

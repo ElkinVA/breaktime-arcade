@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from datetime import timedelta
@@ -15,6 +16,7 @@ from django.test import Client, override_settings
 from django.utils import timezone
 
 from apps.catalog.models import Game, GameVersion, Genre
+from apps.rooms.api.throttling import THROTTLE_REJECTED_EVENT
 from apps.rooms.models import Room, RoomMember
 from apps.rooms.services.rooms import anonymize_subject, cleanup_rooms, expire_rooms
 
@@ -106,6 +108,37 @@ def _command(
             "expectedVersion": version,
         },
     )
+
+
+def _throttle_events(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    events: list[logging.LogRecord] = []
+    for record in caplog.records:
+        if getattr(record, "event", None) == THROTTLE_REJECTED_EVENT:
+            events.append(record)
+    return events
+
+
+def _assert_room_throttle_event(
+    caplog: pytest.LogCaptureFixture,
+    response,
+    *,
+    scope: str,
+    layer: str,
+) -> logging.LogRecord:
+    assert "Retry-After" in response.headers
+    retry_after = int(response.headers["Retry-After"])
+    events = _throttle_events(caplog)
+    assert len(events) == 1
+    record = events[0]
+    assert record.scope == scope
+    assert record.layer == layer
+    assert isinstance(record.retry_after, int)
+    assert abs(record.retry_after - retry_after) <= 2
+    serialized = json.dumps(record.__dict__, default=str)
+    assert "127.0.0.1" not in serialized
+    for key in ("client_ip", "ip", "user_id", "session_id", "guest_id", "ident"):
+        assert key not in record.__dict__
+    return record
 
 
 def _start_room(
@@ -1064,7 +1097,10 @@ def test_wrong_mr_white_guess_continues_when_undercover_remains() -> None:
 
 
 @pytest.mark.django_db
-def test_room_read_ip_secondary_throttle_is_isolated() -> None:
+def test_room_read_ip_secondary_throttle_is_isolated(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="apps.rooms")
     lobby = _lobby()
     room_id = str(lobby["room_id"])
     client = lobby["player"][0]
@@ -1074,6 +1110,12 @@ def test_room_read_ip_secondary_throttle_is_isolated() -> None:
         denied = client.get(f"{API}/{room_id}")
         assert denied.status_code == 429
         assert denied.json()["code"] == "E_RATE_LIMIT"
+        _assert_room_throttle_event(
+            caplog,
+            denied,
+            scope="rooms_read_ip",
+            layer="ip",
+        )
         other = client.get(f"{API}/{room_id}", REMOTE_ADDR="198.51.100.20")
         assert other.status_code == 200
     finally:
@@ -1160,7 +1202,40 @@ def test_room_read_subject_primary_bucket_still_applies() -> None:
 
 
 @pytest.mark.django_db
-def test_room_command_ip_secondary_throttle_is_isolated() -> None:
+def test_room_read_subject_throttle_emits_telemetry(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="apps.rooms")
+    lobby = _lobby()
+    room_id = str(lobby["room_id"])
+    client = lobby["player"][0]
+    assert client.get(f"{API}/{room_id}").status_code == 200
+    internal_key = next(
+        key
+        for key in caches["throttle"]._cache
+        if "throttle_rooms_read_" in key and "throttle_rooms_read_ip:" not in key
+    )
+    subject_key = internal_key.split(":", 2)[2]
+    try:
+        caches["throttle"].set(subject_key, [time.time()] * 180, timeout=3600)
+        denied = client.get(f"{API}/{room_id}")
+        assert denied.status_code == 429
+        assert denied.json()["code"] == "E_RATE_LIMIT"
+        _assert_room_throttle_event(
+            caplog,
+            denied,
+            scope="rooms_read",
+            layer="subject",
+        )
+    finally:
+        caches["throttle"].delete(subject_key)
+
+
+@pytest.mark.django_db
+def test_room_command_ip_secondary_throttle_is_isolated(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="apps.rooms")
     lobby = _lobby()
     room_id = str(lobby["room_id"])
     client, csrf, _ = lobby["player"]
@@ -1179,6 +1254,12 @@ def test_room_command_ip_secondary_throttle_is_isolated() -> None:
         )
         assert denied.status_code == 429
         assert denied.json()["code"] == "E_RATE_LIMIT"
+        _assert_room_throttle_event(
+            caplog,
+            denied,
+            scope="rooms_command_ip",
+            layer="ip",
+        )
         allowed = _post(
             client,
             csrf,
@@ -1197,7 +1278,10 @@ def test_room_command_ip_secondary_throttle_is_isolated() -> None:
 
 
 @pytest.mark.django_db
-def test_room_leave_ip_secondary_throttle_is_isolated() -> None:
+def test_room_leave_ip_secondary_throttle_is_isolated(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="apps.rooms")
     lobby = _lobby()
     room_id = str(lobby["room_id"])
     client, csrf, _ = lobby["player"]
@@ -1207,6 +1291,12 @@ def test_room_leave_ip_secondary_throttle_is_isolated() -> None:
         denied = _post(client, csrf, f"{API}/{room_id}/leave", {})
         assert denied.status_code == 429
         assert denied.json()["code"] == "E_RATE_LIMIT"
+        _assert_room_throttle_event(
+            caplog,
+            denied,
+            scope="rooms_command_ip",
+            layer="ip",
+        )
         allowed = _post(
             client,
             csrf,
