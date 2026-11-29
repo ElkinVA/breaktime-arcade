@@ -36,8 +36,11 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   `/<lang>/pages/<slug>/` and language-specific sitemap entries implemented
   with tests; legal/static content and legal versioning remain P0.
 - Current queue is paused for reorientation; only tests/docs website work is
-  eligible until the owner answers the P0 questions. No AI HQ expansion,
-  automatic unrelated READY consumption, or rate changes.
+  eligible until the owner answers the P0 questions. Queue is **54
+  COMPLETED / 17 BLOCKED / 1 READY**; the selected next task is
+  `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001`; the prior non-website eventLog
+  task was deferred, not deleted. No AI HQ expansion, automatic unrelated
+  READY consumption, or rate changes.
 
 ## 0.0y. Real logging handler failure — implemented 2026-11-29
 

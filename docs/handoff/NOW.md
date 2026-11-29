@@ -34,8 +34,12 @@
   owner/CRM data and legal texts.
 - Next safe work is limited to website tests/docs (CRM publish E2E, recovery/
   ratings browser E2E, current-head full gate) while the owner answers the P0
-  questions in the master plan. No new AI HQ features, throttle experiments
-  or automatic unrelated READY consumption while the website plan is active.
+  questions in the master plan. The first selected READY task is
+  `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001`; the previous non-website
+  `ARCADE-EVENTLOG-LIMIT-SINGLESOURCE-001` was deferred, not deleted. Queue:
+  **54 COMPLETED / 17 BLOCKED / 1 READY**. No new AI HQ features, throttle
+  experiments or automatic unrelated READY consumption while the website plan
+  is active.
 
 ## Real logging handler failure — implemented 2026-11-29
 
