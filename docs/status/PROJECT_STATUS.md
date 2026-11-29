@@ -6,6 +6,30 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0x. Command-subject HTTP 429 coverage — implemented 2026-11-29
+
+- **IMPLEMENTED (technical candidate); trusted checks/QA/review/security
+  pending; not owner-accepted; R-074 OPEN; no production/staging claim.**
+  `ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001` (tests/docs only,
+  dependency `fe50b6c`).
+- New
+  `test_live_rooms.py::test_room_command_subject_primary_http_429_and_retry_after`
+  drives a real room member through the real `RoomCommandView`: after a real
+  allowed command creates the subject key, the `rooms_command` bucket is filled
+  to the settings cap (120/min) and the next command returns HTTP 429,
+  `E_RATE_LIMIT` and a `Retry-After` header.
+- Telemetry is asserted to carry only `scope=rooms_command`,
+  `layer=subject`, `window` and `suppressed` — no `retry_after`, raw IP, user,
+  session or guest identity. A different client IP still gets 429 (subject is
+  primary); the exact subject-denial counter is 2, proving the second denial
+  was counted and suppressed by the bounded log window. Cache cleaned in
+  `finally`.
+- `RoomLeaveView` shares the same `rooms_command` subject bucket and the same
+  `rooms_command_ip` IP bucket; leave's IP-layer 429 was already covered.
+  No rate, settings, permission, CSRF, CSP, fail-open, schema or alert change.
+  Report:
+  `docs/foundation/ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001_REPORT.md`.
+
 ## 0.0w. Command load and logger guard — completed 2026-11-29
 
 - **COMPLETED (technical)** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`

@@ -11,6 +11,28 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001 (implemented 2026-11-29)
+
+- **ID:** `ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001`.
+- **Результат:** новый integration-тест
+  `tests/integration/test_live_rooms.py::test_room_command_subject_primary_http_429_and_retry_after`
+  с реальным участником комнаты и реальным `RoomCommandView`. После
+  разрешённой команды, создавшей реальный subject-ключ, бакет
+  `rooms_command` заполняется до ставки из settings (120/min); следующая
+  команда возвращает HTTP 429, `E_RATE_LIMIT` и `Retry-After`. Bounded
+  `room.throttle.rejected` содержит только `scope=rooms_command`,
+  `layer=subject`, `window`/`suppressed`, без `retry_after` и без raw
+  IP/user/session/guest identity. Другой client IP также получает 429
+  (subject primary); точный subject-denial counter = 2 (второй denial
+  посчитан и подавлен окном лога); детерминированно, cache очищается в
+  `finally`. `RoomLeaveView` использует те же subject/IP scopes; его IP-429
+  уже покрыт отдельным тестом. Rates/settings/permissions/CSRF/CSP/fail-open/
+  schema/alert не менялись.
+- **Статус:** **IMPLEMENTED (technical candidate); trusted checks, QA,
+  reviewer и security evidence — после handoff; not owner-accepted; R-074
+  OPEN; no production/staging claim.** Отчёт:
+  `docs/foundation/ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001_REPORT.md`.
+
 ### ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001 (completed via timer, 2026-11-29)
 
 - **ID:** `ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001`.

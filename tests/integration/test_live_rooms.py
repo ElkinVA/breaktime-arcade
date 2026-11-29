@@ -11,6 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from django.conf import settings
 from django.core.cache import caches
 from django.test import Client, override_settings
 from django.utils import timezone
@@ -19,6 +20,7 @@ from apps.catalog.models import Game, GameVersion, Genre
 from apps.rooms.api.throttling import (
     ROOM_THROTTLE_LOG_WINDOW_SECONDS,
     THROTTLE_REJECTED_EVENT,
+    room_throttle_denial_counts,
 )
 from apps.rooms.models import Room, RoomMember
 from apps.rooms.services.rooms import anonymize_subject, cleanup_rooms, expire_rooms
@@ -1286,6 +1288,104 @@ def test_room_command_ip_secondary_throttle_is_isolated(
         assert allowed.status_code == 200, allowed.content
     finally:
         caches["throttle"].delete(key)
+
+
+@pytest.mark.django_db
+def test_room_command_subject_primary_http_429_and_retry_after(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A real member's filled ``rooms_command`` subject bucket returns HTTP 429.
+
+    ``RoomLeaveView`` shares the same ``throttle_scope="rooms_command"``
+    subject-primary bucket and the same ``rooms_command_ip`` IP-secondary
+    bucket, so leave is bounded by the identical subject/IP pair; this test
+    exercises the command path only.
+
+    The bucket is filled on the real key discovered from the throttle cache
+    (the serialization of the guest subject identity is private), so the
+    request flows through the real ``RoomCommandView`` and
+    ``RoomSubjectRateThrottle``. The cache is cleaned in ``finally``.
+    """
+    caplog.set_level(logging.INFO, logger="apps.rooms")
+    rate = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["rooms_command"]
+    assert rate.endswith("/min"), rate
+    limit = int(rate.split("/")[0])
+
+    lobby = _lobby()
+    room_id = str(lobby["room_id"])
+    client, csrf, _ = lobby["player"]
+
+    # A real allowed command through the view creates the subject bucket key.
+    allowed = _command(
+        client,
+        csrf,
+        room_id,
+        command="ready",
+        payload={"ready": True},
+        version=int(lobby["version"]),
+    )
+    assert allowed.status_code == 200, allowed.content
+    version = int(allowed.json()["room"]["version"])
+
+    internal_key = next(
+        key
+        for key in caches["throttle"]._cache
+        if "throttle_rooms_command_" in key and "throttle_rooms_command_ip:" not in key
+    )
+    # LocMemCache stores ``:<version>:<raw key>``; set through the public API
+    # with the raw key so the throttle sees the pre-filled history.
+    subject_key = internal_key.split(":", 2)[2]
+    try:
+        caches["throttle"].set(subject_key, [time.time()] * limit, timeout=3600)
+
+        denied = _command(
+            client,
+            csrf,
+            room_id,
+            command="ready",
+            payload={"ready": True},
+            version=version,
+        )
+        assert denied.status_code == 429
+        assert denied.json()["code"] == "E_RATE_LIMIT"
+        assert "Retry-After" in denied.headers
+        assert int(denied.headers["Retry-After"]) > 0
+
+        record = _assert_room_throttle_event(
+            caplog,
+            denied,
+            scope="rooms_command",
+            layer="subject",
+        )
+        assert record.window == ROOM_THROTTLE_LOG_WINDOW_SECONDS
+        assert record.suppressed == 0
+        telemetry = json.dumps(record.__dict__, default=str)
+        ident = subject_key.removeprefix("throttle_rooms_command_")
+        assert ident
+        assert ident not in telemetry
+        assert "198.51.100.20" not in telemetry
+        assert "retry_after" not in record.__dict__
+
+        # The subject is primary: a different client IP must not bypass it.
+        other = _post(
+            client,
+            csrf,
+            f"{API}/{room_id}/commands",
+            {
+                "command": "ready",
+                "payload": {"ready": False},
+                "requestId": str(uuid4()),
+                "expectedVersion": version,
+            },
+            REMOTE_ADDR="198.51.100.20",
+        )
+        assert other.status_code == 429
+        assert other.json()["code"] == "E_RATE_LIMIT"
+        # Both denials came from the subject layer; the second one stays inside
+        # the bounded log window and is counted but not re-emitted.
+        assert room_throttle_denial_counts() == {("rooms_command", "subject"): 2}
+    finally:
+        caches["throttle"].delete(subject_key)
 
 
 @pytest.mark.django_db

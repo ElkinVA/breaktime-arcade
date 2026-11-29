@@ -2,6 +2,30 @@
 
 **Дата:** 2026-11-29
 
+## Command-subject HTTP 429 — implemented 2026-11-29
+
+- **Status: IMPLEMENTED (technical candidate); trusted sandbox checks, QA,
+  independent review and security evidence are produced after handoff; not
+  owner-accepted; R-074 remains OPEN; no production/staging claim.**
+  `ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001` (tests/docs only,
+  dependency `fe50b6c`).
+- New integration test
+  `tests/integration/test_live_rooms.py::test_room_command_subject_primary_http_429_and_retry_after`
+  uses a real room member and the real `RoomCommandView`. After a real allowed
+  command creates the subject key, the real `rooms_command` bucket (cap read
+  from settings, 120/min) is filled; the next command returns HTTP 429,
+  `E_RATE_LIMIT` and a `Retry-After` header.
+- The bounded `room.throttle.rejected` event is asserted to have
+  `scope=rooms_command`, `layer=subject`, `window`/`suppressed` only — no
+  `retry_after` and no raw IP/user/session/guest identity. A different client
+  IP still gets 429 (subject primary); the exact subject-denial counter is 2
+  (second denial counted, log-suppressed), deterministic, cache cleaned in
+  `finally`.
+- `RoomLeaveView` shares the same subject and IP scope; leave's IP-layer 429
+  was already covered. No rate/settings/permission/CSRF/CSP/fail-open/schema/
+  alert change. Report:
+  `docs/foundation/ARCADE-ROOM-THROTTLE-COMMAND-SUBJECT-HTTP-001_REPORT.md`.
+
 ## Live Room command-load replay — completed 2026-11-29
 
 - **Status: COMPLETED (technical, `fe50b6c`, timer-triggered); trusted
