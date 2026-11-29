@@ -1,19 +1,28 @@
-"""Live Room throttle layers with low-cardinality denial telemetry.
+"""Live Room throttle layers with bounded, identity-free denial telemetry.
 
-Each denying room throttle layer (subject-primary or IP-secondary) emits one
-``room.throttle.rejected`` event. The event carries only bounded values:
-``scope`` (a fixed rate-limit scope name), ``layer`` (``subject`` or ``ip``)
-and ``retry_after`` (the same wait used for the ``Retry-After`` header).
+Each denying room throttle layer (subject-primary or IP-secondary) is counted
+in a process-local, low-cardinality counter keyed by ``(scope, layer)``. The
+counter records every denial exactly, so a flood can never hide evidence of the
+denials themselves.
 
-Client identity is deliberately omitted. A raw IP, user id, guest identity or
-session id would be high-cardinality and privacy-sensitive, and even a hash of
-one of them would create a per-client time series. Operators can correlate an
-event with the request id in the surrounding JSON log without adding identity
-labels to the metric.
+The structured ``room.throttle.rejected`` event is deliberately bounded: at
+most one event is emitted per ``(scope, layer)`` per
+``ROOM_THROTTLE_LOG_WINDOW_SECONDS`` window. The first denial in a window is
+logged immediately; further denials inside the same window are only counted
+and their number is reported as ``suppressed`` on the next event emitted for
+that key. A deliberate flood therefore produces O(windows) log lines instead of
+O(requests).
 
-The IP key itself still uses the existing ``_client_ip`` helper (IPv6 /64).
-Telemetry failures never change throttle policy: the event is best-effort and
-any error while reading the wait value yields ``retry_after=None``.
+The event exposes only bounded values: ``scope`` (a fixed rate-limit scope
+name), ``layer`` (``subject`` or ``ip``), ``window`` (the aggregation window in
+seconds) and ``suppressed`` (denials aggregated since the previous event). A
+raw IP, user id, guest identity, session id or any hash of them is never
+included: even a hash would create a per-client time series, and the
+surrounding JSON log already carries ``request_id`` for correlation.
+
+Telemetry is best-effort. A counting or logging failure never changes an
+allow/deny decision: ``allow_request`` returns the unmodified throttle result,
+and the existing fail-open policy of the resilient throttle mixins is untouched.
 
 No rate limit value or fail-open policy is changed by this module.
 """
@@ -21,7 +30,9 @@ No rate limit value or fail-open policy is changed by this module.
 from __future__ import annotations
 
 import logging
-from typing import Protocol, cast
+import threading
+import time
+from collections import Counter
 
 from apps.gameplay.api.throttling import IpRateThrottle, SubjectScopedRateThrottle
 
@@ -29,39 +40,80 @@ logger = logging.getLogger("apps.rooms")
 
 THROTTLE_REJECTED_EVENT = "room.throttle.rejected"
 
+# One emitted event per (scope, layer) window. This is a fixed local constant,
+# not an external alert/threshold configuration.
+ROOM_THROTTLE_LOG_WINDOW_SECONDS = 60
 
-class _Waitable(Protocol):
-    def wait(self) -> object: ...
+# Process-local, low-cardinality counter: the key space is bounded by the fixed
+# throttle scopes and the two layers. Identity is never part of the key.
+_denial_counts: Counter[tuple[str | None, str]] = Counter()
+_suppressed_since_emit: Counter[tuple[str | None, str]] = Counter()
+_last_emit_at: dict[tuple[str | None, str], float] = {}
+_telemetry_lock = threading.Lock()
 
 
-def _retry_after(throttle: object) -> int | None:
-    """Return the seconds DRF will advertise, without breaking the request."""
+def _now() -> float:
+    """Monotonic clock indirection so window tests stay deterministic."""
+    return time.monotonic()
+
+
+def room_throttle_denial_counts() -> dict[tuple[str | None, str], int]:
+    """Snapshot of the exact per-``(scope, layer)`` denial counter."""
+    with _telemetry_lock:
+        return dict(_denial_counts)
+
+
+def reset_room_throttle_telemetry() -> None:
+    """Clear process-local telemetry state (test isolation/operator reset)."""
+    with _telemetry_lock:
+        _denial_counts.clear()
+        _suppressed_since_emit.clear()
+        _last_emit_at.clear()
+
+
+def _count_and_emit(scope: str | None, layer: str) -> None:
+    key = (scope, layer)
+    now = _now()
+    with _telemetry_lock:
+        # Exact evidence: every denial increments the bounded-key counter.
+        _denial_counts[key] += 1
+        _suppressed_since_emit[key] += 1
+        last_emit = _last_emit_at.get(key)
+        if last_emit is not None and now - last_emit < ROOM_THROTTLE_LOG_WINDOW_SECONDS:
+            return
+        suppressed = _suppressed_since_emit[key] - 1
+        _last_emit_at[key] = now
+        _suppressed_since_emit[key] = 0
+
+    logger.info(
+        THROTTLE_REJECTED_EVENT,
+        extra={
+            "event": THROTTLE_REJECTED_EVENT,
+            "scope": scope,
+            "layer": layer,
+            "window": ROOM_THROTTLE_LOG_WINDOW_SECONDS,
+            "suppressed": suppressed,
+        },
+    )
+
+
+def _record_room_denial(scope: str | None, layer: str) -> None:
+    """Count a denial and emit at most one bounded event per window."""
     try:
-        wait = cast(_Waitable, throttle).wait()
+        _count_and_emit(scope, layer)
     except Exception:  # noqa: BLE001 - telemetry must never affect throttling
-        return None
-    if isinstance(wait, (int, float)):
-        return max(0, int(wait))
-    return None
+        return
 
 
 class RoomThrottleTelemetryMixin:
-    """Emit one structured event when a room throttle denies a request."""
+    """Count denials and emit one bounded structured event per window."""
 
     telemetry_layer = "ip"
 
     def allow_request(self, request, view) -> bool:
         allowed = super().allow_request(request, view)  # type: ignore[misc]
         if not allowed:
-            logger.info(
-                THROTTLE_REJECTED_EVENT,
-                extra={
-                    "event": THROTTLE_REJECTED_EVENT,
-                    "scope": getattr(self, "scope", None),
-                    "layer": self.telemetry_layer,
-                    "retry_after": _retry_after(self),
-                },
-            )
+            _record_room_denial(getattr(self, "scope", None), self.telemetry_layer)
         return bool(allowed)
 
 

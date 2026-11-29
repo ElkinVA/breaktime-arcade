@@ -71,6 +71,8 @@ class JsonFormatter(logging.Formatter):
             "scope",
             "layer",
             "retry_after",
+            "window",
+            "suppressed",
             "error",
             "fail_closed",
         ):

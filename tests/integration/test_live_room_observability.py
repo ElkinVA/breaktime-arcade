@@ -279,10 +279,15 @@ def test_json_formatter_has_a_safe_field_whitelist() -> None:
     record.scope = "rooms_read_ip"
     record.layer = "ip"
     record.retry_after = 60
+    record.window = 60
+    record.suppressed = 9
     record.word = "secret-word"
     record.role = "undercover"
     record.vote = "secret-vote"
     record.cookie = "session-cookie"
+    record.ip = "198.51.100.77"
+    record.user_id = 987654321
+    record.guest_id = "secret-guest-id"
     record.request_id = "secret-request"
     set_request_id("-")
 
@@ -293,6 +298,8 @@ def test_json_formatter_has_a_safe_field_whitelist() -> None:
     assert payload["scope"] == "rooms_read_ip"
     assert payload["layer"] == "ip"
     assert payload["retry_after"] == 60
-    for key in ("word", "role", "vote", "cookie"):
+    assert payload["window"] == 60
+    assert payload["suppressed"] == 9
+    for key in ("word", "role", "vote", "cookie", "ip", "user_id", "guest_id"):
         assert key not in payload
     assert payload["request_id"] == "-"

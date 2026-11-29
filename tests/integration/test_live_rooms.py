@@ -16,7 +16,10 @@ from django.test import Client, override_settings
 from django.utils import timezone
 
 from apps.catalog.models import Game, GameVersion, Genre
-from apps.rooms.api.throttling import THROTTLE_REJECTED_EVENT
+from apps.rooms.api.throttling import (
+    ROOM_THROTTLE_LOG_WINDOW_SECONDS,
+    THROTTLE_REJECTED_EVENT,
+)
 from apps.rooms.models import Room, RoomMember
 from apps.rooms.services.rooms import anonymize_subject, cleanup_rooms, expire_rooms
 
@@ -126,17 +129,25 @@ def _assert_room_throttle_event(
     layer: str,
 ) -> logging.LogRecord:
     assert "Retry-After" in response.headers
-    retry_after = int(response.headers["Retry-After"])
     events = _throttle_events(caplog)
     assert len(events) == 1
     record = events[0]
     assert record.scope == scope
     assert record.layer == layer
-    assert isinstance(record.retry_after, int)
-    assert abs(record.retry_after - retry_after) <= 2
+    assert record.window == ROOM_THROTTLE_LOG_WINDOW_SECONDS
+    assert record.suppressed == 0
     serialized = json.dumps(record.__dict__, default=str)
     assert "127.0.0.1" not in serialized
-    for key in ("client_ip", "ip", "user_id", "session_id", "guest_id", "ident"):
+    for key in (
+        "retry_after",
+        "client_ip",
+        "ip",
+        "user_id",
+        "session_id",
+        "guest_id",
+        "ident",
+        "identity_hash",
+    ):
         assert key not in record.__dict__
     return record
 

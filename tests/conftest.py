@@ -64,6 +64,21 @@ def _ensure_seed_data(request: pytest.FixtureRequest, django_db_blocker) -> Gene
 
 
 @pytest.fixture(autouse=True)
+def _isolated_room_throttle_telemetry() -> Generator[None]:
+    """Reset the process-local room-throttle denial window between tests.
+
+    The bounded ``room.throttle.rejected`` event is rate-limited per
+    ``(scope, layer)`` window, so a denial in one test would otherwise suppress
+    the event expected by the next test in the same process.
+    """
+    from apps.rooms.api.throttling import reset_room_throttle_telemetry
+
+    reset_room_throttle_telemetry()
+    yield
+    reset_room_throttle_telemetry()
+
+
+@pytest.fixture(autouse=True)
 def _isolated_zip_quota_state(tmp_path: Path, settings: Any) -> None:
     """Keep quota locks/state out of the compose volume.
 
