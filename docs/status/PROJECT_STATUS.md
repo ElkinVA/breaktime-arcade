@@ -6,10 +6,39 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0t. WSL autonomy units — diagnosis 2026-11-29
+
+- **Status: PARTIAL — units repaired/registered, timer inactive, no successful run.**
+- Missing timer root cause: at diagnosis `~/.config/systemd/user` contained
+  only the service symlink; `is-enabled` returned `No such file or directory`.
+  Journal shows a manually started timer ran every 30 min (06:07–10:08) and was
+  stopped at 10:17; because it was never persistently linked/enabled, it was
+  absent after that stop. Added `autonomy/vps/wsl/install.sh` (idempotent,
+  links both units, refuses unrelated files, checks unit/dir ownership and
+  group/other-writable bits, daemon-reload, no enable/start) and ran it. Timer
+  now `LoadState=loaded`, `UnitFileState=linked`, `ActiveState=inactive`;
+  `is-enabled` prints `linked` (exit 1, not enabled), `list-timers` lists none.
+  WSL package unit tests: **13 passed**; ruff clean. Security audit: ACCEPT
+  with minors M2–M4; M2 mode-bit checks (`find -perm /022`) implemented, M3
+  env 0600 documented, M4 monotonic-timer caveat documented. Independent code
+  review initially rejected the invalid `-o`/`-g` permission test; after the
+  fix — delta **ACCEPT**.
+- Service `failed` cause: `autonomy.orchestrator._assert_main_clean` requires a
+  clean `main`; the repo is on `feature/ARCADE-HOME-DISCOVERY-001`, so the unit
+  exits 2. ExecStart (`.venv/bin/python`, orchestrator import), `claude`
+  2.1.332 on the unit PATH, `~/.config/ba/deepseek.env` (0600) and
+  `systemd-analyze --user verify` were checked; the unit itself is valid.
+  Service was reset from `failed` to `inactive` (`Result=success`,
+  `ExecMainStatus=0` after reset; no successful run).
+- No successful orchestrator run was possible without a main-branch decision;
+  timer is not enabled/active. Owner action: decide main integration, then run
+  one bounded service check from clean `main`, verify the journal, and only
+  then `systemctl --user enable --now ba-autonomy-orchestrator.timer`.
+
 ## 0.0s. Live Room secondary throttling — 2026-11-29
 
-- **Status: implementation and verification complete; independent code review
-  and security audit ACCEPT; product acceptance owner.**
+- **Status: TECHNICALLY ACCEPTED FOR DEVELOPMENT (owner 2026-11-29) / NOT
+  PRODUCTION READY / FINAL OWNER ACCEPTANCE OPEN; R-074/R-075 open.**
   `ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001`, base `fc2397d`.
 - `read`, `command` and `leave` now have IP-secondary buckets
   (`rooms_read_ip` 1800/min, `rooms_command_ip` 1200/min) in addition to the
@@ -18,11 +47,21 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 - Non-boolean `ready` payloads now return `E_INVALID_PAYLOAD` instead of being
   coerced to a truthy value.
 - New targeted tests **5 passed**; live-room integration set **62 passed**;
-  ruff/format/mypy/makemigrations clean; full fresh-DB gate **1459 passed,
-  21 skipped, exit 0, 1102.88 s**; isolated live-room browser E2E **4 passed,
-  exit 0, 340.01 s**; code review and security audit **ACCEPT**.
+  ruff/format/mypy/makemigrations clean; full fresh-DB gate **1462 tests:
+  1441 passed, 21 skipped, 0 failed/errors, exit 0, 1656.27 s**; isolated
+  live-room browser E2E **4 passed, exit 0, 340.01 s**; code review and
+  security audit **ACCEPT**.
+- Additional R-074/R-075 verification (2026-11-29): the cartridge polls every
+  1200 ms (50 reads/min/player, 600/min per 12-player room); `rooms_read_ip`
+  1800/min supports exactly **3** full rooms per IP, while 4+ rooms need
+  2400/min and would get false 429s. The 1799/1800 boundary test passes.
+  Fail-open read+command are confirmed when the throttle cache raises
+  `RedisError`; dev/e2e/staging IP trust is confirmed, but
+  `infra/nginx/prod.conf.j2` is a 0-byte placeholder and no fail-open alert
+  exists. Both risks remain open; report
+  `docs/foundation/ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001_R074_R075_VERIFICATION.md`.
 - Residuals: bets are an owner product decision; GET `read_room` presence/sweep
-  and per-phase timeout remain; IP rate tuning is not load-tested (R-074).
+  and per-phase timeout remain; R-074/R-075 remain open, not production-ready.
 
 ## 0.0r. Card experience and LR-3 option B — 2026-11-29
 

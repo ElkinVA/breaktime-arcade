@@ -1,7 +1,8 @@
 # ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001 — implementation report
 
-**Status: implementation and verification complete; independent code review
-and security audit ACCEPT; product acceptance owner.**
+**Status: TECHNICALLY ACCEPTED FOR FURTHER DEVELOPMENT ONLY (owner
+2026-11-29) / NOT PRODUCTION READY / FINAL OWNER ACCEPTANCE OPEN; R-074 and
+R-075 remain open.**
 **Date:** 2026-11-29. **Branch:** `feature/ARCADE-HOME-DISCOVERY-001`.
 **Base:** `fc2397d` (owner acceptance of the card-experience stage).
 
@@ -24,10 +25,12 @@ JSON string `"false"` into `True`.
 - `config/settings/base.py`
   - `rooms_read_ip: 1800/min` (subject `rooms_read: 180/min`).
   - `rooms_command_ip: 1200/min` (subject `rooms_command: 120/min`).
-  - Rationale: a 12-player room behind one NAT polling at about 1 read/s needs
-    ~720/min; 1800/min leaves 2.5× headroom while bounding one IP to 30 req/s.
-    Commands are rarer; 1200/min bounds a guest-identity farm without
-    affecting a large NAT room. `leave` shares the command IP bucket.
+  - Rationale: the shipped cartridge polls every 1200 ms, so a full 12-player
+    room behind one NAT needs 600 reads/min; 1800/min leaves 3× headroom while
+    bounding one IP to 30 req/s. Three full rooms reach the cap exactly; four
+    would need 2400/min and receive false 429s (R-074). Commands are rarer;
+    1200/min bounds a guest-identity farm without affecting a large NAT room.
+    `leave` shares the command IP bucket.
 - `apps/rooms/services/rooms.py`
   - `_command_ready` now requires a JSON boolean. Non-boolean values (`"false"`,
     `"true"`, `0`, `1`, `null`) return `E_INVALID_PAYLOAD` (400) and do not
@@ -47,9 +50,11 @@ separate cache keys.
 | Mypy | 413 source files, no issues |
 | `makemigrations --check --dry-run` | no changes |
 | Full fresh-DB Python gate | **1459 passed, 21 skipped, 0 failed, 0 errors, exit 0, 1102.88 s** (`--create-db`, JUnit; 1 pre-existing duplicate ZIP-name warning) |
+| Final full fresh-DB gate after the two R-074/R-075 verification tests | **1462 tests: 1441 passed, 21 skipped, 0 failed, 0 errors, exit 0, 1656.27 s** (`--create-db`, JUnit; same pre-existing warning) |
 | Isolated live-room browser E2E | **4 passed, 0 failed, 0 errors, 0 skipped, exit 0, 340.01 s** (JUnit; includes the 120-second host-loss test) |
 | Independent code review | **ACCEPT**: C1–C6 met; gate 1459/0/0 and isolated E2E 4/0/0 on the same working tree |
 | Independent security audit | **ACCEPT**: no blocker/major; per-client IP chain (`ClientIPMiddleware` + nginx XFF + trusted proxies), test isolation and strict `ready` facts confirmed |
+| Additional R-074/R-075 verification (2026-11-29) | **2 passed**: 1799/1800 IP boundary and fail-open read+command when the throttle cache raises `RedisError`; prod nginx template `0` bytes; R-074 quantified at 3 full rooms per IP, 4+ false 429s. Full report: `ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001_R074_R075_VERIFICATION.md` |
 
 ## 4. Residuals and risks
 
@@ -57,16 +62,17 @@ separate cache keys.
 - Side-effecting GET `read_room` (presence/sweep) is a pre-existing design
   tradeoff; not changed.
 - Per-phase timeout and 5-minute forfeit UX remain product decisions.
-- IP-secondary rates are chosen from the known polling/command profile but
-  were not load-tested on staging or a production-like target; R-074 records
-  the tuning residual.
+- IP-secondary rates are chosen from the known 1200 ms polling profile; one
+  full 12-player room has 3× headroom, but 4+ full rooms behind one IP exceed
+  1800/min. No staging/production/CGNAT load sample exists; R-074 remains open.
 - `leave` shares the command IP bucket; a command burst can consume leave
   capacity. This is intentional (same write path) and bounded by the subject
   bucket first.
 - Both throttle layers keep the existing fail-open policy: a Redis throttle
   outage does not take public room traffic down. This is consistent with the
   public-game availability policy but means the secondary cap is absent during
-  a throttle-backend outage; no new fail-open counter/alert was added.
+  a throttle-backend outage; fail-open read+command was confirmed by the
+  verification test, and no new fail-open counter/alert was added (R-075).
 - `ready` is now strictly boolean. The shipped cartridge sends
   `!snapshot.you.ready` (a boolean), so the supported client is unaffected; a
   non-SDK client that sent string `"true"`/`"false"` will receive 400 and must
@@ -79,5 +85,7 @@ separate cache keys.
 
 ## 5. Next step
 
-Independent code review and security audit; then product/operational
-acceptance as appropriate. No production deployment or timer activation.
+Owner decision on the open items: R-074 max-rooms-per-NAT/rate policy and load
+evidence, and R-075 production nginx XFF/real-IP chain plus fail-open alert.
+Do not claim Production Ready, deploy, or enable the autonomy timer as part of
+this task. Formal final owner acceptance remains open.

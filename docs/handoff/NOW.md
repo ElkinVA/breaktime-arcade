@@ -2,10 +2,51 @@
 
 **Дата:** 2026-11-29
 
+## AI HQ WSL timer diagnosis — 2026-11-29
+
+- **Status: units repaired and registered; timer NOT enabled/active; no
+  successful orchestrator run. Autonomy is not claimed working.**
+- Root cause of the missing timer: at diagnosis `~/.config/systemd/user`
+  contained only the service symlink; `systemctl --user is-enabled
+  ba-autonomy-orchestrator.timer` returned `No such file or directory`. The
+  journal shows a timer had been started manually earlier (06:07) and ran every
+  30 min until it was stopped at 10:17; those runs failed on the main-branch
+  guard. Because the timer was never persistently linked/enabled, it was absent
+  after that stop. Added `autonomy/vps/wsl/install.sh` (idempotent, links both
+  units, refuses unrelated files, checks unit/dir ownership and
+  group/other-writable bits, daemon-reload, no enable/start); ran it. Timer now
+  `LoadState=loaded`, `UnitFileState=linked`, `ActiveState=inactive`;
+  `is-enabled` prints `linked` (exit 1, **not** enabled), `list-timers` lists
+  none, no next elapse. WSL package unit tests: 13 passed; ruff clean.
+  Security audit: ACCEPT with minors M2–M4; M2 mode-bit checks
+  (`find -perm /022`) implemented, M3 env 0600 documented, M4 monotonic-timer
+  caveat documented. Independent code review initially rejected the invalid
+  `-o`/`-g` permission test; after the fix — delta **ACCEPT**.
+- Cause of the service `failed`: `autonomy.orchestrator._assert_main_clean`
+  requires a clean `main`; the repo is on
+  `feature/ARCADE-HOME-DISCOVERY-001`, so the unit exits 2 with
+  `orchestrator must run on main`. ExecStart (`.venv/bin/python`, import),
+  `claude` 2.1.332 on the unit PATH, `~/.config/ba/deepseek.env` (0600),
+  unit ownership/permissions and `systemd-analyze --user verify` were checked;
+  the unit itself is valid. Service was reset from `failed` to `inactive`
+  (`Result=success`, `ExecMainStatus=0` after reset; no successful run).
+- Owner action required before enabling: decide the main-branch integration
+  (fast-forward `main` to the feature HEAD is possible and non-destructive, but
+  it publishes the feature work to `main`) or approve another branch policy.
+  Then, from a clean `main`:
+  `systemctl --user start ba-autonomy-orchestrator.service` → check
+  `journalctl --user -u ba-autonomy-orchestrator.service -n 100 --no-pager`
+  → only after a successful bounded run:
+  `systemctl --user enable --now ba-autonomy-orchestrator.timer`.
+  Do not enable while the repo remains on the feature branch.
+- No successful orchestrator `run` was executed; a successful run cannot be
+  claimed until the main-branch decision is made. The earlier timer runs are
+  failures, not evidence of a working heartbeat.
+
 ## Live Room secondary throttling — 2026-11-29
 
-- **Status: implementation and verification complete; independent code review
-  and security audit ACCEPT; product acceptance owner.**
+- **Status: TECHNICALLY ACCEPTED FOR DEVELOPMENT (owner 2026-11-29) / NOT
+  PRODUCTION READY / FINAL OWNER ACCEPTANCE OPEN; R-074/R-075 open.**
   `ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001`, base `fc2397d`.
 - R-059: room `read`, `command` and `leave` now have IP-secondary buckets
   (`rooms_read_ip` 1800/min, `rooms_command_ip` 1200/min) while the subject
@@ -14,11 +55,20 @@
 - `ready` now requires a JSON boolean; `"false"`, `"true"`, `0`, `1`, `null`
   return `E_INVALID_PAYLOAD` and do not change readiness.
 - Checks: 5 new targeted tests; live-room integration set **62 passed**;
-  ruff/format/mypy/makemigrations clean; full fresh-DB gate **1459 passed,
-  21 skipped, exit 0, 1102.88 s**; isolated live-room browser E2E **4 passed,
-  exit 0, 340.01 s**; code review and security audit **ACCEPT**.
+  ruff/format/mypy/makemigrations clean; full fresh-DB gate **1462 tests:
+  1441 passed, 21 skipped, 0 failed/errors, exit 0, 1656.27 s**; isolated
+  live-room browser E2E **4 passed, exit 0, 340.01 s**; code review and
+  security audit **ACCEPT**.
+- R-074/R-075 check: cartridge polls every 1200 ms (50 reads/min/player,
+  600/min per 12-player room); `rooms_read_ip` 1800/min supports exactly
+  **3** full rooms per IP, 4+ rooms need 2400/min and would get false 429s;
+  1799/1800 boundary and fail-open read+command tests pass. Production
+  `infra/nginx/prod.conf.j2` is a 0-byte placeholder; no fail-open alert.
+  Both risks remain open; report
+  `docs/foundation/ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001_R074_R075_VERIFICATION.md`.
 - Risks: bets remain owner decision; GET `read_room` presence/sweep and
-  per-phase timeout remain; IP-rate tuning is not load-tested (R-074).
+  per-phase timeout remain; R-074/R-075 are not closed and the task is not
+  production-ready.
 
 ## Card experience and LR-3 option B — 2026-11-29
 

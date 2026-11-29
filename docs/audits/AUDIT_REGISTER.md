@@ -11,14 +11,25 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## AUTONOMY-WSL-UNITS-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Восстановить регистрацию WSL user timer/service и установить причины отсутствия timer и `failed` service |
+| Область | `autonomy/vps/wsl`, `~/.config/systemd/user`, systemd user journal |
+| Итоговый статус | **PARTIAL — units linked/loaded; timer inactive/not enabled; no successful run; owner decision on main needed** |
+| Доказательства | `install.sh` added/run (idempotent, checks unit/dir ownership and group/other-writable mode bits via `find -perm /022`, links both units, no enable/start); timer `LoadState=loaded`, `UnitFileState=linked`, `ActiveState=inactive`; `is-enabled` → `linked` exit 1; `list-timers` empty; journal: a manually started timer ran 06:07–10:08 every 30 min, stopped 10:17; service exit 2 cause = `orchestrator must run on main`; ExecStart/venv/claude/env/`systemd-analyze verify` clean; service reset to inactive (`Result=success`, `ExecMainStatus=0`); WSL package unit tests 13 passed, ruff clean; security audit ACCEPT with minors M2–M4 — M2 mode-bit checks implemented, M3 env 0600 documented, M4 monotonic-timer caveat documented; independent code review initially rejected the invalid `-o`/`-g` permission test, fixed and delta **ACCEPT**; no enable/start |
+| Остаётся | Timer not enabled/active, no next elapse and no successful orchestrator run; owner must decide main integration or alternative branch policy, then run one bounded service check from clean `main` and verify journal before enabling |
+| Документы | `autonomy/vps/wsl/install.sh`, `docs/handoff/NOW.md`, R-076 |
+
 ## ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001
 
 | Поле | Значение |
 |---|---|
 | Цель | Закрыть R-059 (IP-secondary для read/command/leave) и bool-coercion `ready` |
 | Область | `apps/rooms/api/views.py`, `apps/rooms/services/rooms.py`, `config/settings/base.py`, `tests/integration/test_live_rooms.py` |
-| Итоговый статус | **IMPLEMENTED / INDEPENDENT CODE REVIEW + SECURITY AUDIT ACCEPT; product acceptance owner** |
-| Доказательства | 5 новых targeted tests (IP read/command/leave, subject-primary, strict ready); live-room набор 62 passed; ruff/format/mypy/makemigrations clean; full gate **1459 passed, 21 skipped, exit 0, 1102.88 s**; isolated live-room E2E **4 passed, exit 0, 340.01 s**; code review и security audit — **ACCEPT** |
+| Итоговый статус | **TECHNICALLY ACCEPTED FOR DEVELOPMENT (owner 2026-11-29) / NOT PRODUCTION READY / FINAL OWNER ACCEPTANCE OPEN; R-074/R-075 open** |
+| Доказательства | 5 implementation tests + 2 R-074/R-075 verification tests (`test_live_rooms.py` 32 tests); broader live-room набор 62 passed; ruff/format/mypy/makemigrations clean; full gate **1462 tests: 1441 passed, 21 skipped, 0 failed/errors, exit 0, 1656.27 s**; isolated live-room E2E **4 passed, exit 0, 340.01 s**; code review и security audit — **ACCEPT**. R-074/R-075 check: 1799/1800 boundary pass, fail-open read+command pass; poll 1200 ms, 1800/min = 3 full rooms/IP, 4+ false 429; prod nginx template 0 bytes — both risks open (`ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001_R074_R075_VERIFICATION.md`) |
 | Остаётся | Bets owner decision; GET read_room side effect; per-phase timeout; IP-rate tuning не load-tested (R-074); staging/production NOT TESTED |
 | Документы | `docs/foundation/ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001_REPORT.md`, `docs/tasks/ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001_PLAN.md` |
 

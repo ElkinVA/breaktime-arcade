@@ -1,6 +1,7 @@
 # TASK_HISTORY — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-27 (CRM browser E2E, accounts browser E2E,
+**Дата актуализации:** 2026-11-29 (Live Room throttling residuals and WSL
+autonomy-unit diagnosis; earlier: CRM browser E2E, accounts browser E2E,
 player start-error i18n, email reset race, trusted sandbox).
 Хронология подтверждённых работ и аудитов. Запись не является приёмкой.
 Точные даты ранних работ в постоянных файлах не зафиксированы; ниже указано
@@ -10,6 +11,34 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### AUTONOMY-WSL-UNITS-001
+
+- **ID:** AUTONOMY-WSL-UNITS-001.
+- **Результат:** восстановлена регистрация WSL user units: добавлен
+  `autonomy/vps/wsl/install.sh`, который идемпотентно линкует service и timer,
+  отказывается заменять посторонние файлы, проверяет владельца/права unit и
+  каталогов и делает `daemon-reload`. Timer теперь `LoadState=loaded`,
+  `UnitFileState=linked`, `inactive`; `is-enabled` → `linked` (не enabled),
+  `list-timers` пуст. Unit-тесты пакета: 13 passed; ruff clean. Security audit:
+  ACCEPT с minor M2–M4; M2 mode-bit checks (`find -perm /022`) реализованы,
+  M3 env 0600 задокументирован, M4 monotonic-timer caveat задокументирован.
+  Independent code review: первоначальный reject из-за неверного `-o`/`-g`
+  permission test; после исправления — delta **ACCEPT**.
+- **Причина отсутствия timer:** на момент диагностики в
+  `~/.config/systemd/user` был только symlink service, `is-enabled` вернул
+  `No such file or directory`. Journal показывает, что вручную запущенный
+  timer работал каждые 30 минут (06:07–10:08) и был остановлен в 10:17;
+  поскольку он не был постоянно слинкован/enabled, после остановки unit
+  исчез.
+- **Причина `failed` у service:** `autonomy.orchestrator` требует чистый
+  `main`; репозиторий на feature-ветке → `MergeGateError`, exit 2.
+  ExecStart/venv/claude/env/unit verify проверены; service сброшен в
+  `inactive` (`Result=success`, `ExecMainStatus=0` после reset; успешного
+  запуска не было).
+- **Статус:** PARTIAL — units зарегистрированы, timer не включён, успешного
+  запуска нет; нужно решение владельца о main-интеграции.
+- **Дата:** 2026-11-29.
+
 ### ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001
 
 - **ID:** ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001.
@@ -18,13 +47,17 @@ player start-error i18n, email reset race, trusted sandbox).
   сохранении subject-primary; `leave` использует command IP bucket;
   нестроковый/небулев `ready` теперь возвращает `E_INVALID_PAYLOAD` вместо
   приведения к truthy.
-- **Проверки:** 5 новых targeted tests; live-room набор (rooms, races,
+- **Проверки:** 5 implementation tests + 2 R-074/R-075 verification tests
+  (`test_live_rooms.py` 32 tests); broader live-room набор (rooms, races,
   idempotency, recovery, observability) **62 passed**; ruff/format/mypy/
-  makemigrations clean; full gate **1459 passed, 21 skipped, exit 0,
-  1102.88 s**; isolated live-room E2E **4 passed, exit 0, 340.01 s**;
-  code review и security audit — **ACCEPT**.
-- **Статус:** IMPLEMENTED / INDEPENDENT CODE REVIEW + SECURITY AUDIT ACCEPT;
-  product acceptance owner.
+  makemigrations clean; full gate **1462 tests: 1441 passed, 21 skipped,
+  0 failed/errors, exit 0, 1656.27 s**; isolated live-room E2E **4 passed,
+  exit 0, 340.01 s**; code review и security audit — **ACCEPT**. Дополнительно: 1799/1800
+  boundary pass; fail-open read+command pass; R-074 quantified (1200 ms poll,
+  1800/min = 3 full rooms/IP), R-075 prod nginx chain empty — оба open.
+- **Статус:** TECHNICALLY ACCEPTED FOR DEVELOPMENT (владелец, 2026-11-29);
+  **NOT PRODUCTION READY / FINAL OWNER ACCEPTANCE OPEN**; R-074/R-075 остаются
+  открытыми.
 - **Остаток:** bets — owner decision; side-effecting GET read_room; per-phase
   timeout; IP-rate tuning не load-tested (R-074).
 - **Дата:** 2026-11-29.

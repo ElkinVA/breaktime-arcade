@@ -332,6 +332,21 @@ published `current_version`, clamp 120, duration-бакеты, порядок ho
 EN/RU, адаптивность и LR-3 option B; результаты проверок и независимых
 аудитов приняты.
 
+### A.15. Live Room secondary throttling — technical acceptance (2026-11-29)
+
+Источник: прямое сообщение владельца после независимых review/security.
+
+| ID | Решение | Границы |
+|---|---|---|
+| OD-LR-THROTTLE-001 | **APPROVED — TECHNICAL ACCEPTANCE FOR FURTHER DEVELOPMENT ONLY.** Техническая реализация `ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001` может использоваться в дальнейшей разработке; `R-074` и `R-075` остаются явно зарегистрированными остаточными рисками и не закрываются без подтверждающих проверок | Не объявлять задачу Production Ready; это не разрешение на production-релиз; формальная окончательная приёмка владельцем остаётся открытой до завершения дополнительной проверки |
+
+Дополнительная проверка 2026-11-29: R-074 количественно ограничен (poll
+1200 ms; 1800/min = 3 полные комнаты на IP; 4+ комнаты дают false 429);
+R-075 fail-open подтверждён для read+command, цепочка IP подтверждена в
+dev/e2e/staging, но production nginx template пуст. Оба риска остаются
+открытыми; подробности —
+`docs/foundation/ARCADE-LIVE-ROOM-SECONDARY-THROTTLE-001_R074_R075_VERIFICATION.md`.
+
 ## Неразрешённые вопросы
 
 | Вопрос | Статус |
