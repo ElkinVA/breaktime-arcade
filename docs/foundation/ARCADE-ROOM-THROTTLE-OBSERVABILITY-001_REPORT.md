@@ -1,8 +1,11 @@
 # ARCADE-ROOM-THROTTLE-OBSERVABILITY-001 — report
 
-**Date:** 2026-11-29. **Status:** IMPLEMENTED — orchestrator checks, QA and
-independent review pending. **Limits unchanged:** `rooms_read_ip` (1800/min)
-and `rooms_command_ip` (1200/min) stay exactly as shipped.
+**Date:** 2026-11-29. **Status:** COMPLETED — trusted sandbox checks and QA
+passed, independent reviewer **accept** with two minor accuracy/limitation
+findings, independent security review **ACCEPT** with no findings. Formally
+not owner-accepted and not Production Ready. **Limits unchanged:**
+`rooms_read_ip` (1800/min) and `rooms_command_ip` (1200/min) stay exactly as
+shipped.
 
 This task addresses the evidence requested by R-074: low-cardinality telemetry
 for subject/IP room throttle rejections, `Retry-After` observability on 429,
@@ -33,7 +36,10 @@ events, one per layer):
 ```
 
 `scope` is a fixed rate-limit scope name, `layer` is `subject` or `ip`, and
-`retry_after` is the integer wait that DRF also uses for `Retry-After`.
+`retry_after` is derived from `throttle.wait()` when the denial is observed.
+DRF formats the response header separately; on a dual-layer denial the header
+uses the maximum wait across layers, so the event and header can differ by at
+most one second. The integration tests allow ±2 s.
 `scope`/`layer`/`retry_after` were added to the `JsonFormatter` safe whitelist
 (`apps/core/logging.py`).
 
@@ -152,21 +158,14 @@ Changed:
 - `docs/foundation/ARCADE-ROOM-THROTTLE-OBSERVABILITY-001_REPORT.md` (new) and
   status/risk registry updates.
 
-Verification expected from the trusted sandbox/orchestrator (not executed by
-the model sandbox):
-
-```bash
-python -m pytest tests/integration/test_live_rooms.py \
-  tests/integration/test_live_room_observability.py \
-  tests/unit/test_room_throttle_load_replay.py -q
-python -m pytest tests/unit/test_room_throttle_load_replay.py -q -s
-ruff check apps config tests devcontrol autonomy scripts
-ruff format --check apps config tests devcontrol autonomy scripts
-mypy
-python manage.py makemigrations --check --dry-run
-```
-
-No schema/migration change; the fresh-DB gate is the final regression gate.
+Verification actually executed by the orchestrator's trusted sandbox (candidate
+`504cd8b`): full `pytest -q` **exit 0** (0 failures/errors in the captured
+result), `ruff check` + `ruff format --check` **exit 0** (538 files formatted),
+`mypy` **exit 0** (414 source files), `makemigrations --check --dry-run`
+**No changes detected**, JS tests **47/47 passed**. Independent QA reported
+**pass**; independent reviewer verdict **accept** with two minor
+documentation/limitation findings (retry rounding and replay ≠ HTTP load).
+No schema/migration change.
 
 ## 6. Known limitations
 
@@ -182,4 +181,12 @@ No schema/migration change; the fresh-DB gate is the final regression gate.
   deliberately out of scope here (the `ARCADE-THROTTLE-FAILOPEN-*` tasks cover
   separate cache-failure counter/alerting).
 - No alert/dashboard/SLO is added; this task only emits the event.
-- QA, independent review and production acceptance remain open.
+- QA passed the trusted sandbox checks; independent reviewer accepted with the
+  two minor findings above; independent security review **ACCEPT** with no
+  findings (telemetry redaction, unchanged throttle/fail-open path, guarded
+  wait read, Retry-After preservation and scope checked).
+- Security review informational notes: the pre-existing client-supplied
+  `X-Request-ID` correlation and the documented log-volume amplification are
+  not new regressions in this task.
+- Formal owner product acceptance remains open; no production readiness is
+  claimed.

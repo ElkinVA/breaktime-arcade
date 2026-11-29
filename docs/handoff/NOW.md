@@ -2,15 +2,19 @@
 
 **Дата:** 2026-11-29
 
-## Live Room throttle observability — implementation 2026-11-29
+## Live Room throttle observability — completed 2026-11-29
 
-- **Status: IMPLEMENTED — orchestrator checks, QA and independent review
-  pending; no acceptance claimed.** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`.
+- **Status: COMPLETED; trusted sandbox checks + QA PASS; independent reviewer
+  ACCEPT with two minor findings; independent security review ACCEPT with no
+  findings. Not owner-accepted, not Production Ready.**
+  `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` (commit `504cd8b`).
 - Identity-free `room.throttle.rejected` event (`scope`, `layer`,
   `retry_after`) for subject and IP room throttle denials; 429
   `Retry-After` + telemetry tests for read/command/leave; deterministic
   1/2/3/4 × 12-player replay behind one IP at the shipped 1200 ms interval:
   1/2/3 rooms 0 false 429, 4 rooms 600/2400 (25%).
+- Checks: full pytest exit 0, ruff check/format exit 0 (538 files), mypy exit
+  0 (414 files), makemigrations no changes, JS 47/47; QA pass; reviewer accept.
 - Recommendation only — limits unchanged: `rooms_read_ip` ≥2400/min (prefer
   3000), `rooms_command_ip` ≥1440/min (prefer 1800). No schema, permission,
   CSRF, CSP or fail-open change.
@@ -19,16 +23,16 @@
 ## READY queue for R-074/R-075 — 2026-11-29
 
 - Owner created **2 READY** and **2 BLOCKED** tasks; queue is no longer empty.
-- READY: `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` (telemetry, 429/Retry-After,
-  1/2/3/4 full-room load evidence, no limit changes) and
-  `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` (safe counter/tests only).
+- READY: `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` (safe counter/tests only).
+  `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` is COMPLETED (QA pass, reviewer
+  accept, security pending); queue is 1 READY / 15 BLOCKED / 45 COMPLETED.
 - BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (missing production topology
   and trusted-proxy parameters) and `ARCADE-THROTTLE-FAILOPEN-MONITORING-001`
   (missing Sentry DSN/alert destination/owner). The safe counter is split into
   the READY task; no alert is claimed.
 - Creating a task is not completion: no task is accepted yet; require
-  orchestrator checks, QA and independent review evidence (the observability
-  task is implemented but unverified).
+  orchestrator checks, QA and independent review evidence. The observability
+  task has those checks; formal owner acceptance remains open.
 
 ## AI HQ WSL timer diagnosis — 2026-11-29
 
@@ -1254,6 +1258,11 @@ cross-language negative and concurrent tests; no schema change; full suite
   `deepseek-flash[1m]`; code review и security audit — `deepseek-v4-pro`
   (text-only); установщик получил initial reject и delta ACCEPT после
   исправления mode-bit проверки.
+- 2026-11-29 room throttle observability (`504cd8b`): orchestrator developer
+  `deepseek-flash[1m]`, QA `deepseek-flash`; independent reviewer и
+  security auditor — `deepseek-v4-pro` (text-only). Три bounded попытки:
+  две correction-цикла по sandbox-проверкам (Retry-After tolerance и
+  ruff format), затем QA pass + reviewer/security ACCEPT.
 - Факт маршрутизации подтверждается `message.model` в транскриптах.
 
 ## Git

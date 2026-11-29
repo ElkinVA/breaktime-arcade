@@ -11,7 +11,7 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
-### ARCADE-ROOM-THROTTLE-OBSERVABILITY-001 (implemented 2026-11-29; QA/review pending)
+### ARCADE-ROOM-THROTTLE-OBSERVABILITY-001 (completed 2026-11-29)
 
 - **ID:** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`.
 - **Результат:** добавлен `room.throttle.rejected` только с `scope`, `layer`,
@@ -23,14 +23,19 @@ player start-error i18n, email reset race, trusted sandbox).
   `rooms_read_ip` ≥2400/min (предпочтительно 3000), `rooms_command_ip`
   ≥1440/min (предпочтительно 1800). Лимиты, schema, permissions, CSRF, CSP и
   fail-open не менялись.
-- **Статус:** **IMPLEMENTED; orchestrator checks, QA и independent review
-  открыты**. Отчёт:
+- **Статус:** **COMPLETED (technical)** — trusted sandbox full pytest exit 0,
+  ruff/format exit 0, mypy exit 0 (414 files), makemigrations no changes, JS
+  47/47; QA **pass**; independent reviewer **accept** with two minor findings
+  (retry-after rounding accuracy, replay is not HTTP load); independent
+  security review **ACCEPT** with no findings. Not owner-accepted; R-074 open.
+  Candidate/merge `504cd8b`. Отчёт:
   `docs/foundation/ARCADE-ROOM-THROTTLE-OBSERVABILITY-001_REPORT.md`.
 
 ### READY queue for R-074/R-075 (created 2026-11-29)
 
-- **ID:** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` — **READY**; telemetry,
-  429/Retry-After, 1/2/3/4 full-room load evidence and limit recommendation;
+- **ID:** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` — **COMPLETED
+  (technical, `504cd8b`)**; QA pass + reviewer accept (two minor) + security
+  audit ACCEPT. Telemetry, 429/Retry-After, 1/2/3/4 replay and recommendation;
   `rooms_read_ip`/`rooms_command_ip` unchanged.
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-COUNTER-001` — **READY**; safe counter/event
   and tests only; no external alert claim.
@@ -38,9 +43,8 @@ player start-error i18n, email reset race, trusted sandbox).
   topology/trusted proxies/XFF/config generation/staging-like target absent.
 - **ID:** `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` — **BLOCKED**; Sentry
   DSN/alert destination/owner/SLO absent. Counter split into the READY task.
-- **Статус:** задачи созданы; `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`
-  реализован (QA/review открыты), счётчик fail-open ещё не выполнен;
-  READY ≠ ACCEPTED.
+- **Статус:** queue 1 READY / 15 BLOCKED / 45 COMPLETED; fail-open counter ещё
+  не выполнен; READY ≠ ACCEPTED.
 
 ### AUTONOMY-WSL-UNITS-001
 

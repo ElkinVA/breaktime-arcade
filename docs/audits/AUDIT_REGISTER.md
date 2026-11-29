@@ -11,14 +11,25 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## ARCADE-ROOM-THROTTLE-OBSERVABILITY-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Телеметрия subject/IP throttle, наблюдаемость 429/Retry-After и replay-данные для 1/2/3/4 полных комнат без изменения лимитов |
+| Область | `apps/rooms/api/throttling.py`, `apps/rooms/api/views.py`, `apps/core/logging.py`, tests, docs |
+| Итоговый статус | **COMPLETED (technical, `504cd8b`) / QA PASS / REVIEWER ACCEPT (2 minor) / SECURITY AUDIT ACCEPT (no findings); R-074 open; not owner-accepted** |
+| Доказательства | Trusted sandbox: full pytest exit 0, ruff check/format exit 0 (538 files), mypy exit 0 (414 files), makemigrations No changes, JS 47/47; QA pass; reviewer accept with retry-rounding accuracy and replay-not-HTTP-load minors; security audit ACCEPT — redaction, unchanged throttle/fail-open path, guarded wait read, Retry-After and scope checked; deterministic replay 1/2/3 rooms 0 false 429, 4 rooms 600/2400 IP false 429; limits unchanged |
+| Остаётся | Owner decision on rates; real target-environment sample; R-074 remains open; no production acceptance |
+| Документы | `docs/foundation/ARCADE-ROOM-THROTTLE-OBSERVABILITY-001_REPORT.md`, `docs/status/BACKLOG.md`, R-074 |
+
 ## READY-QUEUE-R074-R075-001
 
 | Поле | Значение |
 |---|---|
 | Цель | Превратить R-074/R-075 в проверяемые READY/BLOCKED задачи без изменения лимитов и без доступа к неподтверждённой production-инфраструктуре |
 | Область | `.autonomy/state.json`, R-074/R-075, docs |
-| Итоговый статус | **2 READY, 2 BLOCKED; ни одна задача ещё не выполнена** |
-| Доказательства | READY: `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`, `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`; BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (production topology/trusted proxies/XFF/config generation/verification target absent), `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` (Sentry optional, `SENTRY_DSN` empty, alert routing/owner/SLO absent); queue counts 2/15/44 |
+| Итоговый статус | **1 READY, 2 BLOCKED, 45 COMPLETED (queue 1/15/45); observability task completed (`504cd8b`), QA/reviewer/security accepted** |
+| Доказательства | READY: `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`; BLOCKED: `ARCADE-PRODUCTION-PROXY-TRUST-001` (production topology/trusted proxies/XFF/config generation/verification target absent), `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` (Sentry optional, `SENTRY_DSN` empty, alert routing/owner/SLO absent); `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001` COMPLETED with QA pass/reviewer accept; queue counts 1/15/45 |
 | Остаётся | Запуск READY-задачи через orchestrator, journal/QA/review evidence, затем решение владельца по production-параметрам |
 | Документы | `docs/status/BACKLOG.md`, `docs/risks/RISK_REGISTER.md`, `docs/tasks/TASK_HISTORY.md` |
 

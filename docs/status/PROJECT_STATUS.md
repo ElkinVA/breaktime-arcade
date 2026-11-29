@@ -27,12 +27,14 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
 ## 0.0u. READY queue for R-074/R-075 — 2026-11-29
 
-- Owner directive created two READY tasks and two BLOCKED tasks; queue at
-  creation: **2 READY, 15 BLOCKED, 44 COMPLETED**.
-- **READY** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`: low-cardinality
-  subject/IP throttle telemetry, 429/Retry-After observability, reproducible
-  1/2/3/4 full-room load scenarios, actual false-429 data and a limit
-  recommendation; thresholds unchanged.
+- Owner directive created two READY tasks and two BLOCKED tasks; queue after
+  the first completed task: **1 READY, 15 BLOCKED, 45 COMPLETED**.
+- **COMPLETED (technical)** `ARCADE-ROOM-THROTTLE-OBSERVABILITY-001`: trusted
+  sandbox full pytest exit 0, ruff/format exit 0, mypy exit 0 (414 files),
+  makemigrations no changes, JS 47/47; QA **pass**; independent reviewer
+  **accept** with two minor findings; independent security review **ACCEPT**
+  with no findings. Candidate/merge commit `504cd8b`. Not owner-accepted, not
+  Production Ready; R-074 remains open.
 - **READY** `ARCADE-THROTTLE-FAILOPEN-COUNTER-001`: safe fail-open
   counter/event and tests only; no external alert claim.
 - **BLOCKED** `ARCADE-PRODUCTION-PROXY-TRUST-001`: production topology,
@@ -41,8 +43,8 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 - **BLOCKED** `ARCADE-THROTTLE-FAILOPEN-MONITORING-001`: Sentry is optional,
   `SENTRY_DSN` is empty in examples/scripts and alert routing/owner/SLO are
   undefined; alert acceptance cannot be verified.
-- Task creation is not completion; statuses are only READY/BLOCKED until an
-  actual orchestrator run produces evidence.
+- Task creation is not completion; all other READY/BLOCKED statuses still
+  require an actual orchestrator run and evidence.
 
 ## 0.0t. WSL autonomy units — diagnosis 2026-11-29
 
