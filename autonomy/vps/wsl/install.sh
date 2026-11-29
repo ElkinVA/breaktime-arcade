@@ -9,6 +9,14 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNITS=(ba-autonomy-orchestrator.service ba-autonomy-orchestrator.timer)
 
+_path_is_unsafe() {
+    local path="$1"
+    if [[ ! -O "$path" ]]; then
+        return 0
+    fi
+    find "$path" -maxdepth 0 -perm /022 -print -quit | grep -q .
+}
+
 command -v systemctl >/dev/null 2>&1 || {
     echo "systemctl is required" >&2
     exit 1
@@ -22,13 +30,13 @@ for unit in "${UNITS[@]}"; do
         echo "missing canonical unit: $source_path" >&2
         exit 1
     fi
-    if [[ ! -O "$source_path" || -g "$source_path" || -o "$source_path" ]]; then
+    if _path_is_unsafe "$source_path"; then
         echo "unsafe unit ownership/permissions: $source_path" >&2
         exit 1
     fi
     source_dir="$(dirname "$source_path")"
     for path in "$source_dir" "$REPO_ROOT"; do
-        if [[ ! -O "$path" || -g "$path" || -o "$path" ]]; then
+        if _path_is_unsafe "$path"; then
             echo "unsafe unit directory permissions: $path" >&2
             exit 1
         fi

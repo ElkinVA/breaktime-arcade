@@ -292,7 +292,9 @@ def test_wsl_installer_links_both_units_without_auto_start() -> None:
     assert "daemon-reload" in text
     assert "unsafe unit ownership/permissions" in text
     assert "unsafe unit directory permissions" in text
-    assert '-O "$source_path"' in text
+    assert "_path_is_unsafe" in text
+    assert '! -O "$path"' in text
+    assert "-perm /022" in text
     for forbidden in (
         "systemctl --user enable",
         "systemctl --user start",
