@@ -27,6 +27,7 @@ from django.db.models.functions import Coalesce
 
 from apps.catalog.models import (
     Game,
+    GameAsset,
     GameTranslation,
     Genre,
     GenreTranslation,
@@ -50,6 +51,22 @@ DURATION_BUCKETS = {
     "long": (16, 30),
     "epic": (31, 10_000),
 }
+def duration_bucket(minutes: int) -> str:
+    """Map integer estimated minutes to the approved non-overlapping buckets.
+
+    BA-PLAT §2.8 boundaries: ≤5, >5–15, >15–30, >30. The DB field is an
+    integer, so the half-open labels map to the inclusive ranges below with no
+    gaps or overlaps (5, 6, 15, 16, 30, 31 are the boundary cases).
+    """
+    if minutes <= 5:
+        return "short"
+    if minutes <= 15:
+        return "medium"
+    if minutes <= 30:
+        return "long"
+    return "epic"
+
+
 SORT_NEW = "new"
 SORT_OLD = "old"
 SORT_POPULAR = "popular"
@@ -276,6 +293,33 @@ def localized_translation(game: Game, language_code: str) -> GameTranslation | N
     return translations[0] if translations else None
 
 
+def _card_cover(
+    asset: GameAsset | None, language_code: str, fallback_alt: str
+) -> dict[str, Any] | None:
+    """Return a usable 16:9 cover or ``None`` when no readable file exists.
+
+    A row whose file is missing must not produce a broken image: the card
+    falls back to the neutral placeholder instead.
+    """
+    if asset is None or not asset.file or not asset.file.name:
+        return None
+    try:
+        available = bool(asset.file.storage.exists(asset.file.name))
+        url = asset.file.url if available else ""
+    except OSError, ValueError:
+        return None
+    if not available or not url:
+        return None
+    alt = asset.alt if isinstance(asset.alt, dict) else {}
+    localized_alt = str(alt.get(language_code) or alt.get("en") or fallback_alt or "")
+    return {
+        "url": url,
+        "width": asset.width or 640,
+        "height": asset.height or 360,
+        "alt": localized_alt,
+    }
+
+
 def card_items(
     games: Iterable[Game],
     language_code: str,
@@ -285,15 +329,27 @@ def card_items(
     game_list = list(games)
     ratings = rating_summaries(game.pk for game in game_list)
     popularity = popularity_counts(game.pk for game in game_list)
+    covers: dict[Any, GameAsset] = {}
+    if game_list:
+        # One batched cover lookup; never a per-card query.
+        for asset in GameAsset.objects.filter(
+            game_id__in=[game.pk for game in game_list],
+            type=GameAsset.TYPE_COVER,
+        ).order_by("game_id", "sort_order"):
+            covers.setdefault(asset.game_id, asset)
     localization_codes = tuple(active_language_codes) if active_language_codes is not None else None
     items: list[dict[str, Any]] = []
     for game in game_list:
         rating = ratings[game.pk]
         localized_genres = _localized_genres([game.primary_genre], language_code)
+        translation = localized_translation(game, language_code)
+        fallback_alt = translation.name if translation is not None else str(game.technical_id)
         items.append(
             {
                 "game": game,
-                "translation": localized_translation(game, language_code),
+                "translation": translation,
+                "cover": _card_cover(covers.get(game.pk), language_code, fallback_alt),
+                "duration_bucket": duration_bucket(game.estimated_play_minutes),
                 "primary_genre_name": (
                     localized_genres[0]["name"] if localized_genres else game.primary_genre.code
                 ),

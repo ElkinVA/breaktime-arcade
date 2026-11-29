@@ -45,7 +45,7 @@
         <div><dt class="text-muted">{% ba_t "catalog.published" %}</dt><dd>{{ game.published_at|date:"Y-m-d"|default:"—" }}</dd></div>
         <div>
             <dt class="text-muted">{% ba_t "catalog.popularity_label" %}</dt>
-            <dd><span data-testid="game-popularity">{{ popularity }}</span> {% ba_plural "catalog.credit" count=popularity %}</dd>
+            <dd><span data-testid="game-popularity">{{ popularity }}</span></dd>
         </div>
     </dl>
     {% if taxonomy.additional_genres or taxonomy.tags %}

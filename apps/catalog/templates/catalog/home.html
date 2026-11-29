@@ -16,6 +16,21 @@
         </p>
     </div>
 
+    {% if genres %}
+        <nav class="mb-12" aria-label="{% ba_t "home.block_genres" %}" data-testid="home-genres">
+            <h2 class="text-2xl font-display font-bold mb-4">{% ba_t "home.block_genres" %}</h2>
+            <ul class="flex flex-wrap gap-2">
+                {% for genre in genres %}
+                    <li>
+                        <a class="inline-flex min-h-11 items-center rounded-full border border-text/15 px-4 py-2 text-sm hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                           href="{% url 'catalog:genre_detail' slug=genre.slug %}"
+                           data-testid="home-genre-link">{{ genre.name }}</a>
+                    </li>
+                {% endfor %}
+            </ul>
+        </nav>
+    {% endif %}
+
     <div class="mb-12" data-testid="home-popular">
         <h2 class="text-2xl font-display font-bold mb-4">{% ba_t "home.block_popular" %}</h2>
         {% if popular_cards %}
@@ -41,23 +56,9 @@
         </div>
     {% endif %}
 
-    {% if genres %}
-        <nav class="mb-12" aria-label="{% ba_t "home.block_genres" %}" data-testid="home-genres">
-            <h2 class="text-2xl font-display font-bold mb-4">{% ba_t "home.block_genres" %}</h2>
-            <ul class="flex flex-wrap gap-2">
-                {% for genre in genres %}
-                    <li>
-                        <a class="inline-flex min-h-11 items-center rounded-full border border-text/15 px-4 py-2 text-sm hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                           href="{% url 'catalog:genre_detail' slug=genre.slug %}"
-                           data-testid="home-genre-link">{{ genre.name }}</a>
-                    </li>
-                {% endfor %}
-            </ul>
-        </nav>
-    {% endif %}
-
     <div class="text-center">
-        <a href="{% url 'catalog:game_list' %}" class="btn btn-primary inline-block px-8 py-3">
+        <a href="{% url 'catalog:game_list' %}" class="btn btn-primary inline-block px-8 py-3"
+           data-testid="home-catalog-cta">
             {% ba_t "home.browse_catalog" %}
         </a>
     </div>

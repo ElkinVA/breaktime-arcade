@@ -111,7 +111,8 @@ def test_english_catalog_rating_popularity_and_sort_labels_render() -> None:
     assert listing.status_code == 200
     content = listing.content.decode()
     assert 'data-testid="card-rating-count">2 votes<' in content
-    assert "credits in 30 days" in content
+    assert "Popularity (30 days)" in content
+    assert "credits" not in content
     assert "No ratings yet." in content
     assert ">Newest<" in content
     assert ">Rating<" in content
@@ -127,7 +128,7 @@ def test_english_catalog_rating_popularity_and_sort_labels_render() -> None:
     assert "Popularity (30 days)" in detail_content
     assert "/ 5" in detail_content
     assert "votes" in detail_content
-    assert "credits" in detail_content
+    assert "credits" not in detail_content
 
 
 @pytest.mark.django_db
@@ -147,8 +148,9 @@ def test_non_default_language_renders_published_catalog_translations() -> None:
     assert ">По голосам<" in content
     assert ">По популярности<" in content
     assert ">Сначала старые<" in content
-    assert "кредита за 30 дней" in content
-    assert "кредитов за 30 дней" in content
+    assert "кредита за 30 дней" not in content
+    assert "кредитов за 30 дней" not in content
+    assert "Популярность (30 дней)" in content
     assert "Оценок пока нет." in content
     assert "Most voted" not in content
     assert "No ratings yet." not in content
@@ -160,9 +162,9 @@ def test_non_default_language_renders_published_catalog_translations() -> None:
     assert "Оценки" in detail_content
     assert "из 5" in detail_content
     assert "Популярность (30 дней)" in detail_content
-    # 2 votes → CLDR "few", 3 popularity credits → CLDR "few".
+    # 2 votes → CLDR "few"; popularity no longer exposes the internal credit term.
     assert "голоса" in detail_content
-    assert "кредита" in detail_content
+    assert "кредита" not in detail_content
     assert "Popularity (30 days)" not in detail_content
 
 
@@ -205,7 +207,7 @@ def test_missing_catalog_translation_falls_back_to_english() -> None:
     content = listing.content.decode()
     assert "Fallback ratings empty." in content
     assert "Most voted" in content
-    assert "credits in 30 days" in content
+    assert "Popularity (30 days)" in content
     assert "No ratings yet." not in content
 
     detail = Client().get(f"/de/games/{rated.slug}/")

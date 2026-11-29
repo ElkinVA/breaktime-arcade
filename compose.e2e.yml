@@ -1,0 +1,32 @@
+# Disposable isolated browser-E2E project (ARCADE-PUBLIC-CATALOG-CARD-EXPERIENCE-001).
+#
+# Usage is always explicit-project:
+#   docker compose -p ba-e2e -f compose.yml -f compose.dev-lite.yml -f compose.e2e.yml ...
+#
+# The project gets its own database, Redis, static/media/runtime volumes and a
+# separate host port (8543). It never reuses or deletes the dev-lite project
+# volumes. The dev-lite `name:` is overridden by `-p ba-e2e`.
+services:
+  web:
+    environment:
+      PORTAL_ORIGIN: https://portal.test:8543
+      CSRF_TRUSTED_ORIGINS: https://portal.test:8543
+      BA_GAMES_FRAME_SRC: https://*.games.test:8543
+      DJANGO_ALLOWED_HOSTS: portal.test,localhost,127.0.0.1,web
+    ports: !override
+      - "127.0.0.1:8001:8000"
+
+  nginx:
+    ports: !override
+      - "8543:8443"
+    volumes: !override
+      - ./infra/nginx/e2e.conf:/etc/nginx/nginx.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+      - static_data:/app/staticfiles:ro
+      - media_data:/app/media:ro
+      - runtime_data:/app/runtime:ro
+
+  mailpit:
+    # Keep the dev sandbox port free; the isolated suite does not depend on it.
+    ports: !override
+      - "127.0.0.1:8026:8025"

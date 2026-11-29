@@ -10,7 +10,7 @@ PYU     := $(COMPOSE) exec -T $(AS_USER) web python
 PYTHON  ?= .venv/bin/python
 
 .PHONY: help env certs staging-up staging-down staging-reset staging-status staging-logs backup restore-check assets lock build up down restart ps logs migrate makemigrations \
-        superuser shell psql test test-fresh e2e js-check js-test probe-seed probe-clean undercover-seed undercover-live-seed coverage lint fmt types check dump clean clean-caches precommit-install
+        superuser shell psql test test-fresh e2e e2e-isolated-up e2e-isolated-seed e2e-isolated-run e2e-isolated-down e2e-isolated-status js-check js-test probe-seed probe-clean undercover-seed undercover-live-seed coverage lint fmt types check dump clean clean-caches precommit-install
 
 help:
 > @grep -E '^[a-z-]+:' Makefile | sed 's/:.*//' | sort
@@ -71,6 +71,21 @@ test-fresh:
 e2e:
 > BA_E2E=1 BA_E2E_BASE_URL=$${BA_E2E_BASE_URL:-https://portal.test:8443} \
 >   $(PYTHON) -m pytest tests/e2e -m e2e
+
+e2e-isolated-up:
+> ./scripts/e2e_isolated.sh up
+
+e2e-isolated-seed:
+> ./scripts/e2e_isolated.sh seed
+
+e2e-isolated-run:
+> ./scripts/e2e_isolated.sh run $(ARGS)
+
+e2e-isolated-down:
+> ./scripts/e2e_isolated.sh down
+
+e2e-isolated-status:
+> ./scripts/e2e_isolated.sh status
 
 js-check:
 > npm run check:js
