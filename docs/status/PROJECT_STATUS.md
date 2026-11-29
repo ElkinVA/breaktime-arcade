@@ -6,6 +6,24 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0za. CRM publish integration — completed 2026-11-29
+
+- **Status: COMPLETED (technical); not owner-accepted.**
+  `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001`.
+- Real-view test: ZIP upload → analysis/card/check → real step-up → wizard
+  publish v1 → public detail/play → game-card publish v2 → public
+  detail/play → rollback v1 → public detail/play; post-publish upload rejected
+  with `V_PUBLISHED_UPDATE_BLOCKED`; malformed ZIP rejected with
+  `V_ARCHIVE_BAD`. No permission/CSRF/throttle bypass and no canonical
+  `LIVE_ROOM_GAMES` mutation.
+- Evidence: targeted module **13/13**; full fresh-DB gate **1487 passed, 21
+  skipped, 1 warning, exit 0, 1228.19 s**; ruff/format 560 files, mypy 414,
+  JS 47/47, makemigrations no changes. Reviewer/security **ACCEPT** (minor
+  wording/public-client findings fixed). No browser E2E claim; inline ZIP
+  fixture is test-only.
+- Report: `docs/foundation/ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001_REPORT.md`.
+  Next READY: `ARCADE-BACKUP-OFFSITE-001`.
+
 ## 0.0z. Website completion priority — strategic correction 2026-11-29
 
 - **Owner priority changed:** finish Breaktime Arcade as the complete,
@@ -35,15 +53,15 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   readiness when backup checking is enabled. Public static content route
   `/<lang>/pages/<slug>/` and language-specific sitemap entries implemented
   with tests; legal/static content and legal versioning remain P0.
-- Current-HEAD full fresh-DB gate: **1486 passed, 21 skipped, 1 warning,
-  exit 0, 964.70 s**. The reuse-db gate still has two false card failures
+- Current-HEAD full fresh-DB gate: **1487 passed, 21 skipped, 1 warning,
+  exit 0, 1228.19 s**. The reuse-db gate still has two false card failures
   from missing `i18n.0021` seed data; that is a P2 test-infrastructure
   reliability item, not a product failure.
-- Current queue is paused for reorientation; only tests/docs website work is
+- Current queue is paused for reorientation; only selected website A work is
   eligible until the owner answers the P0 questions. Queue is **54
-  COMPLETED / 17 BLOCKED / 1 READY**; the selected next task is
-  `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001`; the prior non-website eventLog
-  task was deferred, not deleted. No AI HQ expansion, automatic unrelated
+  COMPLETED / 20 BLOCKED / 2 READY**; the next category-A task is
+  `ARCADE-BACKUP-OFFSITE-001`; the prior non-website eventLog, accounts-E2E and
+  rating-E2E tasks were deferred, not deleted. No AI HQ expansion, automatic unrelated
   READY consumption, or rate changes.
 
 ## 0.0y. Real logging handler failure — implemented 2026-11-29

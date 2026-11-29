@@ -11,6 +11,23 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001 (completed 2026-11-29)
+
+- **ID:** `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001`.
+- **Результат:** real-view integration test полного CRM-пути: staff + реальный
+  step-up (password/TOTP), ZIP upload → analysis/card/check → wizard publish
+  v1 → public detail/play → game-card publish v2 → public detail/play →
+  rollback v1 → public detail/play; затем post-publish upload отклонён
+  `V_PUBLISHED_UPDATE_BLOCKED`, malformed ZIP — `V_ARCHIVE_BAD`. Без обхода
+  permissions/CSRF/publication gates; canonical `LIVE_ROOM_GAMES` не
+  мутируются. ZIP extraction — существующий inline test fixture.
+- **Статус:** **COMPLETED (technical); reviewer + security ACCEPT (minor
+  findings fixed); not owner-accepted.** Targeted module 13/13; full
+  fresh-DB gate 1487 passed/21 skipped/exit 0 (1228.19 s); ruff/format 560,
+  mypy 414, JS 47/47, makemigrations no changes. No browser E2E claim.
+  Report: `docs/foundation/ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001_REPORT.md`.
+  Next READY: `ARCADE-BACKUP-OFFSITE-001`.
+
 ### ARCADE-WEBSITE-COMPLETION-001 (strategic reorientation, 2026-11-29)
 
 - **ID:** `ARCADE-WEBSITE-COMPLETION-001`.
@@ -45,7 +62,7 @@ player start-error i18n, email reset race, trusted sandbox).
   добавлен; `missing`/stale backup теперь 503; публичный
   `/<lang>/pages/<slug>/` route/view/template и языковые записи sitemap для
   опубликованных переведённых ContentPage реализованы. Current-HEAD full
-  fresh-DB gate: **1486 passed, 21 skipped, exit 0, 964.70 s**; reuse-db
+  fresh-DB gate: **1487 passed, 21 skipped, exit 0, 1228.19 s**; reuse-db
   false card failures — P2 test-infrastructure residual. Отчёт Beat:
   `docs/foundation/ARCADE-LIVE-BEAT-VERIFY-001_REPORT.md`.
 - **Дальше:** только безопасные website tests/docs (CRM publish E2E,

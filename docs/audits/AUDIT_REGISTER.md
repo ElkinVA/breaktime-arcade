@@ -11,6 +11,17 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Доказать реальный CRM-путь ZIP upload → analysis/card/check → publish → public detail/play → rollback и сохранность publication guards |
+| Область | `tests/integration/test_crm_wizard.py`, отчёт/status; tests/docs only |
+| Итоговый статус | **COMPLETED (technical) / QA 13/13 targeted / full fresh 1487 passed, 21 skipped / REVIEWER ACCEPT / SECURITY ACCEPT (minor fixed); not owner-accepted** |
+| Доказательства | Real staff + real `crm:step_up` password/TOTP; wizard publish v1; public detail/play; game-card publish v2; rollback v1; `V_PUBLISHED_UPDATE_BLOCKED`; `V_ARCHIVE_BAD`; no canonical `LIVE_ROOM_GAMES` mutation; ruff 560/mypy 414/JS 47/migrations clean; no browser E2E claim |
+| Остаётся | Browser-level E2E not claimed; inline ZIP worker fixture; published-game update/draft isolation remains owner-gated; no production/staging |
+| Документы | `docs/foundation/ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001_REPORT.md`, `docs/status/BACKLOG.md` |
+
 ## ARCADE-ROOM-THROTTLE-COMMAND-LOAD-001
 
 | Поле | Значение |

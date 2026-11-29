@@ -156,8 +156,8 @@ Actual evidence at audit time:
 - Latest documented isolated browser suite: **59 passed, 0 failed, 0 skipped**
   (959.51 s) at `37df8d7`, including the real 120-second Live Room host-loss
   scenario in a disposable `ba-e2e` project with real ZIP import/publish.
-- **Current-HEAD full fresh-DB Python gate:** **1486 passed, 21 skipped, 1
-  warning, exit 0, 964.70 s** (`make test-fresh`, `--create-db`) on the
+- **Current-HEAD full fresh-DB Python gate:** **1487 passed, 21 skipped, 1
+  warning, exit 0, 1228.19 s** (`make test-fresh`, `--create-db`) on the
   current website baseline. Earlier gates: **1454 passed, 21 skipped** at
   `37df8d7`; **1441 passed, 21 skipped** in a 1462-test gate after `fc2397d`.
 - Dev catalogue has exactly two published games. Their published versions are
@@ -189,8 +189,47 @@ Actual evidence at audit time:
   skipped**: the two failures are the known stale-reuse-database case
   (`i18n.0021` card strings absent: cover placeholder and duration labels),
   not a code failure. The same card module passes **8/8 with `--create-db`**;
-  the full fresh-DB gate is green (**1486 passed, 21 skipped, exit 0**). The
+  the full fresh-DB gate is green (**1487 passed, 21 skipped, exit 0**). The
   normal reuse-db gate remains a P2 test-infrastructure reliability item.
+
+## 2.6 P0 execution split (owner directive 2026-11-29)
+
+### Category A — can be implemented without a new owner decision
+
+- **P0-DEV-001** — dev worker/Beat/readiness/static-content/source-permission
+  fixes: completed and evidenced.
+- **P0 current verification** — current-HEAD fresh Python gate: green
+  (1487 passed, 21 skipped); the CRM view journey is completed with independent
+  review/security ACCEPT.
+- **P0-BACKUP-001 (code part)** — encryption at rest, upload abstractions,
+  fail-closed readiness, restore-check and tests can be implemented with
+  environment-provided target/passphrase; the actual target remains B.
+- **P0-MON-001 (code part)** — metric/alert templates and fail-open counter
+  export can be implemented; the external destination/SLO remains B.
+- **P0-PROD-001 (template part)** — parameterized production compose/nginx
+  templates and config-validation tests can be prepared; values/topology
+  remain B.
+- **P0-LEGAL-001 (technical part)** — versioned legal document storage,
+  public route/fallback, CRM editing and consent links can be prepared only
+  after the owner supplies approved texts; no legal text is invented.
+
+### Category B — blocked on owner/external parameters
+
+| Blocker ID | Exact missing data/decision |
+|---|---|
+| `ARCADE-LEGAL-TEXTS-001` | Approved Terms/Privacy/Cookie/Platform Rules texts, versions, launch languages, legal reviewer and effective date. |
+| `ARCADE-PRODUCTION-TOPOLOGY-001` | Portal/game domains, hosting target, TLS/DNS method, trusted-proxy CIDRs, XFF policy, S3/CDN endpoints/region. |
+| `ARCADE-BACKUP-TARGET-001` | Off-site target URI, passphrase custody, retention/RPO/RTO, restore-drill window. |
+| `ARCADE-MONITORING-DESTINATION-001` | Sentry DSN or alert destination, on-call owner, SLO/alert routing. |
+| `ARCADE-EMAIL-PROVIDER-001` | EU provider, SMTP/API credentials, From domain, SPF/DKIM/DMARC, bounce webhook. |
+| `ARCADE-DRAFT-ISOLATION-DECISION-001` | Approved schema/design for version-scoped draft isolation of published games. |
+| `ARCADE-SCHEDULED-PUBLISH-DECISION-001` | Approved target-version schema and scheduling/cancel semantics. |
+| `ARCADE-LAUNCH-CATALOG-001` | Final launch game set, per-game product acceptance, rights/licenses. |
+| `ARCADE-STAGING-TARGET-001` | Staging host/RAM, credentials, mail sandbox and acceptance window. |
+| `ARCADE-LIVE-ROOM-SIGNOFF-001` | Product sign-off for 5-min forfeit/120-s claim/bets and rate policy after CGNAT sample. |
+
+Category B is not a reason to stop safe A work. Do not bypass any P0 gate to
+make the site look complete.
 
 ## 3. Launch acceptance gate
 
@@ -272,24 +311,26 @@ Do not start AI HQ feature work while these website tasks are open. Do not
 re-open completed throttle-hardening tasks; their evidence remains valid but
 they do not advance website completion.
 
-## 6. Selected next READY task
+## 6. Completed website package and next READY task
 
-**`ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001` — prove the owner's ZIP upload
-→ publish → rollback journey through the real CRM views.**
+**`ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001` — COMPLETED (technical).**
+The real-view test covers upload → analysis/card/check → wizard publish → public
+detail/play → game-card publish → rollback → public detail/play, then proves
+`V_PUBLISHED_UPDATE_BLOCKED` and `V_ARCHIVE_BAD`. Targeted module **13/13**;
+full fresh-DB gate **1487 passed, 21 skipped, exit 0, 1228.19 s**; reviewer and
+security **ACCEPT** (minor wording/public-client notes fixed). No browser E2E
+is claimed. Report:
+`docs/foundation/ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001_REPORT.md`.
 
-- Scope: tests/docs only; use disposable fixture ZIP/game IDs and real staff
-  authorization/step-up fixtures; no production/staging, no published
-  canonical game mutation, no permission/CSRF/throttle bypass.
-- Acceptance: a pytest integration test drives the real wizard upload,
-  analysis, card, check and publish path; asserts `current_version` and the
-  public detail/play route; performs rollback and asserts the previous
-  version; a negative invalid ZIP is rejected; cleanup is deterministic.
-  The test must not re-enter manifest fields manually.
-- Tests: targeted integration + full pytest/ruff/mypy/makemigrations/JS.
-  If a browser E2E cannot run in the trusted sandbox, state that honestly;
-  do not claim browser coverage.
-- Dependencies: `dd7564e` (current website baseline).
-- Risks: fixture complexity, step-up/2FA setup, existing immutable-version
-  guards; do not bypass `V_PUBLISHED_UPDATE_BLOCKED` or `LIVE_ROOM_GAMES`.
-- It is the next READY task; after it, the recovery/Mailpit and ratings
-  browser tests remain separate P1/P2 gaps.
+**Next READY: `ARCADE-BACKUP-OFFSITE-001` — encrypted off-site backup and
+restore readiness.**
+
+- Category A code portion: encryption at rest using an env-provided
+  passphrase, S3-compatible upload abstraction via existing `boto3`,
+  fail-closed required-backup semantics, restore script/roundtrip tests.
+- Category B remains: real target URI, passphrase custody, region, retention,
+  RPO/RTO and restore-drill window (`ARCADE-BACKUP-TARGET-001`).
+- Tests use temporary dirs and mocked transport; no production data/secrets,
+  no claim of remote delivery until the owner supplies the target.
+- Do not start AI HQ tasks; the next website queue is the backup A task, then
+  monitoring templates and the remaining safe P1 coverage tasks.

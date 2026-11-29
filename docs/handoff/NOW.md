@@ -2,6 +2,24 @@
 
 **Дата:** 2026-11-29
 
+## CRM publish integration — completed 2026-11-29
+
+- **Status: COMPLETED (technical); not owner-accepted.** `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001`.
+  A real-view test now drives ZIP upload → analysis/card/check → wizard publish
+  v1 → public detail/play → game-card publish v2 → public detail/play →
+  rollback v1 → public detail/play, then proves a post-publish upload is
+  rejected by `V_PUBLISHED_UPDATE_BLOCKED` and a malformed ZIP by
+  `V_ARCHIVE_BAD`.
+- Evidence: targeted module **13/13**; full fresh-DB gate **1487 passed, 21
+  skipped, 1 warning, exit 0, 1228.19 s**; ruff/format clean (560 files);
+  mypy 414 files clean; JS 47/47; makemigrations no changes. Independent
+  reviewer and security audits **ACCEPT** (minor wording/public-client notes
+  fixed). No browser E2E is claimed; ZIP extraction uses the established
+  inline worker fixture.
+- Report: `docs/foundation/ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001_REPORT.md`.
+- Next READY: `ARCADE-BACKUP-OFFSITE-001` (category A code portion); owner
+  target/passphrase remain blocked category B.
+
 ## STRATEGIC CORRECTION — website first, AI HQ second
 
 - **Owner directive 2026-11-29:** finish Breaktime Arcade as a complete,
@@ -32,17 +50,15 @@
   sitemap entries were implemented for the existing `ContentPage`
   model/template with tests; actual about/help/legal content still needs
   owner/CRM data and legal texts.
-- Current-HEAD full fresh-DB gate: **1486 passed, 21 skipped, exit 0,
-  964.70 s**. The reuse-db gate retains two false failures from missing
+- Current-HEAD full fresh-DB gate: **1487 passed, 21 skipped, exit 0,
+  1228.19 s**. The reuse-db gate retains two false failures from missing
   `i18n.0021` test data; this is a P2 test-infrastructure issue.
-- Next safe work is limited to website tests/docs (CRM publish integration,
-  recovery/ratings browser E2E) while the owner answers the P0 questions in
-  the master plan. The first selected READY task is
-  `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001`; the previous non-website
-  `ARCADE-EVENTLOG-LIMIT-SINGLESOURCE-001` was deferred, not deleted. Queue:
-  **54 COMPLETED / 17 BLOCKED / 1 READY**. No new AI HQ features, throttle
-  experiments or automatic unrelated READY consumption while the website plan
-  is active.
+- `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001` is completed with reviewer and
+  security ACCEPT. Next category-A work is
+  `ARCADE-BACKUP-OFFSITE-001` (encrypted off-site backup code/tests; real
+  target/passphrase remain owner-provided). Queue: **54 COMPLETED / 20
+  BLOCKED / 2 READY**. No new AI HQ features, throttle experiments or
+  automatic unrelated READY consumption while the website plan is active.
 
 ## Real logging handler failure — implemented 2026-11-29
 

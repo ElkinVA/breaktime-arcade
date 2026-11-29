@@ -22,6 +22,7 @@ from apps.catalog.models import Game, GameVersion, Genre
 from apps.crm.services.reports import csv_cell
 from apps.i18n.models import Language
 from apps.pipeline.models import GameImportDraft, ZipExtractionJob
+from apps.pipeline.validation.codes import V_ARCHIVE_BAD, V_PUBLISHED_UPDATE_BLOCKED
 
 PASSWORD = "correct horse battery staple"
 
@@ -626,3 +627,120 @@ def test_upload_form_rejects_non_zip_and_empty_file(wizard_env: Path) -> None:
     assert empty.status_code == 200
     assert 'data-testid="crm-wizard-upload-error"' in empty.content.decode()
     assert GameImportDraft.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_owner_full_wizard_publish_public_runtime_and_rollback(wizard_env: Path) -> None:
+    """One real-view owner journey from ZIP upload to rollback.
+
+    The ZIP extraction is the established inline worker fixture, but every
+    authorization, state-transition, publication and rollback decision is
+    exercised through the real CRM views and services. CSRF rejection is
+    covered by the dedicated sibling test
+    ``test_publish_and_upload_are_csrf_protected``. No manifest fields are
+    re-entered manually and no publication guard is bypassed.
+    """
+    secret = pyotp.random_base32()
+    _staff, client = _staff_client(secret)
+
+    first_upload = _upload(client, _package(version="1.0.0", name="Journey Game"))
+    assert first_upload.status_code == 302
+    first_draft = _latest_draft()
+    assert first_draft.game is not None and first_draft.version is not None
+    game = first_draft.game
+    first_version = first_draft.version
+
+    second_upload = _upload(
+        client,
+        _package(version="1.1.0", name="Journey Game"),
+        game=game,
+    )
+    assert second_upload.status_code == 302
+    second_draft = GameImportDraft.objects.exclude(pk=first_draft.pk).get()
+    assert second_draft.version is not None
+    second_version = second_draft.version
+
+    for draft in (first_draft, second_draft):
+        for route in ("wizard_analysis", "wizard_card", "wizard_check"):
+            page = client.get(reverse(f"crm:{route}", args=[draft.id]))
+            assert page.status_code == 200, (route, page.content[:300])
+
+    public = Client()
+
+    # Real step-up: password + TOTP through the CRM view, not session injection.
+    step_up = client.post(
+        reverse("crm:step_up"),
+        {
+            "password": PASSWORD,
+            "totp_code": pyotp.TOTP(secret).now(),
+            "next": reverse("crm:games"),
+        },
+    )
+    assert step_up.status_code == 302
+    assert "crm_step_up_at" in client.session
+
+    # Publish v1 through the wizard; the second version was imported before
+    # this publication and can then be switched by the real game-card view.
+    publish_first = client.post(
+        reverse("crm:wizard_publish", args=[first_draft.id]),
+        {"version_id": str(first_version.id)},
+    )
+    assert publish_first.status_code == 302
+    assert publish_first["Location"] == reverse("crm:game_detail", args=[game.id])
+    game.refresh_from_db()
+    first_draft.refresh_from_db()
+    assert game.current_version_id == first_version.id
+    assert game.status == Game.STATUS_PUBLISHED
+    assert first_draft.status == GameImportDraft.STATUS_PUBLISHED
+    assert public.get(reverse("catalog:game_detail", args=[game.slug])).status_code == 200
+    assert public.get(reverse("catalog:game_play", args=[game.slug])).status_code == 200
+
+    publish_second = client.post(
+        reverse("crm:game_publish", args=[game.id]),
+        {"version_id": str(second_version.id)},
+    )
+    assert publish_second.status_code == 302
+    game.refresh_from_db()
+    assert game.current_version_id == second_version.id
+
+    detail = public.get(reverse("catalog:game_detail", args=[game.slug]))
+    play = public.get(reverse("catalog:game_play", args=[game.slug]))
+    assert detail.status_code == 200, detail.content[:500]
+    assert play.status_code == 200, play.content[:500]
+    assert second_version.runtime_hash[:12] in play.content.decode()
+
+    rollback = client.post(
+        reverse("crm:game_rollback", args=[game.id]),
+        {"version_id": str(first_version.id)},
+    )
+    assert rollback.status_code == 302
+    game.refresh_from_db()
+    assert game.current_version_id == first_version.id
+    assert public.get(reverse("catalog:game_detail", args=[game.slug])).status_code == 200
+    rolled_play = public.get(reverse("catalog:game_play", args=[game.slug]))
+    assert rolled_play.status_code == 200
+    assert first_version.runtime_hash[:12] in rolled_play.content.decode()
+
+    # Published/hidden/archived cards are protected from import mutation.
+    blocked_upload = _upload(
+        client,
+        _package(version="1.2.0", name="Journey Game"),
+        game=game,
+    )
+    assert blocked_upload.status_code == 302
+    blocked_draft = GameImportDraft.objects.exclude(pk__in=[first_draft.pk, second_draft.pk]).get()
+    assert blocked_draft.status == GameImportDraft.STATUS_REJECTED
+    assert blocked_draft.version is None
+    codes = {item["code"] for item in blocked_draft.validation_report["diagnostics"]}
+    assert V_PUBLISHED_UPDATE_BLOCKED in codes
+    game.refresh_from_db()
+    assert game.current_version_id == first_version.id
+
+    invalid_upload = _upload(client, b"this is not a zip")
+    assert invalid_upload.status_code == 302
+    invalid_draft = GameImportDraft.objects.exclude(
+        pk__in=[first_draft.pk, second_draft.pk, blocked_draft.pk]
+    ).get()
+    assert invalid_draft.status == GameImportDraft.STATUS_REJECTED
+    invalid_codes = {item["code"] for item in invalid_draft.validation_report["diagnostics"]}
+    assert V_ARCHIVE_BAD in invalid_codes
