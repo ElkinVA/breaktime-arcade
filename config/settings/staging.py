@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
-from .base import env, env_bool
-from .prod import *  # noqa: F403
+import os
+
+# Must be set before importing prod: staging deliberately skips the strict
+# production environment contract while still using prod security settings.
+os.environ.setdefault("BA_SETTINGS_PROFILE", "staging")
+
+from .base import env, env_bool  # noqa: E402
+from .prod import *  # noqa: E402,F403
 
 SENTRY_ENV = env("SENTRY_ENV", "staging")
 BA_NOINDEX = True

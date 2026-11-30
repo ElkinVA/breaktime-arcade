@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import os
+
 import sentry_sdk
 from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
 
 from .base import *  # noqa: F403
 from .base import env, env_bool, env_list
+from .production_validation import validate_production_environment
+
+# Staging imports this module and sets BA_SETTINGS_PROFILE before doing so.
+# The ZIP worker is secretless by design and validates only DEBUG.
+if os.environ.get("BA_SETTINGS_PROFILE") != "staging":
+    validate_production_environment(os.environ)
 
 DEBUG = False
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
