@@ -128,10 +128,11 @@ startup validation не блокирует сборку образа).
 
 ### CI
 
-CI на точном head SHA запускается Draft PR; обязательные jobs — quality
-(ruff/format/mypy/check/migrations/pytest), frontend, e2e, image,
-django-next. Фактический результат фиксируется в передаче после push; до
-зелёного CI работа не считается технически принятой.
+CI на точном head SHA должен запускаться Draft PR (quality/frontend/e2e/
+image/django-next). В среде выполнения нет `gh`/GitHub token, поэтому Draft
+PR не создан автоматически: ветка запушена, CI runs для точного SHA — **0**.
+Владельцу нужно открыть Draft PR по compare URL; до зелёного CI работа не
+считается технически принятой.
 
 ### Earlier live dev evidence (historical)
 
