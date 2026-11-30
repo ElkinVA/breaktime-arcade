@@ -64,6 +64,8 @@
                                     <form method="post" action="{% url 'crm:game_publish' row.version.game_id %}" data-testid="crm-publish-form">
                                         {% csrf_token %}
                                         <input type="hidden" name="version_id" value="{{ row.version.id }}">
+                                        <input type="hidden" name="expected_current_version_id" value="{{ current_version.id|default:'' }}">
+                                        <input type="hidden" name="expected_leaderboard_epoch" value="{{ game.leaderboard_epoch }}">
                                         {% if row.score_rules_changed %}
                                             <select name="epoch_decision" required class="mb-2 bg-bg border border-text/20 rounded px-2 py-1" data-testid="crm-publish-epoch-decision">
                                                 <option value="">Решение об эпохе</option>
@@ -78,6 +80,8 @@
                                     <form method="post" action="{% url 'crm:game_rollback' row.version.game_id %}" data-testid="crm-rollback-form">
                                         {% csrf_token %}
                                         <input type="hidden" name="version_id" value="{{ row.version.id }}">
+                                        <input type="hidden" name="expected_current_version_id" value="{{ current_version.id|default:'' }}">
+                                        <input type="hidden" name="expected_leaderboard_epoch" value="{{ game.leaderboard_epoch }}">
                                         {% if row.score_rules_changed %}
                                             <select name="epoch_decision" required class="mb-2 bg-bg border border-text/20 rounded px-2 py-1" data-testid="crm-rollback-epoch-decision">
                                                 <option value="">Решение об эпохе</option>

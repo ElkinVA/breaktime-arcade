@@ -154,7 +154,11 @@ from apps.moderation.services.ratings import (
 )
 from apps.pipeline.models import GameImportDraft
 from apps.pipeline.services.artifacts import ArtifactError
-from apps.pipeline.services.publishing import publish_version
+from apps.pipeline.services.publishing import (
+    ALREADY_CURRENT,
+    ExpectedPublishState,
+    publish_version,
+)
 from apps.pipeline.services.review import (
     MANUAL_REVIEW_CHECKLIST,
     record_manual_review,
@@ -171,8 +175,15 @@ _ACTION_ERRORS = {
     "V_MANUAL_REVIEW_ACTOR_INVALID": "Проверяющим может быть только staff-пользователь.",
     "V_MANUAL_REVIEW_STATE_INVALID": "Состояние ручной проверки не позволяет её зафиксировать.",
     "V_EPOCH_DECISION_REQUIRED": ("Правила счёта изменились; выберите решение об эпохе рекордов."),
-    "V_EPOCH_DECISION_INVALID": "Недопустимое решение об эпохе рекордов.",
+    "V_EPOCH_DECISION_INVALID": (
+        "Недопустимое решение об эпохе: правила счёта не изменились или решение устарело. "
+        "Обновите карточку."
+    ),
     "V_EPOCH_DECISION_CANCELLED": "Публикация отменена: текущая версия и эпоха не изменены.",
+    "V_PUBLISH_STATE_CHANGED": (
+        "Состояние игры изменилось, пока была открыта карточка. "
+        "Обновите карточку и примите решение заново."
+    ),
     "V_NOT_PUBLISHED": "Откат возможен только на ранее опубликованную версию.",
     "V_GAME_NOT_PUBLISHED": "Откат недоступен для игры в текущем статусе.",
     "V_SCORE_RULES_CHANGED": (
@@ -357,6 +368,31 @@ def _epoch_decision(request: HttpRequest) -> str:
     return str(request.POST.get("epoch_decision") or "").strip()
 
 
+def _expected_publish_state(request: HttpRequest) -> ExpectedPublishState | None:
+    """Read the form's expected-state token; ``None`` means missing or invalid.
+
+    Public CRM endpoints treat a missing token as stale state instead of
+    bypassing the check. Only an explicitly built token reaches the service.
+    """
+    if (
+        "expected_current_version_id" not in request.POST
+        or "expected_leaderboard_epoch" not in request.POST
+    ):
+        return None
+    raw_version = str(request.POST.get("expected_current_version_id") or "").strip()
+    raw_epoch = str(request.POST.get("expected_leaderboard_epoch") or "").strip()
+    try:
+        epoch = int(raw_epoch)
+    except ValueError:
+        return None
+    if epoch < 0:
+        return None
+    return ExpectedPublishState(
+        current_version_id=raw_version or None,
+        leaderboard_epoch=epoch,
+    )
+
+
 def _authorize_step_up(request: HttpRequest) -> tuple[bool, str]:
     """Allow an explicit password + TOTP or a still-valid prior elevation.
 
@@ -403,15 +439,27 @@ def game_publish(request: HttpRequest, game_id: UUID) -> HttpResponseRedirect:
             return _step_up_redirect(reverse("crm:game_detail", args=[game.id]))
         return redirect("crm:game_detail", game_id=game.id)
 
+    expected = _expected_publish_state(request)
+    if expected is None:
+        messages.error(request, _ACTION_ERRORS["V_PUBLISH_STATE_CHANGED"])
+        return redirect("crm:game_detail", game_id=game.id)
+
     result = publish_version(
         game,
         version,
         actor=_staff_user(request),
         ip=request.META.get("REMOTE_ADDR"),
         epoch_decision=_epoch_decision(request),
+        expected_state=expected,
     )
     if result.ok:
-        messages.success(request, f"Версия {version.semver} опубликована.")
+        if result.reason == ALREADY_CURRENT:
+            messages.success(
+                request,
+                "Эта версия уже является текущей; повторная публикация не выполнялась.",
+            )
+        else:
+            messages.success(request, f"Версия {version.semver} опубликована.")
     else:
         messages.error(
             request,
@@ -437,15 +485,27 @@ def game_rollback(request: HttpRequest, game_id: UUID) -> HttpResponseRedirect:
             return _step_up_redirect(reverse("crm:game_detail", args=[game.id]))
         return redirect("crm:game_detail", game_id=game.id)
 
+    expected = _expected_publish_state(request)
+    if expected is None:
+        messages.error(request, _ACTION_ERRORS["V_PUBLISH_STATE_CHANGED"])
+        return redirect("crm:game_detail", game_id=game.id)
+
     result = rollback_version(
         game,
         version,
         actor=_staff_user(request),
         ip=request.META.get("REMOTE_ADDR"),
         epoch_decision=_epoch_decision(request),
+        expected_state=expected,
     )
     if result.ok:
-        messages.success(request, f"Выполнен откат к версии {version.semver}.")
+        if result.reason == ALREADY_CURRENT:
+            messages.success(
+                request,
+                "Эта версия уже является текущей; повторный откат не выполнялся.",
+            )
+        else:
+            messages.success(request, f"Выполнен откат к версии {version.semver}.")
     else:
         messages.error(request, _ACTION_ERRORS.get(result.reason, "Не удалось выполнить откат."))
     return redirect("crm:game_detail", game_id=game.id)
@@ -762,8 +822,11 @@ def wizard_publish(request: HttpRequest, draft_id: UUID) -> TemplateResponse | H
             error = reason
         else:
             version = _draft_version(request, draft)
+            expected = _expected_publish_state(request)
             if version is None or draft.game is None:
                 error = _ACTION_ERRORS["VERSION_NOT_FOUND"]
+            elif expected is None:
+                error = _ACTION_ERRORS["V_PUBLISH_STATE_CHANGED"]
             else:
                 game = draft.game
                 decision = _epoch_decision(request)
@@ -774,6 +837,7 @@ def wizard_publish(request: HttpRequest, draft_id: UUID) -> TemplateResponse | H
                         actor=_staff_user(request),
                         ip=request.META.get("REMOTE_ADDR"),
                         epoch_decision=decision,
+                        expected_state=expected,
                     )
                     if result.ok:
                         decisions = draft.decisions if isinstance(draft.decisions, dict) else {}
@@ -804,8 +868,17 @@ def wizard_publish(request: HttpRequest, draft_id: UUID) -> TemplateResponse | H
                         draft.decisions = decisions
                         draft.save(update_fields=["decisions", "updated_at"])
                 if result.ok:
-                    messages.success(request, f"Версия {version.semver} опубликована.")
+                    if result.reason == ALREADY_CURRENT:
+                        messages.success(
+                            request,
+                            "Эта версия уже является текущей; повторная публикация не выполнялась.",
+                        )
+                    else:
+                        messages.success(request, f"Версия {version.semver} опубликована.")
                     return redirect("crm:game_detail", game_id=game.id)
+                # Re-read the game so the re-rendered form carries the current
+                # expected-state token instead of the stale one.
+                game.refresh_from_db()
                 error = _ACTION_ERRORS.get(result.reason, "Не удалось опубликовать версию.")
     return TemplateResponse(
         request,

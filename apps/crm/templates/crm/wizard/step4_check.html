@@ -99,10 +99,18 @@
 <section class="p-5 bg-surface rounded-card border border-text/10 mb-6" data-testid="crm-wizard-readiness">
     <h2 class="text-lg font-display font-bold mb-2">Готовность к публикации</h2>
     {% if readiness.ready %}
-        <p class="text-accent font-semibold" data-testid="crm-wizard-ready">Версия готова к публикации.</p>
         {% if readiness.epoch_decision_required %}
+            <p class="text-accent font-semibold" data-testid="crm-wizard-ready">
+                Автоматические проверки пройдены.
+            </p>
             <p class="text-sm text-red-300 mt-2" data-testid="crm-wizard-epoch-required">
-                Правила счёта изменились: на шаге публикации требуется решение об эпохе рекордов.
+                Правила счёта изменились: требуется решение владельца об эпохе рекордов.
+                Перейти к публикации можно, но она выполнится только после выбора
+                допустимого варианта и step-up.
+            </p>
+        {% else %}
+            <p class="text-accent font-semibold" data-testid="crm-wizard-ready">
+                Версия готова к публикации.
             </p>
         {% endif %}
     {% else %}

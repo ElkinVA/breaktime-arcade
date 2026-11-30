@@ -192,6 +192,17 @@ def _elevate(client: Client) -> None:
     session.save()
 
 
+def _expected(game: Game) -> dict[str, str]:
+    """Hidden expected-state token as rendered by the wizard publish form."""
+    game.refresh_from_db()
+    return {
+        "expected_current_version_id": (
+            str(game.current_version_id) if game.current_version_id else ""
+        ),
+        "expected_leaderboard_epoch": str(game.leaderboard_epoch),
+    }
+
+
 def _upload(
     client: Client,
     data: bytes,
@@ -466,7 +477,12 @@ def test_wizard_publish_requires_step_up_and_publishes_on_success(wizard_env: Pa
     code = pyotp.TOTP(secret).now()
     success = client.post(
         publish_url,
-        {"version_id": str(version.id), "password": PASSWORD, "totp_code": code},
+        {
+            "version_id": str(version.id),
+            "password": PASSWORD,
+            "totp_code": code,
+            **_expected(game),
+        },
     )
     assert success.status_code == 302
     assert success.url == reverse("crm:game_detail", args=[game.id])
@@ -488,7 +504,7 @@ def test_wizard_publish_accepts_recent_session_step_up(wizard_env: Path) -> None
     mark_reviewed(draft.version)
     response = client.post(
         reverse("crm:wizard_publish", args=[draft.id]),
-        {"version_id": str(draft.version.id)},
+        {"version_id": str(draft.version.id), **_expected(draft.game)},
     )
 
     assert response.status_code == 302
@@ -531,7 +547,9 @@ def test_publish_and_rollback_require_step_up_on_game_card() -> None:
         validation_report={"ok": True, "summary": {"blocker": 0}},
         e2e_report={"passed": True},
     )
-    game.current_version = new
+    # Make ``old`` current first so publishing ``new`` is a real switch that
+    # records publication history for the later rollback.
+    game.current_version = old
     game.save(update_fields=["current_version"])
     from apps.pipeline.services.publishing import publish_version
 
@@ -558,14 +576,22 @@ def test_publish_and_rollback_require_step_up_on_game_card() -> None:
     code = pyotp.TOTP(secret).now()
     published = client.post(
         publish_url,
-        {"version_id": str(old.id), "password": PASSWORD, "totp_code": code},
+        {
+            "version_id": str(old.id),
+            "password": PASSWORD,
+            "totp_code": code,
+            **_expected(game),
+        },
     )
     assert published.status_code == 302
     game.refresh_from_db()
     assert game.current_version_id == old.id
 
     # The same successful step-up elevates the session for rollback.
-    rolled_back = client.post(rollback_url, {"version_id": str(new.id)})
+    rolled_back = client.post(
+        rollback_url,
+        {"version_id": str(new.id), **_expected(game)},
+    )
     assert rolled_back.status_code == 302
     game.refresh_from_db()
     assert game.current_version_id == new.id
@@ -688,7 +714,7 @@ def test_owner_full_wizard_publish_public_runtime_and_rollback(wizard_env: Path)
     # this publication and can then be switched by the real game-card view.
     publish_first = client.post(
         reverse("crm:wizard_publish", args=[first_draft.id]),
-        {"version_id": str(first_version.id)},
+        {"version_id": str(first_version.id), **_expected(game)},
     )
     assert publish_first.status_code == 302
     assert publish_first["Location"] == reverse("crm:game_detail", args=[game.id])
@@ -702,7 +728,7 @@ def test_owner_full_wizard_publish_public_runtime_and_rollback(wizard_env: Path)
 
     publish_second = client.post(
         reverse("crm:game_publish", args=[game.id]),
-        {"version_id": str(second_version.id)},
+        {"version_id": str(second_version.id), **_expected(game)},
     )
     assert publish_second.status_code == 302
     game.refresh_from_db()
@@ -716,7 +742,7 @@ def test_owner_full_wizard_publish_public_runtime_and_rollback(wizard_env: Path)
 
     rollback = client.post(
         reverse("crm:game_rollback", args=[game.id]),
-        {"version_id": str(first_version.id)},
+        {"version_id": str(first_version.id), **_expected(game)},
     )
     assert rollback.status_code == 302
     game.refresh_from_db()

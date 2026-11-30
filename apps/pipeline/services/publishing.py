@@ -6,6 +6,12 @@ green, the mandatory first-version manual review is complete, and any change
 to ``score.direction``/``score.schemaVersion`` has an explicit owner epoch
 decision. ``force`` only bypasses validation/autotest; it never bypasses the
 mandatory review or epoch gates.
+
+Repeating a completed publication is an idempotent no-op: the audit journal
+and leaderboard epoch are left untouched. CRM callers also pass the state the
+owner saw (``ExpectedPublishState``); it is only a token and is compared with
+the locked ``Game`` row inside the transaction, so a decision made for a stale
+card cannot be applied to a newer game state.
 """
 
 from __future__ import annotations
@@ -24,11 +30,39 @@ from apps.pipeline.validation.codes import (
     V_EPOCH_DECISION_INVALID,
     V_EPOCH_DECISION_REQUIRED,
     V_MANUAL_REVIEW_REQUIRED,
+    V_PUBLISH_STATE_CHANGED,
 )
 
 EPOCH_DECISION_NEW = "new_epoch"
 EPOCH_DECISION_CANCEL = "cancel"
 EPOCH_DECISIONS = frozenset({EPOCH_DECISION_NEW, EPOCH_DECISION_CANCEL})
+
+# Result reason for a repeated request whose target is already current. It is
+# a successful no-op, not a validation failure.
+ALREADY_CURRENT = "ALREADY_CURRENT"
+
+
+@dataclass(frozen=True, slots=True)
+class ExpectedPublishState:
+    """The game state the owner saw when choosing an epoch decision.
+
+    This is only an expected-state token supplied by the CRM form. The
+    authoritative values are always re-read from the locked ``Game`` row.
+    """
+
+    current_version_id: str | None
+    leaderboard_epoch: int
+
+
+def expected_state_matches(game: Game, expected: ExpectedPublishState | None) -> bool:
+    """True when no snapshot was supplied or the locked state still matches it."""
+    if expected is None:
+        return True
+    actual_current = str(game.current_version_id) if game.current_version_id else None
+    return (
+        expected.current_version_id == actual_current
+        and expected.leaderboard_epoch == game.leaderboard_epoch
+    )
 
 
 @dataclass(slots=True)
@@ -193,7 +227,10 @@ def _mandatory_gates(
         )
     rules_changed = score_rules_changed(game, version)
     if not rules_changed:
-        if epoch_decision and epoch_decision not in EPOCH_DECISIONS:
+        # A decision is only meaningful when the rules actually change. Any
+        # non-empty value here (including new_epoch/cancel) is a stale or
+        # forged form and must not produce an audit event or state change.
+        if epoch_decision:
             return PublishResult(
                 ok=False,
                 reason=V_EPOCH_DECISION_INVALID,
@@ -230,6 +267,7 @@ def publish_version(
     actor: Any | None = None,
     ip: str | None = None,
     epoch_decision: str | None = None,
+    expected_state: ExpectedPublishState | None = None,
 ) -> PublishResult:
     if version.game_id != game.id:
         return PublishResult(ok=False, reason="V_VERSION_NOT_IN_GAME", game=game, version=version)
@@ -241,6 +279,24 @@ def publish_version(
         if current.game_id != locked.id:
             return PublishResult(
                 ok=False, reason="V_VERSION_NOT_IN_GAME", game=locked, version=current
+            )
+        if locked.current_version_id == current.id:
+            # The operation is already complete. Do not append a second
+            # publication audit, epoch transition or decision record.
+            return PublishResult(
+                ok=True,
+                reason=ALREADY_CURRENT,
+                game=locked,
+                version=current,
+                previous_epoch=locked.leaderboard_epoch,
+                new_epoch=locked.leaderboard_epoch,
+            )
+        if not expected_state_matches(locked, expected_state):
+            return PublishResult(
+                ok=False,
+                reason=V_PUBLISH_STATE_CHANGED,
+                game=locked,
+                version=current,
             )
         blocked = _mandatory_gates(game=locked, version=current, epoch_decision=decision)
         if blocked is not None:

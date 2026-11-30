@@ -79,6 +79,16 @@ def _set_current(game: Game, version: GameVersion) -> Game:
     return game
 
 
+def _expected(game: Game) -> dict[str, str]:
+    """Hidden expected-state token as rendered by the game-card forms."""
+    return {
+        "expected_current_version_id": (
+            str(game.current_version_id) if game.current_version_id else ""
+        ),
+        "expected_leaderboard_epoch": str(game.leaderboard_epoch),
+    }
+
+
 def _mark_reviewed(version: GameVersion) -> None:
     reviewer = User.objects.filter(is_staff=True).first()
     if reviewer is None:
@@ -261,12 +271,18 @@ def test_publish_and_rollback_are_post_only_and_switch_current_version() -> None
     assert client.get(publish_url).status_code == 405
     assert client.get(rollback_url).status_code == 405
 
-    response = client.post(publish_url, {"version_id": str(old.id)})
+    response = client.post(
+        publish_url,
+        {"version_id": str(old.id), **_expected(game)},
+    )
     assert response.status_code == 302
     game.refresh_from_db()
     assert game.current_version_id == old.id
 
-    response = client.post(rollback_url, {"version_id": str(new.id)})
+    response = client.post(
+        rollback_url,
+        {"version_id": str(new.id), **_expected(game)},
+    )
     assert response.status_code == 302
     game.refresh_from_db()
     assert game.current_version_id == new.id

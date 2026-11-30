@@ -20,8 +20,10 @@ from apps.gameplay.models import GameResult, GameSession, LeaderboardEntry
 from apps.leaderboards.services.queries import get_leaderboard
 from apps.pipeline.models import GameImportDraft
 from apps.pipeline.services.publishing import (
+    ALREADY_CURRENT,
     EPOCH_DECISION_CANCEL,
     EPOCH_DECISION_NEW,
+    ExpectedPublishState,
     publish_version,
     schedule_publish,
 )
@@ -61,6 +63,16 @@ def _staff_client() -> tuple[User, Client]:
 
 def _checklist() -> dict[str, bool]:
     return {key: True for key, _label in MANUAL_REVIEW_CHECKLIST}
+
+
+def _expected(game: Game) -> dict[str, str]:
+    """Hidden expected-state token as rendered by the CRM forms."""
+    return {
+        "expected_current_version_id": (
+            str(game.current_version_id) if game.current_version_id else ""
+        ),
+        "expected_leaderboard_epoch": str(game.leaderboard_epoch),
+    }
 
 
 def _game(technical_id: str = "gate_game") -> Game:
@@ -345,7 +357,10 @@ def test_crm_wizard_publish_path_blocks_unreviewed_first_version() -> None:
     )
     url = reverse("crm:wizard_publish", args=[draft.id])
 
-    response = client.post(url, {"version_id": str(version.id)})
+    response = client.post(
+        url,
+        {"version_id": str(version.id), **_expected(game)},
+    )
 
     assert response.status_code == 200
     assert 'data-testid="crm-wizard-publish-error"' in response.content.decode()
@@ -360,7 +375,10 @@ def test_crm_direct_publish_path_blocks_unreviewed_first_version() -> None:
     reviewer, client = _staff_client()
     url = reverse("crm:game_publish", args=[game.id])
 
-    response = client.post(url, {"version_id": str(version.id)})
+    response = client.post(
+        url,
+        {"version_id": str(version.id), **_expected(game)},
+    )
 
     assert response.status_code == 302
     game.refresh_from_db()
@@ -368,7 +386,10 @@ def test_crm_direct_publish_path_blocks_unreviewed_first_version() -> None:
 
     result = record_manual_review(version, reviewer=reviewer, checklist=_checklist())
     assert result.ok
-    response = client.post(url, {"version_id": str(version.id)})
+    response = client.post(
+        url,
+        {"version_id": str(version.id), **_expected(game)},
+    )
     assert response.status_code == 302
     game.refresh_from_db()
     assert game.current_version_id == version.id
@@ -383,7 +404,10 @@ def test_crm_direct_publish_path_carries_explicit_epoch_decision() -> None:
     _reviewer, client = _staff_client()
     url = reverse("crm:game_publish", args=[game.id])
 
-    blocked = client.post(url, {"version_id": str(second.id)})
+    blocked = client.post(
+        url,
+        {"version_id": str(second.id), **_expected(game)},
+    )
     assert blocked.status_code == 302
     game.refresh_from_db()
     assert game.current_version_id == first.id
@@ -391,7 +415,11 @@ def test_crm_direct_publish_path_carries_explicit_epoch_decision() -> None:
 
     published = client.post(
         url,
-        {"version_id": str(second.id), "epoch_decision": EPOCH_DECISION_NEW},
+        {
+            "version_id": str(second.id),
+            "epoch_decision": EPOCH_DECISION_NEW,
+            **_expected(game),
+        },
     )
     assert published.status_code == 302
     game.refresh_from_db()
@@ -452,3 +480,445 @@ def test_crm_manual_review_requires_step_up_and_full_checklist() -> None:
     response = client.post(url, {key: "on" for key, _label in MANUAL_REVIEW_CHECKLIST})
     assert response.status_code == 302
     assert response.url.startswith(reverse("crm:step_up"))
+
+
+@pytest.mark.django_db
+def test_epoch_decision_without_score_change_is_invalid_for_publish() -> None:
+    game = _game("nochange_publish")
+    first = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, first).ok
+    second = _version(game, "2.0.0")
+    epoch_audits = AdminAuditLog.objects.filter(
+        action=AdminAuditLog.ACTION_GAME_EPOCH_DECISION
+    ).count()
+
+    for decision in (EPOCH_DECISION_CANCEL, EPOCH_DECISION_NEW, "other"):
+        result = publish_version(game, second, epoch_decision=decision)
+        assert not result.ok
+        assert result.reason == "V_EPOCH_DECISION_INVALID"
+
+    game.refresh_from_db()
+    assert game.current_version_id == first.id
+    assert game.leaderboard_epoch == 1
+    assert game.score_direction == "higher_is_better"
+    assert (
+        AdminAuditLog.objects.filter(action=AdminAuditLog.ACTION_GAME_EPOCH_DECISION).count()
+        == epoch_audits
+    )
+    assert not AdminAuditLog.objects.filter(
+        action=AdminAuditLog.ACTION_GAME_PUBLISHED,
+        after_data__current_version_id=str(second.id),
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_epoch_decision_without_score_change_is_invalid_for_rollback() -> None:
+    game = _game("nochange_rollback")
+    first = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, first).ok
+    second = _version(game, "2.0.0")
+    assert publish_version(game, second).ok
+
+    for decision in (EPOCH_DECISION_CANCEL, EPOCH_DECISION_NEW):
+        result = rollback_version(game, first, epoch_decision=decision)
+        assert not result.ok
+        assert result.reason == "V_EPOCH_DECISION_INVALID"
+
+    game.refresh_from_db()
+    assert game.current_version_id == second.id
+    assert game.leaderboard_epoch == 1
+    assert not AdminAuditLog.objects.filter(
+        action=AdminAuditLog.ACTION_GAME_EPOCH_DECISION
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_repeat_publish_is_an_idempotent_noop() -> None:
+    game = _game("idempotent_publish")
+    version = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, version).ok
+    published_before = AdminAuditLog.objects.filter(
+        action=AdminAuditLog.ACTION_GAME_PUBLISHED
+    ).count()
+
+    repeated = publish_version(game, version)
+    repeated_with_decision = publish_version(game, version, epoch_decision=EPOCH_DECISION_NEW)
+
+    assert repeated.ok and repeated.reason == ALREADY_CURRENT
+    assert repeated_with_decision.ok and repeated_with_decision.reason == ALREADY_CURRENT
+    game.refresh_from_db()
+    assert game.current_version_id == version.id
+    assert game.leaderboard_epoch == 1
+    assert (
+        AdminAuditLog.objects.filter(action=AdminAuditLog.ACTION_GAME_PUBLISHED).count()
+        == published_before
+    )
+    assert not AdminAuditLog.objects.filter(
+        action=AdminAuditLog.ACTION_GAME_EPOCH_DECISION
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_repeat_rollback_is_an_idempotent_noop() -> None:
+    game = _game("idempotent_rollback")
+    first = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, first).ok
+    second = _version(game, "2.0.0")
+    assert publish_version(game, second).ok
+    assert rollback_version(game, first).ok
+    rolled_back_before = AdminAuditLog.objects.filter(
+        action=AdminAuditLog.ACTION_GAME_ROLLED_BACK
+    ).count()
+
+    repeated = rollback_version(game, first)
+
+    assert repeated.ok and repeated.reason == ALREADY_CURRENT
+    game.refresh_from_db()
+    assert game.current_version_id == first.id
+    assert game.leaderboard_epoch == 1
+    assert (
+        AdminAuditLog.objects.filter(action=AdminAuditLog.ACTION_GAME_ROLLED_BACK).count()
+        == rolled_back_before
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_repeat_publish_records_one_publication_and_one_epoch() -> None:
+    game = _game("concurrent_repeat")
+    first = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, first).ok
+    second = _version(game, "2.0.0", direction="lower_is_better")
+    barrier = Barrier(2)
+
+    def worker() -> bool:
+        connections.close_all()
+        try:
+            barrier.wait(timeout=10)
+            return publish_version(game, second, epoch_decision=EPOCH_DECISION_NEW).ok
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: worker(), range(2)))
+
+    assert results == [True, True]
+    game.refresh_from_db()
+    assert game.current_version_id == second.id
+    assert game.leaderboard_epoch == 2
+    assert (
+        AdminAuditLog.objects.filter(
+            action=AdminAuditLog.ACTION_GAME_PUBLISHED,
+            after_data__current_version_id=str(second.id),
+        ).count()
+        == 1
+    )
+    assert (
+        AdminAuditLog.objects.filter(action=AdminAuditLog.ACTION_GAME_EPOCH_DECISION).count() == 1
+    )
+
+
+@pytest.mark.django_db
+def test_stale_publish_state_is_rejected_without_changes() -> None:
+    game = _game("stale_publish")
+    first = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, first).ok
+    snapshot = ExpectedPublishState(
+        current_version_id=str(first.id),
+        leaderboard_epoch=1,
+    )
+    replacement = _version(game, "2.0.0", direction="lower_is_better")
+    candidate = _version(game, "3.0.0", schema_version=2)
+    assert publish_version(game, replacement, epoch_decision=EPOCH_DECISION_NEW).ok
+    published_before = AdminAuditLog.objects.filter(
+        action=AdminAuditLog.ACTION_GAME_PUBLISHED
+    ).count()
+    epoch_before = AdminAuditLog.objects.filter(
+        action=AdminAuditLog.ACTION_GAME_EPOCH_DECISION
+    ).count()
+
+    stale = publish_version(
+        game,
+        candidate,
+        epoch_decision=EPOCH_DECISION_NEW,
+        expected_state=snapshot,
+    )
+
+    assert not stale.ok
+    assert stale.reason == "V_PUBLISH_STATE_CHANGED"
+    game.refresh_from_db()
+    assert game.current_version_id == replacement.id
+    assert game.leaderboard_epoch == 2
+    assert (
+        AdminAuditLog.objects.filter(action=AdminAuditLog.ACTION_GAME_PUBLISHED).count()
+        == published_before
+    )
+    assert (
+        AdminAuditLog.objects.filter(action=AdminAuditLog.ACTION_GAME_EPOCH_DECISION).count()
+        == epoch_before
+    )
+
+
+@pytest.mark.django_db
+def test_stale_rollback_state_is_rejected_without_changes() -> None:
+    game = _game("stale_rollback")
+    first = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, first).ok
+    second = _version(game, "2.0.0", direction="lower_is_better")
+    assert publish_version(game, second, epoch_decision=EPOCH_DECISION_NEW).ok
+    snapshot = ExpectedPublishState(
+        current_version_id=str(second.id),
+        leaderboard_epoch=2,
+    )
+    third = _version(game, "3.0.0", direction="higher_is_better")
+    assert publish_version(game, third, epoch_decision=EPOCH_DECISION_NEW).ok
+    rolled_back_before = AdminAuditLog.objects.filter(
+        action=AdminAuditLog.ACTION_GAME_ROLLED_BACK
+    ).count()
+
+    stale = rollback_version(game, first, expected_state=snapshot)
+
+    assert not stale.ok
+    assert stale.reason == "V_PUBLISH_STATE_CHANGED"
+    game.refresh_from_db()
+    assert game.current_version_id == third.id
+    assert game.leaderboard_epoch == 3
+    assert (
+        AdminAuditLog.objects.filter(action=AdminAuditLog.ACTION_GAME_ROLLED_BACK).count()
+        == rolled_back_before
+    )
+
+
+@pytest.mark.django_db
+def test_crm_direct_publish_rejects_missing_and_stale_state() -> None:
+    game = _game("crm_stale_direct")
+    first = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, first).ok
+    replacement = _version(game, "2.0.0", direction="lower_is_better")
+    candidate = _version(game, "3.0.0", direction="lower_is_better")
+    _reviewer, client = _staff_client()
+    url = reverse("crm:game_publish", args=[game.id])
+
+    missing = client.post(url, {"version_id": str(candidate.id)}, follow=True)
+    assert "Состояние игры изменилось" in missing.content.decode()
+    game.refresh_from_db()
+    assert game.current_version_id == first.id
+
+    stale_payload = {
+        "version_id": str(candidate.id),
+        "expected_current_version_id": str(first.id),
+        "expected_leaderboard_epoch": "1",
+        "epoch_decision": EPOCH_DECISION_NEW,
+    }
+    assert publish_version(game, replacement, epoch_decision=EPOCH_DECISION_NEW).ok
+    stale = client.post(url, stale_payload, follow=True)
+    assert "Состояние игры изменилось" in stale.content.decode()
+    game.refresh_from_db()
+    assert game.current_version_id == replacement.id
+    assert game.leaderboard_epoch == 2
+
+    fresh = client.post(
+        url,
+        {
+            "version_id": str(candidate.id),
+            **_expected(game),
+        },
+    )
+    assert fresh.status_code == 302
+    game.refresh_from_db()
+    assert game.current_version_id == candidate.id
+
+    rollback_missing = client.post(
+        reverse("crm:game_rollback", args=[game.id]),
+        {"version_id": str(first.id)},
+        follow=True,
+    )
+    assert "Состояние игры изменилось" in rollback_missing.content.decode()
+    game.refresh_from_db()
+    assert game.current_version_id == candidate.id
+
+
+@pytest.mark.django_db
+def test_crm_wizard_stale_state_shows_clear_error_and_fresh_form_works() -> None:
+    game = _game("crm_stale_wizard")
+    first = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, first).ok
+    candidate = _version(game, "2.0.0")
+    replacement = _version(game, "3.0.0")
+    _reviewer, client = _staff_client()
+    draft = GameImportDraft.objects.create(
+        package_hash="d" * 64,
+        status=GameImportDraft.STATUS_IMPORTED,
+        game=game,
+        version=candidate,
+    )
+    url = reverse("crm:wizard_publish", args=[draft.id])
+
+    page = client.get(url)
+    content = page.content.decode()
+    assert 'name="expected_current_version_id"' in content
+    assert f'value="{first.id}"' in content
+
+    assert publish_version(game, replacement).ok
+    stale = client.post(
+        url,
+        {
+            "version_id": str(candidate.id),
+            "expected_current_version_id": str(first.id),
+            "expected_leaderboard_epoch": "1",
+        },
+    )
+    assert stale.status_code == 200
+    body = stale.content.decode()
+    assert 'data-testid="crm-wizard-publish-error"' in body
+    assert "Состояние игры изменилось" in body
+    game.refresh_from_db()
+    draft.refresh_from_db()
+    assert game.current_version_id == replacement.id
+    assert draft.status == GameImportDraft.STATUS_IMPORTED
+
+    refreshed = client.get(url).content.decode()
+    assert f'value="{replacement.id}"' in refreshed
+    published = client.post(
+        url,
+        {
+            "version_id": str(candidate.id),
+            **_expected(game),
+        },
+    )
+    assert published.status_code == 302
+    game.refresh_from_db()
+    draft.refresh_from_db()
+    assert game.current_version_id == candidate.id
+    assert draft.status == GameImportDraft.STATUS_PUBLISHED
+
+
+@pytest.mark.django_db
+def test_wizard_rejects_epoch_decision_without_score_change_without_saving_it() -> None:
+    game = _game("wizard_nochange_decision")
+    first = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, first).ok
+    candidate = _version(game, "2.0.0")
+    _reviewer, client = _staff_client()
+    draft = GameImportDraft.objects.create(
+        package_hash="e" * 64,
+        status=GameImportDraft.STATUS_IMPORTED,
+        game=game,
+        version=candidate,
+    )
+    decisions_before = dict(draft.decisions)
+
+    response = client.post(
+        reverse("crm:wizard_publish", args=[draft.id]),
+        {
+            "version_id": str(candidate.id),
+            "epoch_decision": EPOCH_DECISION_CANCEL,
+            **_expected(game),
+        },
+    )
+
+    assert response.status_code == 200
+    assert "Недопустимое решение" in response.content.decode()
+    game.refresh_from_db()
+    draft.refresh_from_db()
+    assert game.current_version_id == first.id
+    assert draft.status == GameImportDraft.STATUS_IMPORTED
+    assert draft.decisions == decisions_before
+    assert not AdminAuditLog.objects.filter(
+        action=AdminAuditLog.ACTION_GAME_EPOCH_DECISION
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_wizard_and_card_explain_pending_epoch_decision() -> None:
+    game = _game("epoch_ui")
+    first = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, first).ok
+    candidate = _version(game, "2.0.0", schema_version=2)
+    _reviewer, client = _staff_client()
+    draft = GameImportDraft.objects.create(
+        package_hash="f" * 64,
+        status=GameImportDraft.STATUS_IMPORTED,
+        game=game,
+        version=candidate,
+    )
+
+    check = client.get(reverse("crm:wizard_check", args=[draft.id]))
+    check_body = check.content.decode()
+    assert "Автоматические проверки пройдены." in check_body
+    assert "требуется решение владельца об эпохе рекордов" in check_body
+    assert 'data-testid="crm-wizard-next-publish"' in check_body
+    assert 'data-testid="crm-wizard-epoch-required"' in check_body
+
+    publish = client.get(reverse("crm:wizard_publish", args=[draft.id]))
+    publish_body = publish.content.decode()
+    assert "решение об эпохе рекордов ещё требуется" in publish_body
+    assert 'value="new_epoch"' in publish_body
+    assert 'value="cancel"' in publish_body
+    assert publish_body.count("<option") == 3  # placeholder + the two decisions
+    assert 'name="expected_current_version_id"' in publish_body
+    assert f'value="{first.id}"' in publish_body
+    assert 'name="expected_leaderboard_epoch"' in publish_body
+
+    card = client.get(reverse("crm:game_detail", args=[game.id]))
+    card_body = card.content.decode()
+    assert 'data-testid="crm-publish-epoch-decision"' in card_body
+    assert 'data-testid="crm-rollback-epoch-decision"' in card_body
+    assert 'name="expected_leaderboard_epoch"' in card_body
+
+
+@pytest.mark.django_db
+def test_wizard_and_direct_publish_both_require_epoch_decision() -> None:
+    game = _game("require_decision_both")
+    first = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, first).ok
+    candidate = _version(game, "2.0.0", schema_version=2)
+    _reviewer, client = _staff_client()
+    draft = GameImportDraft.objects.create(
+        package_hash="9" * 64,
+        status=GameImportDraft.STATUS_IMPORTED,
+        game=game,
+        version=candidate,
+    )
+
+    wizard = client.post(
+        reverse("crm:wizard_publish", args=[draft.id]),
+        {"version_id": str(candidate.id), **_expected(game)},
+    )
+    assert wizard.status_code == 200
+    assert "Правила счёта изменились" in wizard.content.decode()
+    game.refresh_from_db()
+    assert game.current_version_id == first.id
+    assert game.leaderboard_epoch == 1
+
+    direct = client.post(
+        reverse("crm:game_publish", args=[game.id]),
+        {"version_id": str(candidate.id), **_expected(game)},
+        follow=True,
+    )
+    assert "Правила счёта изменились" in direct.content.decode()
+    game.refresh_from_db()
+    assert game.current_version_id == first.id
+    assert game.leaderboard_epoch == 1
+
+
+@pytest.mark.django_db
+def test_crm_repeat_publish_reports_already_current() -> None:
+    game = _game("crm_idempotent")
+    version = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, version).ok
+    published_before = AdminAuditLog.objects.filter(
+        action=AdminAuditLog.ACTION_GAME_PUBLISHED
+    ).count()
+    _reviewer, client = _staff_client()
+
+    response = client.post(
+        reverse("crm:game_publish", args=[game.id]),
+        {"version_id": str(version.id), **_expected(game)},
+        follow=True,
+    )
+
+    assert "уже является текущей" in response.content.decode()
+    assert (
+        AdminAuditLog.objects.filter(action=AdminAuditLog.ACTION_GAME_PUBLISHED).count()
+        == published_before
+    )

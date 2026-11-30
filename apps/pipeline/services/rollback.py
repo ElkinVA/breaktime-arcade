@@ -15,20 +15,24 @@ from django.db import transaction
 
 from apps.catalog.models import Game, GameVersion
 from apps.pipeline.services.publishing import (
+    ALREADY_CURRENT,
     EPOCH_DECISION_CANCEL,
     EPOCH_DECISION_NEW,
     EPOCH_DECISIONS,
+    ExpectedPublishState,
     _record_epoch_decision,
     _record_publication,
     _validation_blockers,
     autotest_passed,
     current_score_rules,
+    expected_state_matches,
     score_rules,
 )
 from apps.pipeline.validation.codes import (
     V_EPOCH_DECISION_CANCELLED,
     V_EPOCH_DECISION_INVALID,
     V_EPOCH_DECISION_REQUIRED,
+    V_PUBLISH_STATE_CHANGED,
 )
 
 ROLLBACK_STATUSES = {Game.STATUS_PUBLISHED, Game.STATUS_HIDDEN, Game.STATUS_ARCHIVED}
@@ -64,6 +68,7 @@ def rollback_version(
     actor: Any | None = None,
     ip: str | None = None,
     epoch_decision: str | None = None,
+    expected_state: ExpectedPublishState | None = None,
 ) -> RollbackResult:
     if target.game_id != game.id:
         return RollbackResult(ok=False, reason="V_VERSION_NOT_IN_GAME", game=game, version=target)
@@ -78,6 +83,25 @@ def rollback_version(
         if locked.status not in ROLLBACK_STATUSES:
             return RollbackResult(
                 ok=False, reason="V_GAME_NOT_PUBLISHED", game=locked, version=current
+            )
+        if locked.current_version_id == current.id:
+            # A repeated rollback of a published game is already complete; keep
+            # the journal and epoch unchanged. Draft/review status keeps the
+            # normal rollback-unavailable result above.
+            return RollbackResult(
+                ok=True,
+                reason=ALREADY_CURRENT,
+                game=locked,
+                version=current,
+                previous_epoch=locked.leaderboard_epoch,
+                new_epoch=locked.leaderboard_epoch,
+            )
+        if not expected_state_matches(locked, expected_state):
+            return RollbackResult(
+                ok=False,
+                reason=V_PUBLISH_STATE_CHANGED,
+                game=locked,
+                version=current,
             )
         if not _was_published(locked, current):
             return RollbackResult(ok=False, reason="V_NOT_PUBLISHED", game=locked, version=current)
@@ -95,7 +119,9 @@ def rollback_version(
         rules_after = score_rules(current)
         rules_changed = rules_before != rules_after
         if not rules_changed:
-            if decision and decision not in EPOCH_DECISIONS:
+            # Same rule as forward publication: a non-empty decision without
+            # a rule change is invalid and must not be audited.
+            if decision:
                 return RollbackResult(
                     ok=False, reason=V_EPOCH_DECISION_INVALID, game=locked, version=current
                 )

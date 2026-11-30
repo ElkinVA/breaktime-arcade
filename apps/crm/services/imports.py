@@ -136,6 +136,10 @@ class PublishReadiness:
     epoch_decision_required: bool
     score_rules_before: tuple[str, int] | None
     score_rules_after: tuple[str, int] | None
+    # Snapshot for the publish form's expected-state token. The service always
+    # re-reads the locked Game row; these values are not trusted by themselves.
+    current_version_id: str | None
+    leaderboard_epoch: int
 
 
 def publish_readiness(draft: GameImportDraft) -> PublishReadiness:
@@ -154,6 +158,8 @@ def publish_readiness(draft: GameImportDraft) -> PublishReadiness:
             epoch_decision_required=False,
             score_rules_before=None,
             score_rules_after=None,
+            current_version_id=None,
+            leaderboard_epoch=0,
         )
     blockers = _version_blockers(version)
     autotest_passed = _autotest_passed(version)
@@ -184,4 +190,6 @@ def publish_readiness(draft: GameImportDraft) -> PublishReadiness:
         epoch_decision_required=epoch_required,
         score_rules_before=rules_before,
         score_rules_after=rules_after,
+        current_version_id=(str(game.current_version_id) if game.current_version_id else None),
+        leaderboard_epoch=game.leaderboard_epoch,
     )

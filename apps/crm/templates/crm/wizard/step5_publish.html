@@ -19,13 +19,18 @@
 <section class="p-5 bg-surface rounded-card border border-text/10 mb-6" data-testid="crm-wizard-publish-readiness">
     <h2 class="text-lg font-display font-bold mb-2">Готовность</h2>
     {% if readiness.ready %}
-        <p class="text-accent font-semibold" data-testid="crm-wizard-publish-ready">
-            Версия {{ readiness.version.semver }} готова к публикации.
-        </p>
         {% if readiness.epoch_decision_required %}
+            <p class="text-accent font-semibold" data-testid="crm-wizard-publish-ready">
+                Автоматические проверки пройдены; решение об эпохе рекордов ещё требуется.
+            </p>
             <p class="text-sm text-red-300 mt-2" data-testid="crm-wizard-publish-epoch-required">
                 Правила счёта изменились. Выберите «Начать новую таблицу» или «Отменить публикацию».
-                Это решение требует step-up и будет записано в журнал.
+                Публикация возможна только после выбора допустимого варианта; решение требует
+                step-up и будет записано в журнал.
+            </p>
+        {% else %}
+            <p class="text-accent font-semibold" data-testid="crm-wizard-publish-ready">
+                Версия {{ readiness.version.semver }} готова к публикации.
             </p>
         {% endif %}
     {% else %}
@@ -48,6 +53,8 @@
       data-testid="crm-wizard-publish-form">
     {% csrf_token %}
     {% if readiness.version %}<input type="hidden" name="version_id" value="{{ readiness.version.id }}">{% endif %}
+    <input type="hidden" name="expected_current_version_id" value="{{ readiness.current_version_id|default:'' }}">
+    <input type="hidden" name="expected_leaderboard_epoch" value="{{ readiness.leaderboard_epoch }}">
     {% if readiness.epoch_decision_required %}
         <label class="flex flex-col gap-1 text-sm" data-testid="crm-wizard-epoch-decision">
             <span class="text-muted">Решение об эпохе рекордов</span>

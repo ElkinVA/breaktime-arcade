@@ -329,7 +329,11 @@ def test_publish_and_rollback_are_audited_and_log_is_immutable() -> None:
 
     response = client.post(
         reverse("crm:game_publish", args=[game.id]),
-        {"version_id": str(new_version.id)},
+        {
+            "version_id": str(new_version.id),
+            "expected_current_version_id": str(game.current_version_id or ""),
+            "expected_leaderboard_epoch": str(game.leaderboard_epoch),
+        },
     )
     assert response.status_code == 302
     game.refresh_from_db()
@@ -346,7 +350,11 @@ def test_publish_and_rollback_are_audited_and_log_is_immutable() -> None:
 
     response = client.post(
         reverse("crm:game_rollback", args=[game.id]),
-        {"version_id": str(old_version.id)},
+        {
+            "version_id": str(old_version.id),
+            "expected_current_version_id": str(game.current_version_id or ""),
+            "expected_leaderboard_epoch": str(game.leaderboard_epoch),
+        },
     )
     assert response.status_code == 302
     game.refresh_from_db()
