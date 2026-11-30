@@ -1,9 +1,9 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-30 (encrypted backup code portion; earlier:
-card experience, CRM/accounts browser E2E, player start-error i18n, email
-reset race, trusted sandbox config, owner checkpoint/notifications, autonomy
-heartbeat auth, LR-3, LR-2b, CI restore).
+**Дата актуализации:** 2026-11-30 (encrypted backup continuation; earlier:
+encrypted backup code portion, card experience, CRM/accounts browser E2E,
+player start-error i18n, email reset race, trusted sandbox config, owner
+checkpoint/notifications, autonomy heartbeat auth, LR-3, LR-2b, CI restore).
 
 ## 0.0zb. Backup encryption / off-site readiness — code completed 2026-11-30
 
@@ -15,21 +15,32 @@ heartbeat auth, LR-3, LR-2b, CI restore).
   encryption/upload requirements, incomplete/missing artifact rejection in
   `/readyz`, encrypted restore-check and a non-empty `restore.sh` restoring
   only to `ba_restore_check`.
-- Evidence: **42 targeted tests passed**; live dev encrypted backup
-  (`ba-20261129T234923Z.dump.enc`, 364706 bytes, mode 0600), `restore_check`
-  success, `restore.sh` success, both live `/readyz` probes ready with
-  `backup: ok`; `make backup`/`make restore-check` succeeded with a fresh
-  365282-byte artifact; ruff/format 563 files, mypy 416, JS 47/47,
-  makemigrations no changes.
-Clean full fresh-DB gate (`make test-fresh`): **1506 passed, 21 skipped, 1 warning, exit 0, 1302.79 s**.
+- Evidence (continuation): **111 backup/core targeted tests passed**,
+  including a real disposable-PostgreSQL `pg_dump → GnuPG → test-fake upload
+  → download → restore` roundtrip with known `Genre`/`User` values; full
+  fresh-DB gate **1523 passed, 11 skipped, 0 failed**; ruff/format 568 files
+  clean, mypy 418 files clean, makemigrations no changes, Docker image build
+  with build-time `collectstatic` passes.
+- Earlier live dev evidence remains: encrypted backup/restore-check/`readyz`
+  success; it used the pre-continuation implementation.
 - Independent `code-reviewer` and `security-auditor` returned **accept**;
   security majors (pool-safe advisory lock and working-DB target guard) were
   fixed, along with child-env secret stripping, checksum enforcement and
   timeout/cleanup hardening. Residual DR limitations are listed in the report.
+- Continuation 2026-11-30: versioned `BAENC` v1 header with non-secret
+  `key_id`, streaming GnuPG encrypt/decrypt, passphrase via pipe (not
+  argv/env/files); archive validation before success; private partial →
+  atomic final commit; conditional S3 put (no overwrite), head/verify/download
+  and remote size/SHA checks; stale `RUNNING` runs failed explicitly; safe
+  error redaction for DB/S3/passphrase; layered `/readyz`
+  (`backup_local`/`backup_remote`/`backup_restore`); production startup
+  validation; `restore.sh` → `restore_backup` into an explicit non-primary DB,
+  with pre-restore `pg_restore --list` validation and remote fetch; real
+  disposable-PostgreSQL roundtrip with known data through a test-fake target.
 - Remaining BLOCKED (`ARCADE-BACKUP-TARGET-001`): real target/credentials/
   region, passphrase custody/rotation, immutable storage, WAL/PITR,
-  remote-download restore, RPO/RTO and restore drill. No production off-site
-  delivery is claimed.
+  real-external restore, RPO/RTO and restore drill. Test fake is not a real
+  provider; no production off-site delivery is claimed.
 - Report: `docs/foundation/ARCADE-BACKUP-OFFSITE-001_REPORT.md`.
 
 ## 0.0za. CRM publish integration — completed 2026-11-29

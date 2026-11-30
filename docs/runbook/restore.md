@@ -1,83 +1,85 @@
 # Проверка и восстановление БД
 
-Нормативная основа: BA-PLAT-4.2 §2.5. Реализована проверка последнего
-полного (в том числе зашифрованного) дампа в отдельную БД. Полноценный
-production restore, PITR и восстановление из внешнего S3 остаются
-ограничениями (`ARCADE-BACKUP-TARGET-001`).
+Нормативная основа: BA-PLAT-4.2 §2.5. Реализованы проверка последнего
+зашифрованного дампа в фиксированную `ba_restore_check` и безопасное
+восстановление локального или off-site артефакта в явно указанную новую БД.
+PITR и реальный внешний S3 target остаются ограничениями
+(`ARCADE-BACKUP-TARGET-001`).
 
-## 1. Проверка последнего бэкапа
+## 1. Быстрая проверка последнего бэкапа
 
 ```bash
 make backup
 make restore-check
 ```
 
-`restore-check` / `infra/scripts/restore.sh`:
+`restore_check` (`run_restore_check`):
 
-1. находит последний **завершённый** `BackupRun(type=full)` (или явный
-   `--file`, для которого есть запись с непустым `sha256`); незавершённые
-   encryption/upload-шаги и отсутствующий файл не считаются готовыми;
-2. отклоняет отсутствующий, пустой (0 байт) или недоступный артефакт;
-3. сверяет SHA-256 ciphertext с `BackupRun.sha256` **до** любых операций с
-   БД и повторно после `pg_restore`;
-4. для `.dump.enc` расшифровывает GnuPG в приватный временный файл,
-   проверяет `plaintext_sha256` из `meta` и удаляет расшифрованную копию
-   после проверки; отсутствие/неверная passphrase или повреждённый ciphertext
-   дают failed, а не частичный restore;
-5. создаёт отдельную БД `ba_restore_check` (`DROP ... WITH (FORCE)` для
-   зависших подключений);
-6. выполняет `pg_restore --no-owner --no-privileges --exit-on-error` и
-   проверяет exit code каждой команды;
-7. проверяет наличие таблиц, обязательных таблиц (`django_migrations`,
-   `accounts_user/profile`, `catalog_game`, `catalog_game_version/translation`,
-   `gameplay_session/result`, `gameplay_leaderboard_entry`, `crm_backup_run`)
-   и непустоту `django_migrations`;
-8. сохраняет в `BackupRun.meta` путь, id полного прогона, ciphertext SHA-256,
-   `encrypted`/`decrypted_sha256` (для зашифрованного дампа), `table_count`,
-   `required_tables`, `migration_count`;
-9. удаляет `ba_restore_check` (best-effort) и сохраняет
-   `BackupRun(type=restore_check)` и `verified_at` только при успехе.
+1. берёт последний **завершённый** `BackupRun(type=full)` (или явный файл с
+   непустым `sha256`); незавершённые encryption/upload-шаги не считаются
+   готовыми;
+2. проверяет наличие, размер и SHA-256 ciphertext до любых операций с БД;
+3. читает `BAENC`-заголовок, проверяет версию формата и `key_id`, расшифровывает
+   GnuPG с проверкой MDC, сверяет `plaintext_sha256`, удаляет расшифрованную
+   копию;
+4. проверяет, что plaintext читается `pg_restore --list`, **до** DROP/CREATE;
+5. пересоздаёт только фиксированную `ba_restore_check`;
+6. выполняет `pg_restore --no-owner --no-privileges --exit-on-error`;
+7. проверяет таблицы, обязательные таблицы и непустоту `django_migrations`;
+8. сохраняет `verified_at` и метаданные только при успехе; ошибка очистки
+   временной БД не маскируется.
 
-Параллельные запуски сериализуются session-level advisory lock PostgreSQL
-(`pg_try_advisory_lock`). Второй процесс не трогает `ba_restore_check` и
-завершается с `BackupRun(status=failed)`.
+Параллельные запуски сериализуются session-level advisory lock PostgreSQL;
+второй процесс получает явный failed и не трогает `ba_restore_check`.
 
-Успех означает структурную проверку восстановления, а не проверку
-целостности всех данных: пустой по содержимому, но структурно корректный
-дамп пройдёт.
-
-## 2. Запуск через контейнер
+## 2. Восстановление локального или off-site артефакта
 
 ```bash
-docker compose -f compose.yml -f compose.dev-lite.yml exec -T web \
-  /app/infra/scripts/restore.sh
+TARGET_DB=ba_restore_manual /app/infra/scripts/restore.sh --file /path/to/backup.dump.enc
+TARGET_DB=ba_restore_manual /app/infra/scripts/restore.sh --remote-key s3-prefix/ba-...dump.enc
 ```
 
-`restore.sh` — тонкая безопасная обёртка над `manage.py restore_check`; она
-не принимает passphrase в argv и не перезаписывает рабочую БД. Для
-зашифрованного дампа контейнер должен получить `BACKUP_PASSPHRASE` или
-`BACKUP_PASSPHRASE_FILE` из своего окружения.
+`restore.sh` вызывает `manage.py restore_backup`:
 
-## 3. Ручное восстановление в отдельную БД
+- `TARGET_DB` обязателен; рабочая БД, `postgres`, `template0/1` и
+  недопустимые идентификаторы запрещены;
+- для произвольной цели БД должна отсутствовать — destructive replace
+  production DB не выполняется автоматически;
+- `--remote-key` ищет подтверждённый `BackupRun` с таким remote key,
+  скачивает объект через storage abstraction и проверяет size/SHA-256;
+- passphrase читается только из `BACKUP_PASSPHRASE`/`BACKUP_PASSPHRASE_FILE`
+  внутри процесса и не передаётся в argv.
 
-Для расследования можно расшифровать копию и использовать `pg_restore` в
-**новую** БД, не перезаписывая `ba`. Секрет не передавать в argv:
+Успешный restore оставляет целевую БД для ручной проверки; удалить её можно
+`--drop-target` только после проверки. При ошибке команда завершается
+ненулевым кодом, `BackupRun(status=failed)` содержит безопасное сообщение.
 
-```bash
-# только в контролируемом окружении; не выполнять на рабочей БД
-pg_restore -h db -U ba -d ba_restore_manual --no-owner --no-privileges \
-  /path/to/decrypted.dump
-```
+## 3. Что проверяет автоматический roundtrip
 
-После проверки временную БД удалить только по согласованию. Не выполнять
-`DROP DATABASE ba` и не использовать `--clean` на рабочей БД.
+`tests/integration/test_backup_roundtrip.py` на disposable PostgreSQL:
 
-## 4. Ограничения
+1. создаёт известные записи (`Genre`, `User`);
+2. делает реальный `pg_dump`, шифрует GnuPG и загружает через test fake;
+3. скачивает объект обратно, расшифровывает и восстанавливает в новую БД;
+4. проверяет таблицы/миграции и конкретные значения записей, а не только
+   количество таблиц.
 
-- `restore.sh` восстанавливает только локальный PostgreSQL dump в
-  `ba_restore_check`, не media/секреты/всё окружение.
-- Скачивание ciphertext из внешнего S3 и production restore не реализованы;
-  target/passphrase/region/RPO/RTO остаются за владельцем.
-- WAL/PITR и immutable storage не настроены.
-- Проверка restore требует отдельного согласования, если затрагивает
-  staging/production или существующие данные.
+Test fake не является реальным off-site provider. Реальный внешний roundtrip
+не проверен и требует `ARCADE-BACKUP-TARGET-001`.
+
+## 4. Disaster recovery вручную
+
+1. Получить от владельца target URI, passphrase и `key_id` нужной копии;
+2. выбрать **новую** БД, не рабочую;
+3. выполнить `restore.sh` с `--remote-key` или локальным `--file`;
+4. проверить таблицы, миграции и ключевые данные;
+5. переключение production DB, остановка записи и удаление старых данных —
+   только по отдельному решению владельца; скрипт этого не делает.
+
+## 5. Ограничения
+
+- Реальный S3 скачать/восстановить нельзя без owner target/credentials.
+- WAL/PITR, RPO ≤15 мин и RTO ≤4 ч не реализованы.
+- Media/package/секреты не входят в dump и восстанавливаются отдельно.
+- Immutable storage и автоматическая ротация remote copies не настроены.
+- Проверка restore на staging/production требует отдельного согласования.

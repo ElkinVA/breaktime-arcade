@@ -30,6 +30,16 @@ sandbox).
   restore.sh success, `/readyz` ready; ruff/format/mypy clean; no migrations.
   Production target/custody/region/immutable/WAL/PITR/RPO/RTO remain BLOCKED
   in `ARCADE-BACKUP-TARGET-001`. No production/staging/browser claim.
+- **Continuation 2026-11-30:** `BAENC` v1 header/version/key ID, streaming
+  GnuPG via pipe, pre-success `pg_restore --list` validation, private
+  partial → atomic final, conditional S3 put + head/verify/download, stale
+  `RUNNING` cleanup, safe log/error redaction, layered readiness
+  (local/encrypted/remote/restore), production startup backup validation and
+  `restore_backup`/`restore.sh` for explicit non-primary DB with remote
+  download. Real disposable-PostgreSQL roundtrip verified known data through
+  a test-fake target; no real provider was connected. Evidence: **111
+  backup/core targeted tests passed; full fresh-DB gate 1523 passed, 11
+  skipped, 0 failed; ruff/format/mypy clean; Docker build passes.**
   Report: `docs/foundation/ARCADE-BACKUP-OFFSITE-001_REPORT.md`.
 
 ### ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001 (completed 2026-11-29)

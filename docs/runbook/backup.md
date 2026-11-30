@@ -1,10 +1,10 @@
 # Резервное копирование
 
 Нормативная основа: BA-PLAT-4.2 §2.5. Реализованы полный `pg_dump`,
-шифрование at rest и абстракция S3-совместимой доставки. Реальный внешний
-target, WAL/PITR, immutable storage и ежемесячный restore drill остаются
-заблокированы параметрами владельца (`ARCADE-BACKUP-TARGET-001`) и не
-считаются production DR.
+шифрование at rest, проверка PostgreSQL archive, абстракция off-site доставки
+и fail-closed readiness. Реальный внешний target, WAL/PITR, immutable storage
+и production restore drill остаются заблокированы параметрами владельца
+(`ARCADE-BACKUP-TARGET-001`).
 
 ## 1. Ручной бэкап
 
@@ -12,78 +12,104 @@ target, WAL/PITR, immutable storage и ежемесячный restore drill ос
 make backup
 ```
 
-Команда запускает профиль `backup` и `python manage.py backup_run`:
+`run_full_backup` выполняет:
 
-- `pg_dump --format=custom --compress=9` во временный каталог `0700`;
-- при заданной `BACKUP_PASSPHRASE`/`BACKUP_PASSPHRASE_FILE` — шифрование
-  GnuPG symmetric AES-256 (MDC integrity) в `ba-<UTC>.dump.enc`; plaintext
-  удаляется после успешного шифрования;
-- без passphrase — `ba-<UTC>.dump` только если encryption не обязательна;
-- SHA-256 и size записываются в `BackupRun`; файл получает режим `0600`;
-- при заданной `BACKUP_TARGET_URI=s3://bucket/prefix` — загрузка ciphertext
-  через boto3 с `ChecksumAlgorithm=SHA256`, проверка `ContentLength` и
-  обязательная сверка `ChecksumSHA256`;
-- `BACKUP_COMMAND_TIMEOUT_SECONDS` (по умолчанию 3600) ограничивает
-  зависшие `pg_dump`/`pg_restore`/`gpg`, чтобы worker не ждал бесконечно;
-- ротация локальных файлов старше `BACKUP_RETENTION_DAYS`.
+1. `pg_dump --format=custom --compress=9` во временный каталог `0700`;
+2. проверку, что результат читается `pg_restore --list` (обрезанный/битый dump
+   не становится бэкапом);
+3. шифрование GnuPG symmetric AES-256 + обязательный MDC, потоково, во
+   временный `.<name>.partial`-файл;
+4. SHA-256/size и fsync артефакта;
+5. при настроенном target — upload с conditional put и проверкой
+   размера/hash/checksum;
+6. только после всех шагов — атомарное переименование в `ba-<UTC>-<id>.dump.enc`
+   и запись `BackupRun(status=success)`;
+7. ротацию локальных файлов старше `BACKUP_RETENTION_DAYS`.
 
-`BACKUP_ENCRYPTION_REQUIRED`/`BACKUP_UPLOAD_REQUIRED` включают fail-closed:
-production задаёт оба значения жёстко, поэтому отсутствие passphrase или
-target — failed-прогон, а не локальный «успех». В dev/staging upload может
-быть выключен до получения внешнего target; staging всё равно требует
-шифрование.
+При любом сбое: `BackupRun(status=failed)`, partial/final-файл удаляется,
+предыдущая подтверждённая копия не трогается, `remote_uri` не выставляется.
+`RUNNING`-запись, оставшаяся после аварии, по истечении
+`BACKUP_RUNNING_STALE_HOURS` переводится в `failed` и никогда не считается
+бэкапом.
 
-`BACKUP_DIR` не должен быть symbolic link или каталогом, доступным на
-запись группе/другим; иначе прогон fail-closed.
+`BACKUP_ENCRYPTION_REQUIRED`/`BACKUP_UPLOAD_REQUIRED` включают fail-closed.
+Production задаёт оба значения жёстко и не позволяет выключить их через
+скопированный `.env`. `BACKUP_DIR` не должен быть symlink или каталогом,
+доступным на запись группе/другим.
 
-Парольная фраза:
+## 2. Формат артефакта и ключи
 
-- передаётся gpg только через stdin, не через argv/env;
-- `BACKUP_PASSPHRASE_FILE`, если используется, должен быть обычным файлом с
-  режимом `0600` или строже;
-- не выводится в логи, `BackupRun.error_message` и runbook.
+```
+BAENC
+format=1
+key_id=<несекретная метка>
+cipher=gpg-aes256
 
-Не выводить содержимое `.env`, пароль БД, passphrase или S3 credentials.
-`pg_dump` использует `DATABASE_URL`/`POSTGRES_*` из окружения.
-
-## 2. Проверка наличия и целостности
-
-Внутри `web`:
-
-```bash
-docker compose -f compose.yml -f compose.dev-lite.yml exec -T web \
-  python manage.py shell -c "from apps.crm.models.backup import BackupRun; print(list(BackupRun.objects.filter(type='full').order_by('-started_at').values('status','size_bytes','sha256','file_path','remote_uri'))[:5])"
+<ciphertext>
 ```
 
-Ожидается успешная запись с непустыми `size_bytes`, `sha256`, `file_path`;
-для production — также `remote_uri` и `meta.encrypted=true`.
-`/readyz` возвращает 503, если последний завершённый бэкап отсутствует,
-старше `BA_BACKUP_STALE_HOURS`, файл физически отсутствует или не выполнены
-обязательные encryption/upload шаги.
+- `key_id` — несекретная метка (`BACKUP_KEY_ID`, по умолчанию `v1`), а не
+  ключ и не его hash. Она записывается в заголовок и `BackupRun.meta`.
+- Парольная фраза берётся из `BACKUP_PASSPHRASE` или
+  `BACKUP_PASSPHRASE_FILE` (обычный файл, режим не шире `0600`,
+  `O_NOFOLLOW`). Она передаётся gpg через pipe/passphrase-fd, не в argv/env,
+  и не попадает в логи, `BackupRun.error_message`, runbook или Git.
+- GnuPG проверяет MDC/authentication tag; повреждённый ciphertext,
+  неверная фраза, неизвестный `key_id` и неизвестная версия формата дают
+  явный fail. Расшифрованный временный dump удаляется.
+- Ротация: оператор выпускает новый `BACKUP_KEY_ID` и новую passphrase,
+  создаёт новые бэкапы; для восстановления старой копии нужно временно
+  указать её `key_id` и соответствующую passphrase. Материал ключа и
+  custody/rotation procedure — решение владельца, KMS не подключён.
 
-## 3. Восстановление
+## 3. Off-site abstraction
 
-```bash
-make restore-check
-# или напрямую в контейнере:
-docker compose -f compose.yml -f compose.dev-lite.yml exec -T web \
-  /app/infra/scripts/restore.sh
-```
+`BackupTarget` покрывает `upload`, `head`, `verify`, `download`. S3-совместимая
+реализация:
 
-Скрипт безопасно восстанавливает только в отдельную БД `ba_restore_check` и
-не перезаписывает рабочую БД. Подробности — в `restore.md`.
+- использует `BACKUP_TARGET_URI=s3://bucket/prefix` и существующие `S3_*`;
+- не перезаписывает существующий объект (preflight + `IfNoneMatch="*"`);
+- подтверждает `ContentLength` и `ChecksumSHA256`, если провайдер их вернул;
+  при обязательном upload отсутствие подтверждённой checksum — fail;
+- скачивает объект потоково и проверяет ожидаемые size/SHA-256;
+- возвращает URI без credentials/query и не логирует ошибки провайдера с
+  подписанными URL/секретами.
 
-## 4. Ограничения
+Повторный запуск создаёт новый уникальный key; неудачный upload не удаляет
+предыдущую подтверждённую копию. Реальный provider/bucket/region/credentials
+не подключены — это `ARCADE-BACKUP-TARGET-001`.
 
-- Реальный S3 target, регион, credentials, passphrase custody, retention и
-  окно restore drill не предоставлены владельцем.
-- `make backup` не доказывает доставку, пока `BACKUP_TARGET_URI` пуст;
-  production без target и passphrase намеренно fail-closed.
-- WAL-архив/PITR, immutable/object-lock storage, синхронизация медиа и
-  удалённая ротация не реализованы.
-- `restore.sh` восстанавливает локальный ciphertext в `ba_restore_check`,
-  а не скачивает объект из S3 и не заменяет production database.
-- Старые plaintext-дампы, созданные до этого пакета, автоматически не
-  удаляются и не шифруются: это данные, требующие отдельного решения владельца.
-- GnuPG входит в runtime-образ; его отсутствие делает encryption/decryption
-  fail-closed.
+## 4. Readiness
+
+`/readyz` при `BA_BACKUP_CHECK_ENABLED=True` различает:
+
+- `backup_local` — артефакт существует, не пуст, hash совпадает (hash
+  перепроверяется не чаще `BACKUP_READINESS_HASH_TTL_SECONDS`);
+- `backup_remote` — target настроен, объект подтверждён и проверен не позднее
+  `BACKUP_VERIFY_MAX_AGE_HOURS`;
+- `backup_restore` — есть успешный restore-check для этого бэкапа не старше
+  `BACKUP_VERIFY_MAX_AGE_HOURS`;
+- `backup` — общий статус (`ok`/`degraded`).
+
+Production жёстко требует encryption, off-site target и restore verification;
+startup падает с `ImproperlyConfigured`, если target/passphrase/key ID/
+безопасный URI не заданы. `backup=missing` в production не бывает `ready`.
+Dev/staging без target используют явный local-only режим.
+
+## 5. Логи и секреты
+
+`BackupRun.error_message` и логи классифицируют ошибки без passphrase,
+пароля БД, `DATABASE_URL`, S3 access/secret key и signed URL. Дочерние
+`pg_dump`/`pg_restore`/`gpg` получают минимальное окружение; gpg — passphrase
+только через fd. Не выводить содержимое `.env`, ключей и дампов.
+
+## 6. Ограничения
+
+- Реальный S3 target, регион, credentials, passphrase custody, retention,
+  immutability и restore-drill window не предоставлены владельцем.
+- Local-only и test-fake upload не эквивалентны реальному off-site roundtrip.
+- WAL/PITR, immutable/object-lock storage, media/package sync и удалённая
+  ротация не реализованы.
+- Старые plaintext-дампы до этого пакета автоматически не удаляются и не
+  шифруются: это данные, требующие решения владельца.
+- GnuPG обязателен в runtime-образе; его отсутствие — fail-closed.

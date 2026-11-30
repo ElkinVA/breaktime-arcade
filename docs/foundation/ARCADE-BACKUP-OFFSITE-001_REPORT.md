@@ -155,3 +155,35 @@ region/endpoint, credentials or workload identity, passphrase custody and
 rotation, retention/immutability, RPO/RTO and restore-drill window. Only then
 can remote delivery and restore from off-site storage be verified. WAL/PITR
 and immutable storage remain separate P0 DR work.
+
+## 7. Продолжение 2026-11-30 (resume)
+
+- Добавлен versioned `BAENC` v1 header с несекретным `key_id`; GnuPG
+  encrypt/decrypt потоковые через stdin/stdout, passphrase — через pipe
+  (passphrase-fd), не в argv/env/файлах. Неизвестный key ID/версия,
+  повреждённый tag и неверная фраза fail-closed; расшифрованный dump
+  удаляется.
+- `run_full_backup` проверяет `pg_restore --list` до шифрования, пишет
+  приватный partial-артефакт, fsync-ит его и публикует final имя только после
+  успешного upload/проверки; при сбое partial/final удаляются, предыдущая
+  копия сохраняется. Stale `RUNNING` переводится в failed.
+- `BackupTarget` расширен `head/verify/download`; S3 upload не перезаписывает
+  существующий key (`IfNoneMatch="*"`), проверяет size/ChecksumSHA256,
+  download сверяет ожидаемые size/SHA-256. URI не содержит credentials/query.
+- `/readyz` различает local/remote/restore слои; production startup требует
+  target/passphrase/безопасный URI и не позволяет выключить проверку через
+  скопированный `.env`. `backup=missing` не ready.
+- `restore.sh` вызывает `restore_backup` с обязательным `TARGET_DB`; рабочая
+  БД/`postgres`/template запрещены, произвольная существующая цель не
+  перезаписывается; перед DROP/CREATE выполняется `pg_restore --list`;
+  поддержан `--remote-key` через storage abstraction.
+- Реальный disposable-PostgreSQL roundtrip: pg_dump → GnuPG → test-fake
+  upload → download → restore в новую БД → проверка конкретных `Genre`/`User`
+  записей. Test fake не является production off-site storage.
+- Проверки: **111 targeted backup/core tests passed** (включая реальный
+  disposable-PostgreSQL roundtrip с известными записями), full fresh-DB gate
+  **1523 passed, 11 skipped, 0 failed**, ruff/format 568 files, mypy 418,
+  makemigrations no changes, Docker build с build-time `collectstatic` прошёл.
+- Остаются BLOCKED: реальный target/provider/credentials, passphrase custody
+  и rotation procedure владельца, immutable/retention, WAL/PITR, реальный
+  внешний restore drill, RPO/RTO. Production off-site backup не READY.
