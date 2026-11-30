@@ -10,6 +10,29 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-BACKUP-OFFSITE-001 — encrypted backup / restore continuation (2026-12-01)
+
+- **ID:** `ARCADE-BACKUP-OFFSITE-001`.
+- **Результат:** clean branch on verified `origin/main` `b59cc12`, only
+  backup-related changes ported (plus one formatting-only repair of a
+  pre-existing base `ruff format` failure). Streaming GnuPG AES-256/MDC with
+  `BAENC` v1 header/version/key ID; passphrase via env/0600 file and pipe;
+  `pg_restore --list` validation; private partial → atomic final; stale
+  RUNNING failed; conditional S3 put + `head_object(ChecksumMode="ENABLED")`/
+  verify/download with mandatory checksum in off-site mode; full-`BackupRun`-
+  UUID object names; layered fail-closed readiness; production startup
+  validation; `restore_backup`/`restore.sh` to an explicit non-primary DB with
+  remote fetch; explicit legacy raw-GPG local restore; secret redaction.
+- **Проверки:** **83 targeted backup/core tests passed**; real disposable-
+  PostgreSQL roundtrip with known `Genre`/`User` data through a test-fake
+  target; full fresh-DB gate **1415 passed, 18 skipped, 0 failed**;
+  ruff/format/mypy clean; Docker build passes.
+- **Статус:** **IMPLEMENTED (technical continuation); not production-ready;
+  not owner-accepted.** Real target/credentials/custody/immutable storage/
+  WAL/PITR/real external restore and RPO/RTO remain BLOCKED in
+  `ARCADE-BACKUP-TARGET-001`. Test fake is not a real provider.
+  Report: `docs/foundation/ARCADE-BACKUP-OFFSITE-001_REPORT.md`.
+
 ### AUTONOMY-TIMER-001 — permanent autonomous cycle
 
 - **ID:** AUTONOMY-TIMER-001.

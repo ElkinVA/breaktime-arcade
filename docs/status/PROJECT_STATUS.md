@@ -1,9 +1,35 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-27 (autonomous timer activated; CRM/accounts
-browser E2E; player start-error i18n; email reset race; trusted sandbox
-config; owner checkpoint/notifications; autonomy heartbeat auth; player
-submit/restart hardening; LR-3; LR-2b; CI restore).
+**Дата актуализации:** 2026-12-01 (encrypted backup / off-site readiness
+continuation; earlier: autonomous timer activated; CRM/accounts browser E2E;
+player start-error i18n; email reset race; trusted sandbox config; owner
+checkpoint/notifications; autonomy heartbeat auth; player submit/restart
+hardening; LR-3; LR-2b; CI restore).
+
+## 0.0m. Backup encryption / off-site readiness — code continuation 2026-12-01
+
+- **Status: IMPLEMENTED (technical code portion); not production-ready; not
+  owner-accepted.** `ARCADE-BACKUP-OFFSITE-001`, clean branch based on verified
+  `origin/main` `b59cc12`.
+- Implemented streaming GnuPG AES-256/MDC encryption with `BAENC` v1
+  header/version/key ID, passphrase via env/0600 file and pipe, PostgreSQL
+  archive validation, private partial → atomic final commit, stale RUNNING
+  handling, conditional S3 put plus `head_object(ChecksumMode="ENABLED")`/
+  verify/download, full-`BackupRun`-UUID object names, secret redaction,
+  layered fail-closed readiness (local/remote/restore), production startup
+  validation, explicit-DB `restore_backup`/`restore.sh` with remote fetch, and
+  explicit legacy raw-GPG local restore. Legacy artifacts are not counted by
+  readiness or automatic backup selection.
+- Evidence: **83 targeted backup/core tests passed**, including a real
+  disposable-PostgreSQL roundtrip with known `Genre`/`User` values through a
+  test-fake target; full fresh-DB gate **1415 passed, 18 skipped, 0 failed**;
+  ruff/format 543 files, mypy 417 files, JS 47/47, makemigrations no changes,
+  Docker build passes.
+- Remaining BLOCKED (`ARCADE-BACKUP-TARGET-001`): real target/provider/
+  credentials/region, passphrase custody/rotation, immutable retention,
+  RPO/RTO, WAL/PITR and real external restore drill. Test fake is not
+  production off-site storage; no production off-site readiness is claimed.
+- Report: `docs/foundation/ARCADE-BACKUP-OFFSITE-001_REPORT.md`.
 
 ## 0.0l. Autonomous timer activated — 2026-11-27
 
