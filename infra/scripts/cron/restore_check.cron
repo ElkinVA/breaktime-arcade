@@ -1,2 +1,3 @@
 # Ежемесячная проверка восстановления — 1-е число, 04:00 UTC (§2.5).
-0 4 1 * * root cd /app && docker compose -f compose.prod.yml exec -T web python manage.py restore_check >> /var/log/ba-restore-check.log 2>&1
+# Replace /path/to/breaktime-arcade with the checked-out production directory.
+0 4 1 * * root cd /path/to/breaktime-arcade && docker compose -p ba-prod -f compose.yml -f compose.prod.yml --env-file .env.prod exec -T web python manage.py restore_check >> /var/log/ba-restore-check.log 2>&1

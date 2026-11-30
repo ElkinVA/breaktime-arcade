@@ -15,8 +15,10 @@ venv/
 .env
 .env.*
 !.env.example
+!.env.staging.example
 /certs/*
 !/certs/.gitkeep
+/tests/infra/tls-fixture/
 
 # Данные инфраструктуры
 /pgdata/
@@ -54,6 +56,7 @@ Thumbs.db
 creds/staging_basic_auth.txt
 certs/htpasswd
 infra/nginx/staging.conf
+infra/nginx/prod.conf
 # --- локальные артефакты аудита/диагностики (файлы остаются на месте) ---
 ba_audit.sh
 ba_audit_report.txt
@@ -69,7 +72,6 @@ setup-claude-code-deepseek-ubuntu.sh
 creds/
 var/
 .claude/settings.local.json
-!.env.staging.example
 windows/rootCA.pem
 ba_fix_all.sh
 ba_verify.sh

@@ -10,7 +10,8 @@ PYU     := $(COMPOSE) exec -T $(AS_USER) web python
 PYTHON  ?= .venv/bin/python
 
 .PHONY: help env certs staging-up staging-down staging-reset staging-status staging-logs backup restore-check assets lock build up down restart ps logs migrate makemigrations \
-        superuser shell psql test test-fresh e2e e2e-isolated-up e2e-isolated-seed e2e-isolated-run e2e-isolated-down e2e-isolated-status js-check js-test probe-seed probe-clean undercover-seed undercover-live-seed coverage lint fmt types check dump clean clean-caches precommit-install
+        superuser shell psql test test-fresh e2e e2e-isolated-up e2e-isolated-seed e2e-isolated-run e2e-isolated-down e2e-isolated-status js-check js-test probe-seed probe-clean undercover-seed undercover-live-seed coverage lint fmt types check dump clean clean-caches precommit-install \
+        prod-config-check prod-nginx-check prod-env-check-fixture
 
 help:
 > @grep -E '^[a-z-]+:' Makefile | sed 's/:.*//' | sort
@@ -114,8 +115,8 @@ coverage:
 > $(PYU) -m pytest --cov=apps --cov-report=term-missing
 
 lint:
-> $(PYU) -m ruff check apps config tests devcontrol autonomy scripts
-> $(PYU) -m ruff format --check apps config tests devcontrol autonomy scripts
+> $(PYU) -m ruff check apps config tests devcontrol autonomy scripts infra
+> $(PYU) -m ruff format --check apps config tests devcontrol autonomy scripts infra
 
 fmt:
 > $(PYU) -m ruff check --fix apps config tests devcontrol
@@ -156,6 +157,17 @@ clean-caches:
 
 precommit-install:
 > $(PYTHON) -m pre_commit install
+
+# Production configuration checks against the committed fake fixture.
+# These never start services and never touch real secrets.
+prod-config-check:
+> PROD_ENV_FILE=tests/infra/production.fixture ./infra/scripts/production.sh config
+
+prod-nginx-check:
+> PROD_ENV_FILE=tests/infra/production.fixture ./infra/scripts/production.sh check-nginx
+
+prod-env-check-fixture:
+> set -a; . tests/infra/production.fixture; set +a; $(PYTHON) manage.py check --deploy
 
 clean:
 > $(COMPOSE) down --remove-orphans

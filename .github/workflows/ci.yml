@@ -61,8 +61,8 @@ jobs:
           enable-cache: true
       - run: uv sync --frozen
       - run: uv lock --check
-      - run: uv run ruff check apps config tests devcontrol autonomy scripts
-      - run: uv run ruff format --check apps config tests devcontrol autonomy scripts
+      - run: uv run ruff check apps config tests devcontrol autonomy scripts infra
+      - run: uv run ruff format --check apps config tests devcontrol autonomy scripts infra
       - run: uv run mypy
       - run: uv run python manage.py check
       - run: uv run python manage.py makemigrations --check --dry-run
@@ -148,3 +148,36 @@ jobs:
           python-version: "3.14"
       - run: uv lock --check
       - run: docker build --build-arg UV_VERSION=$(uv --version | awk '{print $2}') -t ba/app:ci .
+
+  infra:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.14"
+      - name: Generate disposable TLS certificates
+        run: |
+          mkdir -p tests/infra/tls-fixture/portal tests/infra/tls-fixture/games
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -keyout tests/infra/tls-fixture/portal/privkey.pem \
+            -out tests/infra/tls-fixture/portal/fullchain.pem \
+            -subj "/CN=portal.example.com" \
+            -addext "subjectAltName=DNS:portal.example.com"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -keyout tests/infra/tls-fixture/games/privkey.pem \
+            -out tests/infra/tls-fixture/games/fullchain.pem \
+            -subj "/CN=*.games.example.com" \
+            -addext "subjectAltName=DNS:*.games.example.com,DNS:games.example.com"
+          chmod -R a+r tests/infra/tls-fixture
+      - name: Validate production compose and unpublished data ports
+        run: PROD_ENV_FILE=tests/infra/production.fixture ./infra/scripts/production.sh config
+      - name: Validate production nginx syntax
+        run: PROD_ENV_FILE=tests/infra/production.fixture ./infra/scripts/production.sh check-nginx
+      - name: Validate production Django environment contract
+        run: |
+          set -a
+          . tests/infra/production.fixture
+          set +a
+          uv sync --frozen
+          uv run python manage.py check --deploy

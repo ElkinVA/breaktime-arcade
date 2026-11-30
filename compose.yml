@@ -9,7 +9,8 @@ x-app: &app
       NODE_IMAGE: ${NODE_IMAGE:-node:22-bookworm-slim}
       UV_VERSION: ${UV_VERSION:?задайте UV_VERSION в .env (make env)}
   restart: unless-stopped
-  env_file: [.env]
+  # Dev keeps .env; the production overlay points APP_ENV_FILE at .env.prod.
+  env_file: ["${APP_ENV_FILE:-.env}"]
   user: "10001:10001"
   security_opt: ["no-new-privileges:true"]
   cap_drop: ["ALL"]
@@ -147,6 +148,9 @@ services:
     # interpolation still reads .env/.env.staging for these named variables.
     environment:
       DJANGO_SETTINGS_MODULE: "${DJANGO_SETTINGS_MODULE:-config.settings.prod}"
+      # This role is deliberately secretless (no DB/mail/S3 credentials), so
+      # production settings validation exempts it from secret requirements.
+      BA_RUNTIME_ROLE: "zip-worker"
       # Fixed to the isolated broker; never follows the shared .env value.
       CELERY_BROKER_URL: "redis://redis-zip:6379/0"
       RUN_MIGRATIONS: "0"

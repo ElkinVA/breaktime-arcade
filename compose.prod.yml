@@ -1,0 +1,107 @@
+# compose.prod.yml — production overlay for compose.yml (§2.5, §2.20).
+#
+# This file is not a standalone stack. Always run it together with the base:
+#   ./infra/scripts/production.sh <config|check-env|up|down|status|logs>
+# or explicitly:
+#   docker compose -p ba-prod -f compose.yml -f compose.prod.yml \
+#     --env-file .env.prod <command>
+#
+# APP_ENV_FILE (set in .env.prod) points the base app services at .env.prod.
+# No secret value is stored here; production fails closed when the environment
+# contract is missing or unsafe (config/settings/production_validation.py).
+#
+# Enabled by default: web, worker, zip-worker, browser-autotest, nginx, db,
+# redis-cache, redis-broker, redis-zip, redis-throttle and zip-volume-init.
+# The production script adds `--profile beat` so the scheduler is included.
+# backup/restore-check stay behind their explicit profiles; mailpit and all
+# other dev-only components are absent.
+
+services:
+  web:
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      BA_RUNTIME_ROLE: web
+      DEBUG: "False"
+      RUN_MIGRATIONS: "1"
+      RUN_COLLECTSTATIC: "1"
+    networks: [internal, edge, autotestnet, proxy]
+    healthcheck:
+      # Readiness, not just process liveness: DB, cache, broker and i18n seed.
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+
+  worker:
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      BA_RUNTIME_ROLE: worker
+      DEBUG: "False"
+
+  beat:
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      BA_RUNTIME_ROLE: beat
+      DEBUG: "False"
+
+  backup:
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      BA_RUNTIME_ROLE: maintenance
+      DEBUG: "False"
+
+  restore-check:
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      BA_RUNTIME_ROLE: maintenance
+      DEBUG: "False"
+
+  nginx:
+    # Pin the same audited digest used by dev-lite; never a floating tag.
+    image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    ports:
+      - "${PROD_HTTP_PORT:-80}:8080"
+      - "${PROD_HTTPS_PORT:-443}:8443"
+    # nginx reaches Django only over the dedicated proxy network; it is not
+    # attached to the database/cache network. The proxy subnet is the only
+    # network trusted for X-Forwarded-For (TRUSTED_PROXY_IPS=PROXY_SUBNET).
+    networks: !override [edge, proxy, autotestnet]
+    volumes:
+      - ./infra/nginx/prod.conf:/etc/nginx/nginx.conf:ro
+      - ${TLS_CERT_DIR:?TLS_CERT_DIR is required}:/etc/nginx/certs:ro
+    # Resolve the public host to the local listener so the TLS healthcheck
+    # verifies the operator certificate and the full proxy chain.
+    extra_hosts:
+      - "${PROD_DOMAIN}:127.0.0.1"
+    healthcheck:
+      # Both listeners plus a real TLS request through nginx to Django. The
+      # certificate must be valid for PROD_DOMAIN (public CA).
+      test:
+        [
+          "CMD-SHELL",
+          "nc -z -w 3 127.0.0.1 8080 && nc -z -w 3 127.0.0.1 8443 && wget -q -O /dev/null https://${PROD_DOMAIN}:8443/healthz",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  db:
+    # Pin PostgreSQL by digest for production; dev-lite already uses this one.
+    image: postgres:18@sha256:b9f6b8ff03b62f3cfd9d9ba3fe56226a9991c79d3fb46fd46536263bf02be553
+
+networks:
+  # Dedicated nginx <-> web network. Only these two services attach to it, so
+  # trusting this subnet for X-Forwarded-For cannot expose client IP spoofing
+  # from other containers.
+  proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${PROXY_SUBNET:?PROXY_SUBNET is required}

@@ -18,6 +18,7 @@ COMPOSE_FILES = (
 
 ZIP_WORKER_ENV = {
     "DJANGO_SETTINGS_MODULE": "${DJANGO_SETTINGS_MODULE:-config.settings.prod}",
+    "BA_RUNTIME_ROLE": "zip-worker",
     "CELERY_BROKER_URL": "redis://redis-zip:6379/0",
     "RUN_MIGRATIONS": "0",
     "RUN_COLLECTSTATIC": "0",
@@ -60,8 +61,20 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+class _ComposeLoader(yaml.SafeLoader):
+    """SafeLoader with the Compose merge tags used by compose.prod.yml."""
+
+
+def _compose_override(loader: Any, node: Any) -> Any:
+    return loader.construct_sequence(node, deep=True)
+
+
+_ComposeLoader.add_constructor("!override", _compose_override)
+_ComposeLoader.add_constructor("!reset", _compose_override)
+
+
 def _load(name: str) -> dict[str, Any]:
-    return yaml.safe_load((ROOT / name).read_text(encoding="utf-8"))
+    return yaml.load((ROOT / name).read_text(encoding="utf-8"), Loader=_ComposeLoader)
 
 
 def _default(value: str) -> str:
@@ -125,7 +138,12 @@ def test_zip_worker_env_defaults_match_settings() -> None:
     environment = _load("compose.yml")["services"]["zip-worker"]["environment"]
 
     for name, value in ZIP_WORKER_ENV.items():
-        if name in {"RUN_MIGRATIONS", "RUN_COLLECTSTATIC", "ZIP_QUOTA_STATE_ROOT"}:
+        if name in {
+            "RUN_MIGRATIONS",
+            "RUN_COLLECTSTATIC",
+            "ZIP_QUOTA_STATE_ROOT",
+            "BA_RUNTIME_ROLE",
+        }:
             continue
         if name == "DJANGO_SETTINGS_MODULE":
             assert _default(value) == "config.settings.prod"
