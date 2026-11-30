@@ -7,14 +7,14 @@
 игры и Live Room; изолированный browser E2E ранее прошёл 59/59. Однако
 публичный запуск блокируют: отсутствие legal/consent-страниц и утверждённых
 текстов, пустые production compose/nginx (0 байт), отсутствие production
-backup/DR и monitoring, реального email-провайдера, незавершённый owner-flow
+backup/DR (код шифрования готов, внешний target отсутствует) и monitoring, реального email-провайдера, незавершённый owner-flow
 обновления опубликованной игры и scheduled publish, неутверждённый состав
 релизных игр и отсутствие финального staging/current-HEAD gate. AI HQ
 заморожен до приёмки сайта. Точные P0/P1, вопросы владельцу и следующий READY
 task — ниже.
 
-**Date:** 2026-11-29. **Audited HEAD:** `127e1db` (local `main`; no active
-orchestrator run during the audit; timer paused for the audit). **Normative
+**Date:** 2026-11-30. **Audited HEAD:** `662e513` (local `main`; timer paused
+for this P0 package; no active orchestrator run). **Normative
 basis:** BA-PLAT-4.2 (12.11.2026), BA-GAME-2.2, BA-SDK-1.1, BA-ENV-1.1.
 **Scope:** the public Breaktime Arcade website and its owner workflow. AI
 Headquarters expansion is explicitly out of scope until this plan is accepted
@@ -49,7 +49,7 @@ Readiness summary:
 | i18n | EN/RU complete; DE/NL/FR/ES fallback | P1 product decision |
 | Accessibility/responsive | Targeted E2E green; formal WCAG/EN 301 549 audit absent | P1/P2 |
 | Security code | Strong deny-by-default/CSRF/CSP/2FA/ZIP isolation at code level | P1 hardening |
-| Backup/DR/monitoring | Production backup/DR/monitoring not implemented; dev readyz degraded | P0 |
+| Backup/DR/monitoring | Backup encryption/upload/restore code and fail-closed readiness implemented; no real external target, WAL/PITR or monitoring destination | P0 external |
 | Production deployment | `compose.prod.yml` and `infra/nginx/prod.conf.j2` are 0 bytes; no domains/TLS/proxy facts | P0 external |
 | Final QA | Latest isolated browser suite 59/59 at an earlier checkpoint; not re-run at current HEAD/staging | P0/1 |
 
@@ -93,7 +93,7 @@ PARTIAL claim is treated as current without code.
 |---|---|---|---|---|
 | P0-LEGAL-001 | Legal/static content subsystem is not implemented. `apps/content/models/legal.py`, `services/legal.py`, `apps/content/urls.py`, `views.py` are empty; `/en/legal/terms/` and `/en/legal/privacy/` return 404; registration links point to `/legal/terms/` and `/legal/privacy/` with no language prefix or route; footer deliberately omits legal links. Terms/Privacy versions are settings default `"draft"`. | `apps/content/models/legal.py`, `apps/content/urls.py`, `apps/content/views.py`, `apps/accounts/templates/accounts/register.html:15-16`, `config/settings/base.py:186-189`, live 404 | **Owner/legal text + internal implementation** | Versioned Terms/Privacy/Cookie/Rules pages in all launched languages, CRM-editable, consent versions recorded, legal review recorded. No launch before approved texts. |
 | P0-PROD-001 | No production stack/config: `compose.prod.yml` 0 bytes, `infra/nginx/prod.conf.j2` 0 bytes, production portal/game server blocks, TLS, domains, trusted proxy CIDRs and XFF policy absent; `infra/scripts/cron/backup.cron` references the missing compose file. | file sizes; `docs/risks/RISK_REGISTER.md` R-075; security audit | **Owner infrastructure facts + internal config** | Renderable production compose + nginx; TLS/domain/proxy parameters supplied; `nginx -t`/config tests; staged launch verification. Do not invent domains/CIDRs. |
-| P0-BACKUP-001 | Production backup/DR is not implemented: `BACKUP_TARGET_URI`/`BACKUP_PASSPHRASE` are unused, dumps are local/unencrypted, `restore.sh` is empty, no off-site copy, WAL/PITR or monthly restore drill. Dev `/readyz` was repaired by a real backup and missing/stale backup now fails readiness when checking is enabled; production target/passphrase and DR evidence remain absent. | `apps/crm/services/backup.py`, `infra/scripts/restore.sh` (0 bytes), `infra/scripts/gen_dev_env.sh:58-59`, `apps/core/health.py` | **Internal code + owner target/passphrase** | Encrypted backup at rest, off-site upload, tested restore/restore-check, missing/stale backup fails readiness, RPO/RTO evidence. No production data in tests. |
+| P0-BACKUP-001 | **Code part implemented 2026-11-30:** full backups encrypt at rest with GnuPG AES-256/MDC (`BACKUP_PASSPHRASE` or a 0600 file), support S3-compatible upload via boto3 with size/optional checksum verification, record encrypted/remote metadata, fail closed when production encryption/upload is required, ignore incomplete artifacts for `/readyz`, and restore encrypted dumps through a non-empty `restore.sh` into `ba_restore_check`. **Not production-ready:** no real external target, passphrase custody, region, immutable storage, WAL/PITR, media sync, remote-download restore, RPO/RTO or restore drill; these remain owner-blocked. | `apps/crm/services/backup.py`, `backup_crypto.py`, `backup_remote.py`, `infra/scripts/restore.sh`, `config/settings/prod.py`, tests; dev live backup/restore evidence | **Internal code done; owner target/passphrase + DR evidence B** | Real `BACKUP_TARGET_URI`, passphrase custody, region, retention/RPO/RTO, immutable storage, successful restore from the external copy; missing/stale/incomplete backup fails readiness; no production data in tests. |
 | P0-MON-001 | Monitoring/alerting is absent: `infra/monitoring/prometheus.yml` and `alerts.yml` are 0 bytes; Sentry is optional and DSN empty; throttle fail-open has no external alert. | file sizes; `config/settings/prod.py:39-47`; R-075 | **Owner destination + internal templates** | Metrics/alerts template, real destination configured by owner, fail-open alert tested; no claim before delivery. |
 | P0-EMAIL-001 | Transactional email provider is not configured: production settings require `EMAIL_HOST/USER/PASSWORD`/From but no provider/SPF/DKIM/DMARC/bounce webhook exists. Password reset/verification cannot work in production. | `config/settings/prod.py:23-35`; owner action B2 | **Owner provider + internal bounce flow** | Real EU provider, deliverability, bounce handling, staging mail-sandbox E2E for verification/reset. |
 | P0-UPDATE-001 | Owner cannot update a published game through the required ZIP flow. `V_PUBLISHED_UPDATE_BLOCKED` intentionally blocks import from mutating published/hidden/archived rows until draft isolation §4.1; the normal §2.14.6 update path is therefore unavailable. | `apps/pipeline/services/importer.py:80,361-370,476-482`; `FIRST_WORKING_VERSION.md` | **Owner schema/design decision + internal implementation** | Version-scoped draft isolation, diff/conflict flow, update E2E preserving records/ratings/storage and rollback. Do not bypass the guard. |
@@ -112,6 +112,7 @@ PARTIAL claim is treated as current without code.
 | P1-READYZ-001 | **Done for readiness semantics:** missing/stale backup now returns 503 when backup checking is enabled; the actual dev backup ran successfully and live `/readyz` is ready. Production off-site/encrypted backup remains P0. | `apps/core/health.py`; `tests/unit/test_quality_002.py`; live `/readyz`. |
 | P1-PAGES-001 | **Public route + sitemap implemented:** `ContentPage` has `/<lang>/pages/<slug>/` view, template, language fallback, canonical/hreflang and integration tests; published pages translated into a language are included in that language's sitemap (untranslated fallbacks are not indexed). Content itself (about/help) still needs owner/CRM data; legal versioning/pages remain P0. | `apps/content/views.py`, `urls.py`, `page.html`; `apps/core/sitemap.py`; `tests/integration/test_content_pages.py`, `test_seo_sitemap.py`. |
 | P1-ANALYTICS-001 | CRM analytics aggregates existing records, but the spec's `AnalyticsEvent` raw event/partition/90-day retention pipeline is absent (`apps/analytics/models` empty, no migrations). Decide if internal analytics is launch-required and implement it safely. | §2.18; `apps/analytics`; CRM template exists. |
+| P1-CRM-BROWSER-001 | The real-view CRM publish/rollback integration test is completed, but it is **not browser E2E**: it does not drive the wizard upload UI, step-up form, recovery/rollback UI, or browser navigation. `ARCADE-E2E-CRM-PUBLISH-BROWSER-001` was attempted and blocked after a pytest failure; it is not done. | `tests/integration/test_crm_wizard.py`; `ARCADE-E2E-CRM-PUBLISH-BROWSER-001` state; master plan §2.5 | **Internal (P1, after P0 A)** | Playwright scenario with real staff login/step-up, ZIP upload through the browser, publish, public runtime check, rollback/recovery, and teardown; no view-level-only claim. |
 | P1-A11Y-001 | Targeted accessibility E2E exists, not a formal WCAG 2.2 AA / EN 301 549 audit of public, account, CRM and game screens. | Spec §2.7; card report. |
 | P1-PERF-001 | Spec performance budgets (TTFB/LCP/INP/CLS, catalog HTML, S1–S4 on staging) were not measured on staging; only local/isolated evidence. | §2.7; staging absent. |
 | P1-STAGING-001 | No live staging run; `.env.staging` presence is contradictory in docs; browser autotest gate disabled in staging; insufficient RAM historically. | `config/settings/staging.py`; `FIRST_WORKING_VERSION.md`. |
@@ -201,9 +202,12 @@ Actual evidence at audit time:
 - **P0 current verification** — current-HEAD fresh Python gate: green
   (1487 passed, 21 skipped); the CRM view journey is completed with independent
   review/security ACCEPT.
-- **P0-BACKUP-001 (code part)** — encryption at rest, upload abstractions,
-  fail-closed readiness, restore-check and tests can be implemented with
-  environment-provided target/passphrase; the actual target remains B.
+- **P0-BACKUP-001 (code part)** — **implemented 2026-11-30:** encryption at
+  rest, S3 upload abstraction, fail-closed readiness, encrypted restore-check
+  and `restore.sh`, plus roundtrip tests. The real target/passphrase custody,
+  immutable storage, WAL/PITR, remote-download restore and RPO/RTO remain
+  owner-blocked (`ARCADE-BACKUP-TARGET-001`); production off-site backup is not
+  claimed.
 - **P0-MON-001 (code part)** — metric/alert templates and fail-open counter
   export can be implemented; the external destination/SLO remains B.
 - **P0-PROD-001 (template part)** — parameterized production compose/nginx
@@ -322,15 +326,40 @@ security **ACCEPT** (minor wording/public-client notes fixed). No browser E2E
 is claimed. Report:
 `docs/foundation/ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001_REPORT.md`.
 
-**Next READY: `ARCADE-BACKUP-OFFSITE-001` — encrypted off-site backup and
-restore readiness.**
+**`ARCADE-BACKUP-OFFSITE-001` — code portion COMPLETED 2026-11-30.**
+Encrypted-at-rest full backups, safe passphrase handling (env or 0600 file,
+stdin only), S3-compatible upload abstraction via boto3, size/checksum verification, fail-closed required encryption/upload, encrypted
+restore-check through a non-empty `restore.sh`, and roundtrip/corruption/
+no-secret tests are implemented. Live dev evidence: encrypted artifact
+`364706` bytes, `restore_check` success, `restore.sh` success, `/readyz`
+ready. Report:
+`docs/foundation/ARCADE-BACKUP-OFFSITE-001_REPORT.md`.
+Production off-site delivery is **not** claimed: the owner target,
+passphrase custody, region, immutable storage, WAL/PITR, remote-download
+restore, RPO/RTO and restore drill remain blocked in
+`ARCADE-BACKUP-TARGET-001`.
 
-- Category A code portion: encryption at rest using an env-provided
-  passphrase, S3-compatible upload abstraction via existing `boto3`,
-  fail-closed required-backup semantics, restore script/roundtrip tests.
-- Category B remains: real target URI, passphrase custody, region, retention,
-  RPO/RTO and restore-drill window (`ARCADE-BACKUP-TARGET-001`).
-- Tests use temporary dirs and mocked transport; no production data/secrets,
-  no claim of remote delivery until the owner supplies the target.
-- Do not start AI HQ tasks; the next website queue is the backup A task, then
-  monitoring templates and the remaining safe P1 coverage tasks.
+**Next safe P0 category A (after this package):**
+`ARCADE-MONITORING-TEMPLATES-001` and `ARCADE-PROD-CONFIG-TEMPLATES-001` —
+internal, parameterized templates and validation tests without inventing
+domains, IPs, credentials or alert destinations.
+
+- `ARCADE-MONITORING-TEMPLATES-001` acceptance: non-empty valid YAML
+  `prometheus.yml`/`alerts.yml` with no external destination/DSN/on-call
+  value; a deny-by-default (staff or internal-token) no-store metrics view
+  exposing the existing `throttle_failure_counts()` with only
+  `scope,error,fail_closed`; a fail-open alert rule referencing that metric
+  with a documented SLO placeholder; tests for anonymous/regular-user denial,
+  exact serialization, YAML parse and required jobs/labels. External alert
+  delivery remains `ARCADE-MONITORING-DESTINATION-001` (BLOCKED).
+- `ARCADE-PROD-CONFIG-TEMPLATES-001` acceptance: non-empty parameterized
+  `compose.prod.yml` and `infra/nginx/prod.conf.j2` modeled on staging;
+  placeholders for domains/TLS/proxy CIDRs/credentials and no invented
+  values; tests render from a minimal env fixture, parse compose YAML, assert
+  portal/game/trusted-proxy blocks and guard against 0-byte release
+  placeholders. Real topology remains `ARCADE-PRODUCTION-TOPOLOGY-001`
+  (BLOCKED).
+- Browser CRM publish/recovery `ARCADE-E2E-CRM-PUBLISH-BROWSER-001` is P1 and
+  remains BLOCKED; do not substitute the completed view-level test.
+- `ARCADE-TESTDB-REUSE-SEED-RELIABILITY-001` is P2/Minor and must not run
+  before the P0 A items above.

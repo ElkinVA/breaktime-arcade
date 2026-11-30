@@ -1,6 +1,37 @@
 # NOW — Breaktime Arcade
 
-**Дата:** 2026-11-29
+**Дата:** 2026-11-30
+
+## Encrypted backup / restore readiness — code completed 2026-11-30
+
+- **Status: IMPLEMENTED (technical code portion); not production-ready; not
+  owner-accepted.** `ARCADE-BACKUP-OFFSITE-001`.
+- Implemented GnuPG AES-256/MDC encryption at rest, passphrase via env or a
+  `0600` file passed only on stdin, boto3 S3 upload abstraction with
+  size/checksum verification, fail-closed required encryption/upload in
+  production, incomplete/missing artifact rejection for `/readyz`, encrypted
+  restore-check and a non-empty `infra/scripts/restore.sh` that restores only
+  to `ba_restore_check`.
+- Evidence: **42 targeted tests passed**; live dev encrypted backup
+  (`ba-20261129T234923Z.dump.enc`, 364706 bytes, mode 0600), `restore_check`
+  success, `restore.sh` success, both live `/readyz` probes `ready` with
+  `backup: ok`; `make backup`/`make restore-check` also succeeded with a fresh
+  365282-byte encrypted artifact; ruff/format 563 files, mypy 416, JS 47/47,
+  no migrations. Full fresh-DB gate is recorded below after completion.
+Full fresh-DB gate (`make test-fresh`): **1506 passed, 21 skipped, 1 warning, exit 0, 1302.79 s**.
+- Independent code review and security audit returned **accept**; security
+  majors (pool-safe lock, working-DB target guard) and minor secret/env,
+  cleanup, checksum and timeout findings were fixed. Remaining limitations
+  are in the report; no production target/DR claim.
+- No real S3 target, passphrase custody/rotation, region, immutable storage,
+  WAL/PITR, remote-download restore, RPO/RTO or drill exists. Those are
+  **BLOCKED** in `ARCADE-BACKUP-TARGET-001`; do not claim production off-site
+  backup ready.
+- Report: `docs/foundation/ARCADE-BACKUP-OFFSITE-001_REPORT.md`.
+- The autonomous timer was paused (not disabled/deleted) before this manual
+  P0 package so it could not start `ARCADE-TESTDB-REUSE-SEED-RELIABILITY-001`
+  or another non-P0 READY task. Queue and the failed CRM-write worktree are
+  preserved. Re-enable only after the P0 A queue is reoriented.
 
 ## CRM publish integration — completed 2026-11-29
 
@@ -17,8 +48,10 @@
   fixed). No browser E2E is claimed; ZIP extraction uses the established
   inline worker fixture.
 - Report: `docs/foundation/ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001_REPORT.md`.
-- Next READY: `ARCADE-BACKUP-OFFSITE-001` (category A code portion); owner
-  target/passphrase remain blocked category B.
+- Next safe category-A work: `ARCADE-MONITORING-TEMPLATES-001` and
+  `ARCADE-PROD-CONFIG-TEMPLATES-001` (parameterized templates/tests only);
+  external destinations/topology remain owner-blocked. Browser-level CRM
+  publish/recovery is `ARCADE-E2E-CRM-PUBLISH-BROWSER-001`, not done.
 
 ## STRATEGIC CORRECTION — website first, AI HQ second
 
@@ -53,13 +86,12 @@
 - Current-HEAD full fresh-DB gate: **1487 passed, 21 skipped, exit 0,
   1228.19 s**. The reuse-db gate retains two false failures from missing
   `i18n.0021` test data; this is a P2 test-infrastructure issue.
-- `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001` is completed with reviewer and
-  security ACCEPT. Next category-A work `ARCADE-BACKUP-OFFSITE-001`
-  (encrypted off-site backup code/tests; real target/passphrase remain
-  owner-provided) is now **RUNNING** (timer-triggered at 21:45:28 MSK).
-  Queue: **55 COMPLETED / 19 BLOCKED / 1 RUNNING**. No new AI HQ features,
-  throttle experiments or automatic unrelated READY consumption while the
-  website plan is active.
+- `ARCADE-BACKUP-OFFSITE-001` code portion is **COMPLETED**; production
+  target/DR remains BLOCKED in `ARCADE-BACKUP-TARGET-001`. The timer is paused
+  (not deleted) to prevent unrelated READY consumption while P0 A work is
+  chosen. Queue state at pause: **55 COMPLETED / 25 BLOCKED / 2 READY**, no
+  RUNNING task; the failed CRM-write worktree is preserved. No new AI HQ
+  features, throttle experiments or automatic unrelated READY consumption.
 
 ## Real logging handler failure — implemented 2026-11-29
 

@@ -488,6 +488,20 @@ CRM_STEP_UP_TTL_SECONDS = env_int("CRM_STEP_UP_TTL_SECONDS", 15 * 60)
 
 # --- Резервное копирование (§2.5) --------------------------------------
 BACKUP_DIR = env("BACKUP_DIR", "/app/var/backups")
+BACKUP_PASSPHRASE = env("BACKUP_PASSPHRASE", "")
+BACKUP_PASSPHRASE_FILE = env("BACKUP_PASSPHRASE_FILE", "")
+BACKUP_TARGET_URI = env("BACKUP_TARGET_URI", "")
+# Production overrides both to True; dev/staging keep explicit local mode
+# until the owner supplies an off-site target.
+BACKUP_ENCRYPTION_REQUIRED = env_bool("BACKUP_ENCRYPTION_REQUIRED", False)
+BACKUP_UPLOAD_REQUIRED = env_bool("BACKUP_UPLOAD_REQUIRED", False)
+# A hung pg_dump/pg_restore/gpg must fail the run instead of blocking a worker
+# forever. One hour is a safety bound, not an RTO target.
+BACKUP_COMMAND_TIMEOUT_SECONDS = env_int("BACKUP_COMMAND_TIMEOUT_SECONDS", 3600)
+S3_ENDPOINT = env("S3_ENDPOINT", "")
+S3_REGION = env("S3_REGION", "")
+S3_ACCESS_KEY = env("S3_ACCESS_KEY", "")
+S3_SECRET_KEY = env("S3_SECRET_KEY", "")
 
 # --- ZIP extraction worker (BA-ZIP-WORKER-001) --------------------------
 # uploads: written by web (source ZIP + CANCEL), read-only in zip-worker.

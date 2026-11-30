@@ -1,8 +1,9 @@
 # TASK_HISTORY — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-29 (Live Room throttling residuals and WSL
-autonomy-unit diagnosis; earlier: CRM browser E2E, accounts browser E2E,
-player start-error i18n, email reset race, trusted sandbox).
+**Дата актуализации:** 2026-11-30 (encrypted backup code portion; earlier:
+Live Room throttling residuals and WSL autonomy-unit diagnosis; CRM browser
+E2E, accounts browser E2E, player start-error i18n, email reset race, trusted
+sandbox).
 Хронология подтверждённых работ и аудитов. Запись не является приёмкой.
 Точные даты ранних работ в постоянных файлах не зафиксированы; ниже указано
 «дата не зафиксирована», а не выдуманная дата. Статусы: `COMPLETED`,
@@ -10,6 +11,26 @@ player start-error i18n, email reset race, trusted sandbox).
 `NOT_ACCEPTED`.
 
 ## 1. Записи работ
+
+### ARCADE-BACKUP-OFFSITE-001 (code portion completed 2026-11-30)
+
+- **ID:** `ARCADE-BACKUP-OFFSITE-001`.
+- **Результат:** полный бэкап шифруется at rest через GnuPG AES-256/MDC;
+  passphrase — env или файл `0600`, только stdin; добавлена boto3
+  S3-абстракция с проверкой размера/checksum; `prod.py` жёстко требует
+  encryption+upload; `/readyz` не учитывает incomplete/missing artifact;
+  `restore_check` расшифровывает и проверяет plaintext SHA-256; непустой
+  `infra/scripts/restore.sh` восстанавливает только в `ba_restore_check`.
+  Реальный external target не использовался.
+- **Статус:** **IMPLEMENTED (technical code portion); not production-ready;
+  not owner-accepted.** Targeted 42 passed; full fresh-DB gate (`make
+  test-fresh`): **1506 passed, 21 skipped, 1 warning, exit 0, 1302.79 s**;
+  live dev encrypted backup
+  (`ba-20261129T234923Z.dump.enc`, 364706 bytes, mode 0600), restore-check and
+  restore.sh success, `/readyz` ready; ruff/format/mypy clean; no migrations.
+  Production target/custody/region/immutable/WAL/PITR/RPO/RTO remain BLOCKED
+  in `ARCADE-BACKUP-TARGET-001`. No production/staging/browser claim.
+  Report: `docs/foundation/ARCADE-BACKUP-OFFSITE-001_REPORT.md`.
 
 ### ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001 (completed 2026-11-29)
 
@@ -26,7 +47,7 @@ player start-error i18n, email reset race, trusted sandbox).
   fresh-DB gate 1487 passed/21 skipped/exit 0 (1228.19 s); ruff/format 560,
   mypy 414, JS 47/47, makemigrations no changes. No browser E2E claim.
   Report: `docs/foundation/ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001_REPORT.md`.
-  Next READY: `ARCADE-BACKUP-OFFSITE-001`.
+  Next code portion: `ARCADE-BACKUP-OFFSITE-001` (now completed technical).
 
 ### ARCADE-WEBSITE-COMPLETION-001 (strategic reorientation, 2026-11-29)
 

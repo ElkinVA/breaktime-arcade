@@ -36,6 +36,13 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL")
 
 BA_CSP_DIRECTIVES["img-src"] = f"'self' data: {env('CDN_BASE_URL')}".strip()  # noqa: F405
 
+# Production DR is fail-closed: a local plaintext dump is not a completed
+# backup. Do not make these settings env-overridable: a copied .env must not be
+# able to turn off encryption or off-site delivery. The owner supplies the
+# target/passphrase (ARCADE-BACKUP-TARGET-001).
+BACKUP_ENCRYPTION_REQUIRED = True
+BACKUP_UPLOAD_REQUIRED = True
+
 SENTRY_DSN = env("SENTRY_DSN")
 if SENTRY_DSN:
     sentry_sdk.init(

@@ -1,10 +1,36 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-29 (card experience and LR-3 option B;
-product completion mode; Platform Integration Baseline; autonomous timer
-stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
-trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
-auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
+**Дата актуализации:** 2026-11-30 (encrypted backup code portion; earlier:
+card experience, CRM/accounts browser E2E, player start-error i18n, email
+reset race, trusted sandbox config, owner checkpoint/notifications, autonomy
+heartbeat auth, LR-3, LR-2b, CI restore).
+
+## 0.0zb. Backup encryption / off-site readiness — code completed 2026-11-30
+
+- **Status: IMPLEMENTED (technical code portion); not production-ready; not
+  owner-accepted.** `ARCADE-BACKUP-OFFSITE-001`.
+- Added GnuPG AES-256/MDC encryption at rest (plaintext removed), safe
+  passphrase handling via env or a `0600` file/stdin, boto3 S3 upload
+  abstraction with size/checksum verification, production fail-closed
+  encryption/upload requirements, incomplete/missing artifact rejection in
+  `/readyz`, encrypted restore-check and a non-empty `restore.sh` restoring
+  only to `ba_restore_check`.
+- Evidence: **42 targeted tests passed**; live dev encrypted backup
+  (`ba-20261129T234923Z.dump.enc`, 364706 bytes, mode 0600), `restore_check`
+  success, `restore.sh` success, both live `/readyz` probes ready with
+  `backup: ok`; `make backup`/`make restore-check` succeeded with a fresh
+  365282-byte artifact; ruff/format 563 files, mypy 416, JS 47/47,
+  makemigrations no changes.
+Clean full fresh-DB gate (`make test-fresh`): **1506 passed, 21 skipped, 1 warning, exit 0, 1302.79 s**.
+- Independent `code-reviewer` and `security-auditor` returned **accept**;
+  security majors (pool-safe advisory lock and working-DB target guard) were
+  fixed, along with child-env secret stripping, checksum enforcement and
+  timeout/cleanup hardening. Residual DR limitations are listed in the report.
+- Remaining BLOCKED (`ARCADE-BACKUP-TARGET-001`): real target/credentials/
+  region, passphrase custody/rotation, immutable storage, WAL/PITR,
+  remote-download restore, RPO/RTO and restore drill. No production off-site
+  delivery is claimed.
+- Report: `docs/foundation/ARCADE-BACKUP-OFFSITE-001_REPORT.md`.
 
 ## 0.0za. CRM publish integration — completed 2026-11-29
 
@@ -22,7 +48,8 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   wording/public-client findings fixed). No browser E2E claim; inline ZIP
   fixture is test-only.
 - Report: `docs/foundation/ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001_REPORT.md`.
-  Next READY: `ARCADE-BACKUP-OFFSITE-001`.
+  Next code portion `ARCADE-BACKUP-OFFSITE-001` is completed below; browser
+  publish/recovery remains `ARCADE-E2E-CRM-PUBLISH-BROWSER-001` (not done).
 
 ## 0.0z. Website completion priority — strategic correction 2026-11-29
 
@@ -57,11 +84,11 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   exit 0, 1228.19 s**. The reuse-db gate still has two false card failures
   from missing `i18n.0021` seed data; that is a P2 test-infrastructure
   reliability item, not a product failure.
-- Queue: **55 COMPLETED / 19 BLOCKED / 1 RUNNING**. The next category-A task
-  `ARCADE-BACKUP-OFFSITE-001` started timer-triggered at 21:45:28 MSK; the
-  prior non-website eventLog, accounts-E2E and rating-E2E tasks were deferred,
-  not deleted. No AI HQ expansion, automatic unrelated READY consumption, or
-  rate changes.
+- Queue at P0 backup pause: **55 COMPLETED / 25 BLOCKED / 2 READY**, no
+  RUNNING task. The timer is paused (not deleted); the failed CRM-write
+  worktree is preserved. `ARCADE-BACKUP-OFFSITE-001` code portion is
+  completed; production target/DR remains BLOCKED. No AI HQ expansion,
+  automatic unrelated READY consumption, or rate changes.
 
 ## 0.0y. Real logging handler failure — implemented 2026-11-29
 

@@ -11,6 +11,17 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## ARCADE-BACKUP-OFFSITE-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Закрыть code-часть §2.5: encryption at rest, safe passphrase handling, S3 upload abstraction, incomplete/corrupt behavior, fail-closed readiness, encrypted restore via `restore.sh`, roundtrip tests, no secrets in logs/repo |
+| Область | `apps/crm/services/backup.py`, `backup_crypto.py`, `backup_remote.py`, settings, `infra/scripts/restore.sh`, tests/docs; schema/rates/permissions/CSRF/CSP unchanged |
+| Итоговый статус | **IMPLEMENTED (technical code portion) / code-reviewer ACCEPT (8 minor, critical fixes applied) / security-auditor ACCEPT with 2 major fixed / not production-ready / not owner-accepted**; clean full fresh-DB gate **1506 passed, 21 skipped, exit 0, 1302.79 s** |
+| Доказательства | 42 targeted tests; full fresh-DB gate **1506 passed, 21 skipped, exit 0, 1302.79 s**; real GPG roundtrip; live dev encrypted artifact `ba-20261129T234923Z.dump.enc` 364706 bytes mode 0600; `make backup` fresh 365050/365282-byte encrypted artifacts; `make restore-check`/`restore.sh` success; `/readyz` backup ok; ruff 563, mypy 416, JS 47/47, migrations clean |
+| Остаётся | Real S3 target/credentials/region, passphrase custody/rotation, immutable storage, WAL/PITR, remote-download restore, RPO/RTO and restore drill (`ARCADE-BACKUP-TARGET-001`); readiness does not re-hash every artifact; legacy plaintext dev dumps; 25h alert vs 48h readiness threshold; no production/staging/browser claim |
+| Документы | `docs/foundation/ARCADE-BACKUP-OFFSITE-001_REPORT.md`, `docs/runbook/backup.md`, `docs/runbook/restore.md`, `docs/status/WEBSITE_COMPLETION_MASTER_PLAN.md` |
+
 ## ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001
 
 | Поле | Значение |

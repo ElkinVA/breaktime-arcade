@@ -11,7 +11,7 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connections
-from django.test import RequestFactory
+from django.test import RequestFactory, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -64,6 +64,13 @@ def test_sha256_and_rotation(tmp_path: Path) -> None:
 
 
 @pytest.mark.django_db
+@override_settings(
+    BACKUP_PASSPHRASE="",
+    BACKUP_PASSPHRASE_FILE="",
+    BACKUP_ENCRYPTION_REQUIRED=False,
+    BACKUP_UPLOAD_REQUIRED=False,
+    BACKUP_TARGET_URI="",
+)
 def test_run_full_backup_success(monkeypatch, tmp_path: Path) -> None:
     def fake_run(cmd, **_kwargs):
         Path(cmd[cmd.index("-f") + 1]).write_bytes(b"dump")
@@ -76,9 +83,17 @@ def test_run_full_backup_success(monkeypatch, tmp_path: Path) -> None:
     assert run.size_bytes == 4
     assert run.sha256
     assert Path(run.file_path).exists()
+    assert run.meta["encrypted"] is False
 
 
 @pytest.mark.django_db
+@override_settings(
+    BACKUP_PASSPHRASE="",
+    BACKUP_PASSPHRASE_FILE="",
+    BACKUP_ENCRYPTION_REQUIRED=False,
+    BACKUP_UPLOAD_REQUIRED=False,
+    BACKUP_TARGET_URI="",
+)
 @pytest.mark.parametrize("error", ["called", "missing"])
 def test_run_full_backup_failures(monkeypatch, tmp_path: Path, error: str) -> None:
     def fake_run(cmd, **_kwargs):
@@ -381,9 +396,16 @@ def test_restore_check_failure(monkeypatch, tmp_path: Path) -> None:
 
 
 @pytest.mark.django_db
-def test_latest_backup_age(monkeypatch) -> None:
+def test_latest_backup_age(tmp_path: Path) -> None:
     assert latest_backup_age_hours() is None
-    run = BackupRun.objects.create(type=BackupRun.TYPE_FULL, status=BackupRun.STATUS_SUCCESS)
+    artifact = tmp_path / "ba.dump"
+    artifact.write_bytes(b"dump")
+    run = BackupRun.objects.create(
+        type=BackupRun.TYPE_FULL,
+        status=BackupRun.STATUS_SUCCESS,
+        file_path=str(artifact),
+        sha256=_sha256(artifact),
+    )
     BackupRun.objects.filter(pk=run.pk).update(started_at=timezone.now() - timedelta(hours=3))
     age = latest_backup_age_hours()
     assert age is not None
