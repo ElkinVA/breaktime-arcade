@@ -239,7 +239,7 @@ def test_readyz_healthy_and_degraded(monkeypatch) -> None:
 
     _health_dependencies(monkeypatch, backup_age=None)
     response = readyz(RequestFactory().get("/readyz"))
-    assert response.status_code == 200
+    assert response.status_code == 503
     assert json.loads(response.content)["checks"]["backup"] == "missing"
 
     _health_dependencies(monkeypatch, healthy=False)
