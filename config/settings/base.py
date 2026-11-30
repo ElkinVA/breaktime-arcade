@@ -491,10 +491,23 @@ BACKUP_DIR = env("BACKUP_DIR", "/app/var/backups")
 BACKUP_PASSPHRASE = env("BACKUP_PASSPHRASE", "")
 BACKUP_PASSPHRASE_FILE = env("BACKUP_PASSPHRASE_FILE", "")
 BACKUP_TARGET_URI = env("BACKUP_TARGET_URI", "")
+BACKUP_KEY_ID = env("BACKUP_KEY_ID", "v1")
 # Production overrides both to True; dev/staging keep explicit local mode
 # until the owner supplies an off-site target.
 BACKUP_ENCRYPTION_REQUIRED = env_bool("BACKUP_ENCRYPTION_REQUIRED", False)
 BACKUP_UPLOAD_REQUIRED = env_bool("BACKUP_UPLOAD_REQUIRED", False)
+# A run left in RUNNING after a crash is not a backup. It is failed explicitly
+# once older than this bound; readiness never counts RUNNING as success.
+BACKUP_RUNNING_STALE_HOURS = env_int("BACKUP_RUNNING_STALE_HOURS", 2)
+# Readiness re-hashes local artifacts at most once per TTL; this detects
+# corruption without reading a large dump on every probe.
+BACKUP_READINESS_HASH_TTL_SECONDS = env_int("BACKUP_READINESS_HASH_TTL_SECONDS", 300)
+# A verified off-site object and a successful restore drill must be recent for
+# production readiness. Technical defaults; the owner may tighten them.
+BACKUP_VERIFY_MAX_AGE_HOURS = env_int("BACKUP_VERIFY_MAX_AGE_HOURS", 48)
+# Production forces this on; dev/staging may run local-only until the target
+# exists. When on, readiness also requires a recent successful restore-check.
+BACKUP_REQUIRE_RESTORE_VERIFICATION = env_bool("BACKUP_REQUIRE_RESTORE_VERIFICATION", False)
 # A hung pg_dump/pg_restore/gpg must fail the run instead of blocking a worker
 # forever. One hour is a safety bound, not an RTO target.
 BACKUP_COMMAND_TIMEOUT_SECONDS = env_int("BACKUP_COMMAND_TIMEOUT_SECONDS", 3600)

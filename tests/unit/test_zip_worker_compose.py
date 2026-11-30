@@ -18,6 +18,7 @@ COMPOSE_FILES = (
 
 ZIP_WORKER_ENV = {
     "DJANGO_SETTINGS_MODULE": "${DJANGO_SETTINGS_MODULE:-config.settings.prod}",
+    "BA_RUNTIME_ROLE": "zip-worker",
     "CELERY_BROKER_URL": "redis://redis-zip:6379/0",
     "RUN_MIGRATIONS": "0",
     "RUN_COLLECTSTATIC": "0",
@@ -125,7 +126,12 @@ def test_zip_worker_env_defaults_match_settings() -> None:
     environment = _load("compose.yml")["services"]["zip-worker"]["environment"]
 
     for name, value in ZIP_WORKER_ENV.items():
-        if name in {"RUN_MIGRATIONS", "RUN_COLLECTSTATIC", "ZIP_QUOTA_STATE_ROOT"}:
+        if name in {
+            "RUN_MIGRATIONS",
+            "RUN_COLLECTSTATIC",
+            "ZIP_QUOTA_STATE_ROOT",
+            "BA_RUNTIME_ROLE",
+        }:
             continue
         if name == "DJANGO_SETTINGS_MODULE":
             assert _default(value) == "config.settings.prod"

@@ -73,6 +73,8 @@ def test_sha256_and_rotation(tmp_path: Path) -> None:
 )
 def test_run_full_backup_success(monkeypatch, tmp_path: Path) -> None:
     def fake_run(cmd, **_kwargs):
+        if cmd[0] == "pg_restore":
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
         Path(cmd[cmd.index("-f") + 1]).write_bytes(b"dump")
         return subprocess.CompletedProcess(cmd, 0)
 
@@ -383,7 +385,7 @@ def test_restore_check_failure(monkeypatch, tmp_path: Path) -> None:
     _full_run_for(backup)
 
     def fake_run(cmd, **_kwargs):
-        if cmd[0] == "pg_restore":
+        if cmd[0] == "pg_restore" and "--list" not in cmd:
             raise subprocess.CalledProcessError(1, cmd, stderr="restore failed")
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 

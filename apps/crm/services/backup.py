@@ -7,27 +7,35 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
 import os
+import re
 import stat
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import connection
 from django.utils import timezone
 
 from apps.crm.models.backup import BackupRun
 from apps.crm.services.backup_crypto import (
     CIPHER_NAME,
+    FORMAT_VERSION,
     BackupCryptoError,
+    BackupFormatError,
     BackupPassphraseError,
     decrypt_file,
     encrypt_file,
+    read_header,
     resolve_passphrase,
 )
 from apps.crm.services.backup_remote import (
@@ -163,15 +171,93 @@ def _finish(run: BackupRun) -> None:
     )
 
 
+def _redact(text: str, secrets: list[str]) -> str:
+    result = text
+    for secret in secrets:
+        if secret:
+            result = result.replace(secret, "[redacted]")
+    return result[:2000]
+
+
+def _error_secrets(passphrase: str | None = None) -> list[str]:
+    """Known secret values that must never reach logs/BackupRun."""
+    values = [
+        passphrase or "",
+        _db_params().get("password", ""),
+        str(getattr(settings, "S3_ACCESS_KEY", "") or ""),
+        str(getattr(settings, "S3_SECRET_KEY", "") or ""),
+        os.environ.get("DATABASE_URL", ""),
+        str(getattr(settings, "BACKUP_PASSPHRASE", "") or ""),
+    ]
+    return [value for value in values if value]
+
+
+def _decode_output(value: object) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value or "")
+
+
+def _safe_error(exc: BaseException, passphrase: str | None = None) -> str:
+    if isinstance(exc, subprocess.CalledProcessError):
+        raw = (_decode_output(exc.stderr) + _decode_output(exc.stdout)) or str(exc)
+    elif isinstance(exc, subprocess.TimeoutExpired):
+        raw = f"Команда превысила таймаут: {exc.cmd[0] if exc.cmd else 'unknown'}"
+    else:
+        raw = str(exc)
+    return _redact(raw, _error_secrets(passphrase))
+
+
+def _expire_stale_runs() -> None:
+    """Fail RUNNING rows left by a crashed process; never count them as backups."""
+    stale_hours = int(getattr(settings, "BACKUP_RUNNING_STALE_HOURS", 2))
+    cutoff = timezone.now() - timedelta(hours=stale_hours)
+    for run in BackupRun.objects.filter(status=BackupRun.STATUS_RUNNING, started_at__lt=cutoff):
+        run.status = BackupRun.STATUS_FAILED
+        run.finished_at = timezone.now()
+        run.error_message = "RUNNING-прогон устарел и не считается успешным бэкапом"
+        run.save(update_fields=["status", "finished_at", "error_message"])
+
+
+def _fsync_file(path: Path) -> None:
+    with path.open("rb") as stream:
+        os.fsync(stream.fileno())
+
+
+def _fsync_dir(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _validate_pg_archive(path: Path) -> None:
+    """Reject a truncated/non-custom dump before it can be called a backup."""
+    try:
+        subprocess.run(  # noqa: S603
+            ["pg_restore", "--list", str(path)],  # noqa: S607
+            env=_pg_env(),
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
+            timeout=_command_timeout(),
+        )
+    except subprocess.CalledProcessError as exc:
+        raw = exc.stderr or ""
+        detail = (raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw)[:300]
+        raise BackupConfigurationError(
+            "pg_dump создал файл, который не читается pg_restore"
+            + (f": {detail}" if detail else "")
+        ) from exc
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as exc:
+        raise BackupConfigurationError("Не удалось проверить PostgreSQL archive") from exc
+
+
 # --------------------------------------------------------------- full backup
 def _error_text(exc: BaseException, passphrase: str | None) -> str:
-    if isinstance(exc, subprocess.CalledProcessError):
-        text = (exc.stderr or "") + (exc.stdout or "") or str(exc)
-    else:
-        text = str(exc)
-    if passphrase:
-        text = text.replace(passphrase, "[redacted]")
-    return text[:2000]
+    return _safe_error(exc, passphrase)
 
 
 def _resolve_target(remote_target: BackupTarget | None) -> BackupTarget | None:
@@ -191,18 +277,22 @@ def run_full_backup(
     *,
     remote_target: BackupTarget | None = None,
 ) -> BackupRun:
-    """pg_dump → optional encrypt → optional S3 upload → ротация → BackupRun.
+    """pg_dump → validate archive → encrypt → upload/verify → atomic finalize.
 
-    При ``BACKUP_ENCRYPTION_REQUIRED`` отсутствие парольной фразы и при
-    ``BACKUP_UPLOAD_REQUIRED`` отсутствие target — ошибка, а не локальный
-    «успех». Настроенный, но неудачный upload также переводит прогон в failed.
+    The final artifact name appears only after the dump, encryption, local
+    integrity and (when configured) remote verification have all succeeded.
+    A failed run leaves no partial artifact that readyz/restore could select,
+    and never deletes the previous confirmed copy.
     """
+    _expire_stale_runs()
     run = BackupRun.objects.create(type=BackupRun.TYPE_FULL, status=BackupRun.STATUS_RUNNING)
     p = _db_params()
     ts = timezone.now().strftime("%Y%m%dT%H%M%SZ")
-    stem = f"ba-{ts}"
+    stem = f"ba-{ts}-{str(run.id).split('-')[0]}"
     passphrase: str | None = None
-    stored_path: Path | None = None
+    partial_path: Path | None = None
+    final_path: Path | None = None
+    final_created = False
     logger.info("backup.start run=%s", run.id)
 
     try:
@@ -211,9 +301,8 @@ def run_full_backup(
         upload_required = bool(getattr(settings, "BACKUP_UPLOAD_REQUIRED", False))
         passphrase = resolve_passphrase(required=required_encryption)
         target = _resolve_target(remote_target)
+        key_id = str(getattr(settings, "BACKUP_KEY_ID", "v1") or "v1")
 
-        # Временный каталог 0700: до шифрования plaintext не должен лежать
-        # рядом с готовыми артефактами дольше одного шага.
         with tempfile.TemporaryDirectory(prefix=".ba-backup-", dir=str(output_dir)) as tmp:
             raw_path = Path(tmp) / f"{stem}.dump"
             cmd = [
@@ -230,8 +319,7 @@ def run_full_backup(
                 str(raw_path),
                 p["db"],
             ]
-            # Команда собрана из фиксированных аргументов и DATABASE_URL, не из ввода пользователя.
-            subprocess.run(  # noqa: S603
+            subprocess.run(  # noqa: S603 - fixed argv, no shell
                 cmd,
                 env=_pg_env(),
                 check=True,
@@ -242,58 +330,77 @@ def run_full_backup(
             )
             if not raw_path.is_file() or raw_path.stat().st_size == 0:
                 raise BackupConfigurationError("pg_dump создал пустой или отсутствующий дамп")
+            _fsync_file(raw_path)
+            _validate_pg_archive(raw_path)
 
             plain_sha256 = _sha256(raw_path)
             plain_size = raw_path.stat().st_size
             meta: dict[str, object] = {
                 "plaintext_sha256": plain_sha256,
                 "plaintext_size_bytes": plain_size,
+                "archive_validated": True,
             }
+            suffix = f".dump{ENCRYPTED_SUFFIX}" if passphrase else ".dump"
+            final_path = output_dir / f"{stem}{suffix}"
+            partial_path = output_dir / f".{stem}.{str(run.id)[:8]}.partial{suffix}"
+            if final_path.exists() or partial_path.exists():
+                raise BackupConfigurationError("Файл бэкапа с таким именем уже существует")
+
             if passphrase:
-                final_path = output_dir / f"{stem}.dump{ENCRYPTED_SUFFIX}"
-                if final_path.exists():
-                    raise BackupConfigurationError("Файл бэкапа с таким именем уже существует")
-                encrypt_file(raw_path, final_path, passphrase)
-                stored_path = final_path
-                meta["encrypted"] = True
-                meta["cipher"] = CIPHER_NAME
+                header = encrypt_file(raw_path, partial_path, passphrase, key_id=key_id)
+                meta.update(
+                    {
+                        "encrypted": True,
+                        "cipher": CIPHER_NAME,
+                        "format_version": header.version,
+                        "key_id": header.key_id,
+                    }
+                )
             else:
-                final_path = output_dir / f"{stem}.dump"
-                if final_path.exists():
-                    raise BackupConfigurationError("Файл бэкапа с таким именем уже существует")
-                raw_path.replace(final_path)
-                stored_path = final_path
+                raw_path.replace(partial_path)
+                partial_path.chmod(0o600)
                 meta["encrypted"] = False
-            stored_path.chmod(0o600)
-            if stored_path.stat().st_size == 0:
+            _fsync_file(partial_path)
+            size = partial_path.stat().st_size
+            if size == 0:
                 raise BackupConfigurationError("Артефакт бэкапа пуст")
+            sha = _sha256(partial_path)
+            if not sha:
+                raise BackupConfigurationError("Не удалось вычислить SHA-256 артефакта")
+            meta["sha256"] = sha
+            meta["size_bytes"] = size
 
-            run.file_path = str(stored_path)
-            run.size_bytes = stored_path.stat().st_size
-            run.sha256 = _sha256(stored_path)
-            run.meta = meta
-
+            remote_uri = ""
             if target is not None:
-                remote = target.upload(stored_path, stored_path.name)
-                if remote.size_bytes != run.size_bytes or remote.sha256 != run.sha256:
+                remote = target.upload(partial_path, final_path.name)
+                if remote.size_bytes != size or remote.sha256 != sha:
                     raise BackupRemoteError(
                         "Метаданные удалённого объекта не совпадают с локальными"
                     )
                 if upload_required and not remote.checksum_verified:
                     raise BackupRemoteError("S3 не подтвердил ChecksumSHA256 обязательного бэкапа")
-                run.remote_uri = remote.uri
-                run.meta = {
-                    **run.meta,
-                    "remote": {
-                        "uri": remote.uri,
-                        "bucket": remote.bucket,
-                        "key": remote.key,
-                        "size_bytes": remote.size_bytes,
-                        "sha256": remote.sha256,
-                        "checksum_verified": remote.checksum_verified,
-                    },
+                remote_uri = remote.uri
+                meta["remote"] = {
+                    "uri": remote.uri,
+                    "bucket": remote.bucket,
+                    "key": remote.key,
+                    "size_bytes": remote.size_bytes,
+                    "sha256": remote.sha256,
+                    "checksum_verified": remote.checksum_verified,
+                    "verified_at": timezone.now().isoformat(),
                 }
 
+            # Commit point: the visible final name exists only after every
+            # required step above has succeeded.
+            partial_path.replace(final_path)
+            final_created = True
+            _fsync_dir(output_dir)
+            partial_path = None
+            run.file_path = str(final_path)
+            run.size_bytes = size
+            run.sha256 = sha
+            run.remote_uri = remote_uri
+            run.meta = meta
             run.status = BackupRun.STATUS_SUCCESS
     except (
         BackupCryptoError,
@@ -310,6 +417,16 @@ def run_full_backup(
         run.status = BackupRun.STATUS_FAILED
         run.error_message = _error_text(exc, passphrase)
     finally:
+        if partial_path is not None:
+            try:
+                partial_path.unlink(missing_ok=True)
+            except OSError as exc:
+                logger.warning("backup: не удалось удалить partial-файл: %s", type(exc).__name__)
+        if final_created and run.status != BackupRun.STATUS_SUCCESS and final_path is not None:
+            try:
+                final_path.unlink(missing_ok=True)
+            except OSError as exc:
+                logger.warning("backup: не удалось удалить final-файл: %s", type(exc).__name__)
         _finish(run)
 
     if run.status == BackupRun.STATUS_SUCCESS:
@@ -373,28 +490,31 @@ def _required_tables_sql() -> str:
     )
 
 
-def _restore_target_conflicts() -> bool:
-    """Не дать restore-check дропнуть БД, которая является рабочей."""
-    configured = {str(connection.settings_dict.get("NAME", "")), _db_params()["db"]}
-    return RESTORE_CHECK_TARGET_DB in configured
+TARGET_DB_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
+RESERVED_TARGET_DBS = frozenset({"postgres", "template0", "template1"})
 
 
-def run_restore_check(backup_path: Path | None = None) -> BackupRun:
-    """Восстанавливает дамп в ba_restore_check и проверяет его содержимое.
+def _assert_safe_target(target_db: str) -> None:
+    if not TARGET_DB_PATTERN.fullmatch(target_db):
+        raise RestoreCheckError("Недопустимое имя target DB")
+    if target_db in RESERVED_TARGET_DBS:
+        raise RestoreCheckError("Target DB зарезервирована PostgreSQL")
+    configured = {
+        str(connection.settings_dict.get("NAME", "")),
+        _db_params()["db"],
+    }
+    if target_db in configured:
+        raise RestoreCheckError("Target DB совпадает с рабочей БД")
+    if target_db == RESTORE_CHECK_TARGET_DB:
+        return
 
-    Параллельные запуски сериализуются session-level advisory lock: один и
-    тот же открытый cursor удерживает соединение пула от возврата, поэтому
-    acquire/unlock выполняются в одной сессии PostgreSQL. Второй процесс не
-    трогает ba_restore_check и завершается с явным failed-статусом.
+
+def _with_restore_lock(run: BackupRun, callback: Callable[[], BackupRun]) -> BackupRun:
+    """Выполнить restore под session-level advisory lock.
+
+    Один и тот же открытый cursor удерживает соединение пула от возврата,
+    поэтому acquire/unlock выполняются в одной сессии PostgreSQL.
     """
-    run = BackupRun.objects.create(
-        type=BackupRun.TYPE_RESTORE_CHECK, status=BackupRun.STATUS_RUNNING
-    )
-    if _restore_target_conflicts():
-        run.status = BackupRun.STATUS_FAILED
-        run.error_message = "Restore-check target совпадает с рабочей БД"
-        _finish(run)
-        return run
     try:
         with connection.cursor() as lock_cursor:
             lock_cursor.execute(
@@ -411,10 +531,10 @@ def run_restore_check(backup_path: Path | None = None) -> BackupRun:
                 _finish(run)
                 return run
             try:
-                return _run_restore_check_locked(run, backup_path)
+                return callback()
             except Exception as exc:  # noqa: BLE001 - не оставлять BackupRun RUNNING
                 run.status = BackupRun.STATUS_FAILED
-                run.error_message = f"Внутренняя ошибка проверки: {type(exc).__name__}"[:2000]
+                run.error_message = _safe_error(exc)
                 _finish(run)
                 return run
             finally:
@@ -424,15 +544,94 @@ def run_restore_check(backup_path: Path | None = None) -> BackupRun:
                         [RESTORE_CHECK_ADVISORY_LOCK_KEY],
                     )
                 except Exception as exc:  # noqa: BLE001 - снятие не скрывает результат
-                    logger.warning("restore-check: не удалось освободить advisory lock: %s", exc)
+                    logger.warning("restore: не удалось освободить advisory lock: %s", exc)
     except Exception as exc:  # noqa: BLE001 - ошибка пула/соединения
         run.status = BackupRun.STATUS_FAILED
-        run.error_message = f"Внутренняя ошибка проверки: {type(exc).__name__}"[:2000]
+        run.error_message = _safe_error(exc)
         _finish(run)
         return run
 
 
-def _backup_is_complete(run: BackupRun) -> bool:
+def run_restore_check(backup_path: Path | None = None) -> BackupRun:
+    """Проверка восстановления в фиксированную БД ba_restore_check."""
+    run = BackupRun.objects.create(
+        type=BackupRun.TYPE_RESTORE_CHECK, status=BackupRun.STATUS_RUNNING
+    )
+    return _with_restore_lock(
+        run,
+        lambda: _run_restore_locked(
+            run,
+            backup_path,
+            target_db=RESTORE_CHECK_TARGET_DB,
+            drop_after=True,
+            remote_key=None,
+        ),
+    )
+
+
+def run_restore(
+    backup_path: Path | None = None,
+    *,
+    target_db: str,
+    remote_key: str | None = None,
+    drop_after: bool = False,
+    remote_target: BackupTarget | None = None,
+) -> BackupRun:
+    """Восстановить локальный/удалённый бэкап в явно указанную новую БД.
+
+    Рабочая БД, `postgres` и template-базы запрещены. Для произвольной цели
+    БД должна отсутствовать; destructive replace не выполняется автоматически.
+    """
+    run = BackupRun.objects.create(
+        type=BackupRun.TYPE_RESTORE_CHECK, status=BackupRun.STATUS_RUNNING
+    )
+    return _with_restore_lock(
+        run,
+        lambda: _run_restore_locked(
+            run,
+            backup_path,
+            target_db=target_db,
+            drop_after=drop_after,
+            remote_key=remote_key,
+            remote_target=remote_target,
+        ),
+    )
+
+
+def _parse_verified_at(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else timezone.make_aware(parsed)
+
+
+def _artifact_age_hours(run: BackupRun) -> float | None:
+    if run.started_at is None:
+        return None
+    return (timezone.now() - run.started_at).total_seconds() / 3600.0
+
+
+def _artifact_hash_ok(run: BackupRun, artifact: Path) -> bool:
+    """Detect on-disk corruption without hashing a large dump on every probe."""
+    try:
+        info = artifact.stat()
+        cache_key = f"ba:backup-hash:{run.id}:{info.st_size}:{int(info.st_mtime)}"
+        ttl = int(getattr(settings, "BACKUP_READINESS_HASH_TTL_SECONDS", 300))
+        with contextlib.suppress(Exception):
+            if cache.get(cache_key) == run.sha256:
+                return True
+        actual = _sha256(artifact)
+        with contextlib.suppress(Exception):
+            cache.set(cache_key, actual, ttl)
+        return actual == run.sha256
+    except OSError:
+        return False
+
+
+def _backup_is_complete(run: BackupRun, *, check_hash: bool = True) -> bool:
     """Учитывать бэкап для readiness только при выполнении обязательных шагов."""
     if not run.sha256 or not run.file_path:
         return False
@@ -443,13 +642,36 @@ def _backup_is_complete(run: BackupRun) -> bool:
         return False
     if not artifact.is_file() or info.st_size == 0:
         return False
-    if getattr(settings, "BACKUP_ENCRYPTION_REQUIRED", False) and not run.meta.get("encrypted"):
+    if check_hash and not _artifact_hash_ok(run, artifact):
         return False
+    if getattr(settings, "BACKUP_ENCRYPTION_REQUIRED", False):
+        if not run.meta.get("encrypted"):
+            return False
+        if run.meta.get("format_version") != FORMAT_VERSION:
+            return False
+        if run.meta.get("key_id") != str(getattr(settings, "BACKUP_KEY_ID", "v1")):
+            return False
+        try:
+            header, _offset = read_header(artifact)
+        except BackupFormatError, OSError:
+            return False
+        if header.key_id != str(getattr(settings, "BACKUP_KEY_ID", "v1")):
+            return False
     if getattr(settings, "BACKUP_UPLOAD_REQUIRED", False):
         remote = run.meta.get("remote")
         if not run.remote_uri or not isinstance(remote, dict):
             return False
         if not remote.get("checksum_verified"):
+            return False
+        if remote.get("sha256") != run.sha256:
+            return False
+        if remote.get("size_bytes") != run.size_bytes:
+            return False
+        verified_at = _parse_verified_at(remote.get("verified_at"))
+        if verified_at is None:
+            return False
+        max_age = int(getattr(settings, "BACKUP_VERIFY_MAX_AGE_HOURS", 48))
+        if (timezone.now() - verified_at).total_seconds() > max_age * 3600:
             return False
     return True
 
@@ -464,83 +686,156 @@ def _latest_full_backup(*, complete_only: bool) -> BackupRun | None:
     return None
 
 
-def _run_restore_check_locked(run: BackupRun, backup_path: Path | None) -> BackupRun:
-    if backup_path is None:
-        last = _latest_full_backup(complete_only=True)
-        if last is None:
-            run.status = BackupRun.STATUS_FAILED
-            run.error_message = "Нет успешных полных бэкапов"
-            _finish(run)
-            return run
-        backup_path = Path(last.file_path)
+def _backup_for_remote_key(remote_key: str) -> BackupRun | None:
+    queryset = BackupRun.objects.filter(
+        type=BackupRun.TYPE_FULL, status=BackupRun.STATUS_SUCCESS
+    ).order_by("-started_at")
+    for candidate in queryset:
+        remote = candidate.meta.get("remote")
+        if isinstance(remote, dict) and remote.get("key") == remote_key:
+            return candidate
+    return None
 
-    if not backup_path.exists():
-        run.status = BackupRun.STATUS_FAILED
-        run.error_message = f"Файл не найден: {backup_path}"
-        _finish(run)
-        return run
+
+def _remote_metadata_valid(run: BackupRun) -> bool:
+    if not run.sha256:
+        return False
+    remote = run.meta.get("remote")
+    if not run.remote_uri or not isinstance(remote, dict):
+        return False
+    if remote.get("sha256") != run.sha256:
+        return False
+    if remote.get("size_bytes") != run.size_bytes:
+        return False
+    if getattr(settings, "BACKUP_UPLOAD_REQUIRED", False) and not remote.get("checksum_verified"):
+        return False
+    if getattr(settings, "BACKUP_ENCRYPTION_REQUIRED", False):
+        if not run.meta.get("encrypted"):
+            return False
+        if run.meta.get("format_version") != FORMAT_VERSION:
+            return False
+        if run.meta.get("key_id") != str(getattr(settings, "BACKUP_KEY_ID", "v1")):
+            return False
+    return True
+
+
+def _validate_restore_archive(path: Path) -> None:
     try:
-        if backup_path.stat().st_size == 0:
-            run.status = BackupRun.STATUS_FAILED
-            run.error_message = f"Пустой дамп: {backup_path}"
-            _finish(run)
-            return run
+        subprocess.run(  # noqa: S603
+            ["pg_restore", "--list", str(path)],  # noqa: S607
+            env=_pg_env(),
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
+            timeout=_command_timeout(),
+        )
+    except subprocess.CalledProcessError as exc:
+        raw = exc.stderr or ""
+        detail = (raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw)[:300]
+        raise RestoreCheckError(
+            "Архив не читается pg_restore" + (f": {detail}" if detail else "")
+        ) from exc
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as exc:
+        raise RestoreCheckError("Не удалось проверить PostgreSQL archive") from exc
 
-        backup_run = _backup_run_for(backup_path)
+
+def _run_restore_locked(
+    run: BackupRun,
+    backup_path: Path | None,
+    *,
+    target_db: str,
+    drop_after: bool,
+    remote_key: str | None,
+    remote_target: BackupTarget | None = None,
+) -> BackupRun:
+    _assert_safe_target(target_db)
+    p = _db_params()
+    env = _pg_env()
+    base_psql = ["psql", "-h", p["host"], "-p", p["port"], "-U", p["user"], "-d", "postgres"]
+    remote_dir: tempfile.TemporaryDirectory[str] | None = None
+    decrypt_dir: tempfile.TemporaryDirectory[str] | None = None
+    backup_run: BackupRun | None = None
+
+    try:
+        if remote_key:
+            if backup_path is not None:
+                raise RestoreCheckError("Укажите либо локальный файл, либо remote key")
+            backup_run = _backup_for_remote_key(remote_key)
+            if backup_run is None:
+                raise RestoreCheckError("Нет BackupRun для указанного remote key")
+            if not _remote_metadata_valid(backup_run):
+                raise RestoreCheckError("Remote-метаданные бэкапа неполны или не подтверждены")
+            target_obj = _resolve_target(remote_target)
+            if target_obj is None:
+                raise RestoreCheckError("Remote target не настроен")
+            remote_dir = tempfile.TemporaryDirectory(prefix=".ba-remote-")
+            backup_path = Path(remote_dir.name) / "remote-artifact"
+            target_obj.download(
+                remote_key,
+                backup_path,
+                expected_size=backup_run.size_bytes,
+                expected_sha256=backup_run.sha256,
+            )
+        elif backup_path is None:
+            last = _latest_full_backup(complete_only=True)
+            if last is None:
+                raise RestoreCheckError("Нет успешных полных бэкапов")
+            backup_run = last
+            backup_path = Path(last.file_path)
+
+        if not backup_path.exists():
+            raise RestoreCheckError(f"Файл не найден: {backup_path}")
+        if backup_path.stat().st_size == 0:
+            raise RestoreCheckError(f"Пустой дамп: {backup_path}")
+        if backup_run is None:
+            backup_run = _backup_run_for(backup_path)
         if backup_run is None or not backup_run.sha256:
-            run.status = BackupRun.STATUS_FAILED
-            run.error_message = f"Нет записи BackupRun с SHA-256 для {backup_path}"
-            _finish(run)
-            return run
-        if not _backup_is_complete(backup_run):
-            run.status = BackupRun.STATUS_FAILED
-            run.error_message = (
+            raise RestoreCheckError(f"Нет записи BackupRun с SHA-256 для {backup_path}")
+        actual_sha = _sha256(backup_path)
+        if actual_sha != backup_run.sha256:
+            raise RestoreCheckError("SHA-256 дампа не совпадает с метаданными BackupRun")
+        if backup_path == Path(backup_run.file_path) and not _backup_is_complete(
+            backup_run, check_hash=False
+        ):
+            raise RestoreCheckError(
                 "Бэкап не завершён: обязательные encryption/upload шаги не подтверждены"
             )
-            _finish(run)
-            return run
-        actual_sha = _sha256(backup_path)
-    except OSError as exc:
-        run.status = BackupRun.STATUS_FAILED
-        run.error_message = f"Ошибка доступа к дампу: {exc}"[:2000]
-        _finish(run)
-        return run
-    if actual_sha != backup_run.sha256:
-        run.status = BackupRun.STATUS_FAILED
-        run.error_message = "SHA-256 дампа не совпадает с метаданными BackupRun"
         run.meta = {
             "backup_path": str(backup_path),
             "backup_run_id": str(backup_run.id),
             "sha256": actual_sha,
-            "expected_sha256": backup_run.sha256,
+            "target_db": target_db,
+            **({"remote_key": remote_key} if remote_key else {}),
         }
-        _finish(run)
-        return run
-    run.meta = {
-        "backup_path": str(backup_path),
-        "backup_run_id": str(backup_run.id),
-        "sha256": actual_sha,
-    }
 
-    p = _db_params()
-    env = _pg_env()
-    target_db = RESTORE_CHECK_TARGET_DB
-    # psql подключается к базе "postgres" от того же пользователя (суперюзер в контейнере).
-    base_psql = ["psql", "-h", p["host"], "-p", p["port"], "-U", p["user"], "-d", "postgres"]
-
-    decrypt_dir: tempfile.TemporaryDirectory[str] | None = None
-    restore_path = backup_path
-    encrypted = bool(backup_run.meta.get("encrypted")) or backup_path.name.endswith(
-        ENCRYPTED_SUFFIX
-    )
-    if encrypted:
-        try:
+        restore_path = backup_path
+        encrypted = bool(backup_run.meta.get("encrypted")) or backup_path.name.endswith(
+            ENCRYPTED_SUFFIX
+        )
+        if encrypted:
+            header, _offset = read_header(backup_path)
+            if header.version != FORMAT_VERSION:
+                raise RestoreCheckError("Неподдерживаемая версия формата бэкапа")
+            expected_key = str(getattr(settings, "BACKUP_KEY_ID", "v1"))
+            if header.key_id != expected_key:
+                raise RestoreCheckError(
+                    f"Неизвестный key ID артефакта: {header.key_id}; ожидается {expected_key}"
+                )
+            meta_key = backup_run.meta.get("key_id")
+            if meta_key is not None and meta_key != header.key_id:
+                raise RestoreCheckError("Key ID артефакта не совпадает с BackupRun")
             passphrase = resolve_passphrase(required=True)
             if passphrase is None:
                 raise BackupPassphraseError("Парольная фраза не задана")
             decrypt_dir = tempfile.TemporaryDirectory(prefix=".ba-restore-")
             restore_path = Path(decrypt_dir.name) / "restore.dump"
-            decrypt_file(backup_path, restore_path, passphrase)
+            decrypt_file(
+                backup_path,
+                restore_path,
+                passphrase,
+                expected_key_id=expected_key,
+            )
             expected_plain_sha = backup_run.meta.get("plaintext_sha256")
             plain_sha = _sha256(restore_path)
             if expected_plain_sha and plain_sha != expected_plain_sha:
@@ -550,48 +845,47 @@ def _run_restore_check_locked(run: BackupRun, backup_path: Path | None) -> Backu
             run.meta = {
                 **run.meta,
                 "encrypted": True,
+                "format_version": header.version,
+                "key_id": header.key_id,
                 "decrypted_sha256": plain_sha,
             }
-        except (BackupCryptoError, BackupPassphraseError) as exc:
-            run.status = BackupRun.STATUS_FAILED
-            run.error_message = f"Не удалось расшифровать бэкап: {exc}"[:2000]
-            if decrypt_dir is not None:
-                decrypt_dir.cleanup()
-            _finish(run)
-            return run
-        except (RestoreCheckError, OSError) as exc:
-            run.status = BackupRun.STATUS_FAILED
-            run.error_message = str(exc)[:2000]
-            if decrypt_dir is not None:
-                decrypt_dir.cleanup()
-            _finish(run)
-            return run
 
-    commands = [
-        base_psql + ["-c", f'DROP DATABASE IF EXISTS "{target_db}" WITH (FORCE);'],
-        base_psql + ["-c", f'CREATE DATABASE "{target_db}";'],
-        [
-            "pg_restore",
-            "-h",
-            p["host"],
-            "-p",
-            p["port"],
-            "-U",
-            p["user"],
-            "-d",
-            target_db,
-            "--no-owner",
-            "--no-privileges",
-            "--exit-on-error",
-            str(restore_path),
-        ],
-    ]
+        _validate_restore_archive(restore_path)
 
-    try:
-        for c in commands:
-            # Команды фиксированы в коде; значения БД приходят из конфигурации.
-            subprocess.run(  # noqa: S603
-                c,
+        if target_db != RESTORE_CHECK_TARGET_DB:
+            exists = _psql_scalar(
+                base_psql,
+                env,
+                f"SELECT count(*) FROM pg_database WHERE datname='{target_db}';",
+            )
+            if exists:
+                raise RestoreCheckError("Target DB уже существует; укажите новую/пустую БД")
+        commands: list[list[str]] = []
+        if target_db == RESTORE_CHECK_TARGET_DB:
+            commands.append(
+                base_psql + ["-c", f'DROP DATABASE IF EXISTS "{target_db}" WITH (FORCE);']
+            )
+        commands.append(base_psql + ["-c", f'CREATE DATABASE "{target_db}";'])
+        commands.append(
+            [
+                "pg_restore",
+                "-h",
+                p["host"],
+                "-p",
+                p["port"],
+                "-U",
+                p["user"],
+                "-d",
+                target_db,
+                "--no-owner",
+                "--no-privileges",
+                "--exit-on-error",
+                str(restore_path),
+            ]
+        )
+        for command in commands:
+            subprocess.run(  # noqa: S603 - fixed argv, no shell
+                command,
                 env=env,
                 check=True,
                 capture_output=True,
@@ -624,40 +918,54 @@ def _run_restore_check_locked(run: BackupRun, backup_path: Path | None) -> Backu
             "table_count": table_count,
             "required_tables": required_count,
             "migration_count": migration_count,
+            "target_retained": not drop_after,
         }
     except RestoreCheckError as exc:
         run.status = BackupRun.STATUS_FAILED
         run.error_message = str(exc)[:2000]
+    except (BackupCryptoError, BackupPassphraseError, BackupFormatError) as exc:
+        run.status = BackupRun.STATUS_FAILED
+        run.error_message = f"Не удалось расшифровать бэкап: {_safe_error(exc)}"
+    except BackupRemoteError as exc:
+        run.status = BackupRun.STATUS_FAILED
+        run.error_message = f"Не удалось получить remote artifact: {_safe_error(exc)}"
     except subprocess.CalledProcessError as exc:
         run.status = BackupRun.STATUS_FAILED
-        run.error_message = ((exc.stderr or "") + (exc.stdout or "") or str(exc))[:2000]
+        run.error_message = _safe_error(exc)
     except subprocess.TimeoutExpired as exc:
         run.status = BackupRun.STATUS_FAILED
-        run.error_message = f"Команда восстановления превысила таймаут: {exc}"[:2000]
+        run.error_message = _safe_error(exc)
     except FileNotFoundError as exc:
         run.status = BackupRun.STATUS_FAILED
-        run.error_message = f"Утилита не найдена: {exc}"
+        run.error_message = f"Утилита не найдена: {Path(str(exc)).name}"
     except OSError as exc:
         run.status = BackupRun.STATUS_FAILED
-        run.error_message = f"Ошибка доступа к дампу: {exc}"[:2000]
+        run.error_message = f"Ошибка доступа: {_safe_error(exc)}"
     finally:
         if decrypt_dir is not None:
             decrypt_dir.cleanup()
+        if remote_dir is not None:
+            remote_dir.cleanup()
 
-    # Попытка дропнуть временную БД — не фатально при ошибке.
-    try:
-        subprocess.run(  # noqa: S603
-            base_psql + ["-c", f'DROP DATABASE IF EXISTS "{target_db}" WITH (FORCE);'],
-            env=env,
-            check=False,
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-            timeout=_command_timeout(),
-        )
-    except Exception as exc:
-        # Очистка не должна скрывать результат самой проверки восстановления.
-        logger.warning("restore-check: не удалось удалить %s: %s", target_db, exc)
+    if run.status == BackupRun.STATUS_SUCCESS and (
+        drop_after or target_db == RESTORE_CHECK_TARGET_DB
+    ):
+        try:
+            subprocess.run(  # noqa: S603 - fixed argv
+                base_psql + ["-c", f'DROP DATABASE IF EXISTS "{target_db}" WITH (FORCE);'],
+                env=env,
+                check=True,
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+                timeout=_command_timeout(),
+            )
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+            run.status = BackupRun.STATUS_FAILED
+            run.verified_at = None
+            run.error_message = (
+                f"Restore выполнен, но очистка target DB не удалась: {_safe_error(exc)}"
+            )
 
     _finish(run)
     return run
@@ -668,4 +976,104 @@ def latest_backup_age_hours() -> float | None:
     last = _latest_full_backup(complete_only=True)
     if last is None:
         return None
-    return (timezone.now() - last.started_at).total_seconds() / 3600.0
+    return _artifact_age_hours(last)
+
+
+def _latest_restore_check(backup_run_id: str | None = None) -> BackupRun | None:
+    queryset = BackupRun.objects.filter(
+        type=BackupRun.TYPE_RESTORE_CHECK,
+        status=BackupRun.STATUS_SUCCESS,
+        verified_at__isnull=False,
+    ).order_by("-verified_at")
+    for candidate in queryset:
+        if backup_run_id is None or candidate.meta.get("backup_run_id") == backup_run_id:
+            return candidate
+    return None
+
+
+def backup_readiness_status() -> dict[str, object]:
+    """Layered DR readiness: local, encrypted, off-site verified, restore-check.
+
+    Production requires the off-site and restore layers; dev/staging may use
+    local-only mode explicitly. A RUNNING row is never a backup.
+    """
+    _expire_stale_runs()
+    last = _latest_full_backup(complete_only=False)
+    stale_hours = int(getattr(settings, "BA_BACKUP_STALE_HOURS", 48))
+    verify_hours = int(getattr(settings, "BACKUP_VERIFY_MAX_AGE_HOURS", 48))
+    status: dict[str, object] = {
+        "local": "missing",
+        "remote": "disabled",
+        "restore": "disabled",
+        "overall": "degraded",
+        "backup_run_id": str(last.id) if last is not None else None,
+        "age_hours": _artifact_age_hours(last) if last is not None else None,
+    }
+    if last is None:
+        return status
+
+    local = "ok"
+    try:
+        artifact = Path(last.file_path) if last.file_path else None
+        age = _artifact_age_hours(last)
+        if (
+            artifact is None
+            or not artifact.is_file()
+            or artifact.stat().st_size == 0
+            or age is None
+        ):
+            local = "missing"
+        elif not _artifact_hash_ok(last, artifact):
+            local = "corrupt"
+        elif age > stale_hours:
+            local = "stale"
+        elif getattr(settings, "BACKUP_ENCRYPTION_REQUIRED", False):
+            if not last.meta.get("encrypted") or last.meta.get("format_version") != FORMAT_VERSION:
+                local = "incomplete"
+            elif last.meta.get("key_id") != str(getattr(settings, "BACKUP_KEY_ID", "v1")):
+                local = "key_mismatch"
+            else:
+                header, _offset = read_header(artifact)
+                if header.key_id != str(getattr(settings, "BACKUP_KEY_ID", "v1")):
+                    local = "key_mismatch"
+    except OSError, BackupFormatError:
+        local = "fail"
+    status["local"] = local
+
+    remote_required = bool(getattr(settings, "BACKUP_UPLOAD_REQUIRED", False))
+    if remote_required:
+        remote = last.meta.get("remote")
+        if not (getattr(settings, "BACKUP_TARGET_URI", "") or "").strip():
+            status["remote"] = "unconfigured"
+        elif not last.remote_uri or not isinstance(remote, dict):
+            status["remote"] = "missing"
+        elif not remote.get("checksum_verified"):
+            status["remote"] = "unverified"
+        elif remote.get("sha256") != last.sha256 or remote.get("size_bytes") != last.size_bytes:
+            status["remote"] = "mismatch"
+        else:
+            verified_at = _parse_verified_at(remote.get("verified_at"))
+            if verified_at is None:
+                status["remote"] = "unverified"
+            elif (timezone.now() - verified_at).total_seconds() > verify_hours * 3600:
+                status["remote"] = "stale"
+            else:
+                status["remote"] = "ok"
+
+    restore_required = bool(getattr(settings, "BACKUP_REQUIRE_RESTORE_VERIFICATION", False))
+    if restore_required:
+        restore = _latest_restore_check(str(last.id))
+        if restore is None or restore.verified_at is None:
+            status["restore"] = "missing"
+        elif (timezone.now() - restore.verified_at).total_seconds() > verify_hours * 3600:
+            status["restore"] = "stale"
+        else:
+            status["restore"] = "ok"
+
+    required = [local]
+    if remote_required:
+        required.append(str(status["remote"]))
+    if restore_required:
+        required.append(str(status["restore"]))
+    status["overall"] = "ok" if all(value == "ok" for value in required) else "degraded"
+    return status

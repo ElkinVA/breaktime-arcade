@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
-from .base import env, env_bool
-from .prod import *  # noqa: F403
+import os
+
+# Set before importing prod so staging can skip the strict production backup
+# contract even when settings are selected via --settings (no env var).
+os.environ.setdefault("BA_SETTINGS_PROFILE", "staging")
+
+from .base import env, env_bool  # noqa: E402
+from .prod import *  # noqa: E402,F403
 
 SENTRY_ENV = env("SENTRY_ENV", "staging")
 BA_NOINDEX = True
@@ -21,3 +27,4 @@ PUBLISH_REQUIRE_BROWSER_AUTOTEST = env_bool("PUBLISH_REQUIRE_BROWSER_AUTOTEST", 
 # ARCADE-BACKUP-TARGET-001 supplies a target; production remains upload-required.
 BACKUP_ENCRYPTION_REQUIRED = True
 BACKUP_UPLOAD_REQUIRED = env_bool("BACKUP_UPLOAD_REQUIRED", False)
+BACKUP_REQUIRE_RESTORE_VERIFICATION = env_bool("BACKUP_REQUIRE_RESTORE_VERIFICATION", False)

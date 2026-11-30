@@ -47,6 +47,8 @@ ENCRYPTION = {
 def _fake_pg_dump(cmd, **kwargs):
     if cmd[0] == "gpg":
         return _REAL_RUN(cmd, **kwargs)
+    if cmd[0] == "pg_restore":
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
     Path(cmd[cmd.index("-f") + 1]).write_bytes(b"custom-dump-payload")
     return subprocess.CompletedProcess(cmd, 0)
 
@@ -254,6 +256,8 @@ def test_passphrase_never_appears_in_logs_or_argv(monkeypatch, caplog, tmp_path:
         recorded.append(list(cmd))
         if cmd[0] == "gpg":
             return _REAL_RUN(cmd, **kwargs)
+        if cmd[0] == "pg_restore":
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
         Path(cmd[cmd.index("-f") + 1]).write_bytes(b"payload")
         return subprocess.CompletedProcess(cmd, 0)
 
@@ -320,16 +324,24 @@ def test_s3_target_uploads_and_verifies_size_and_checksum(tmp_path: Path) -> Non
     calls: dict[str, object] = {}
 
     class FakeClient:
+        exists = False
+
         def put_object(self, **kwargs):
             calls["put"] = kwargs
+            self.exists = True
             return {}
 
         def head_object(self, **kwargs):
             calls["head"] = kwargs
+            if not self.exists:
+                raise FakeNotFound()
             return {
                 "ContentLength": artifact.stat().st_size,
                 "ChecksumSHA256": base64.b64encode(digest).decode(),
             }
+
+    class FakeNotFound(Exception):
+        response = {"Error": {"Code": "404"}}
 
     target = S3BackupTarget("s3://bucket/prefix", client=FakeClient())
     uploaded = target.upload(artifact, "artifact.dump.enc")
@@ -400,6 +412,6 @@ def test_restore_wrapper_is_nonempty_and_executable() -> None:
     assert path.stat().st_size > 0
     assert os.access(path, os.X_OK)
     text = path.read_text(encoding="utf-8")
-    assert "manage.py restore_check" in text
+    assert "manage.py restore_backup" in text
     assert "--passphrase" not in text
     assert "$BACKUP_PASSPHRASE" not in text
