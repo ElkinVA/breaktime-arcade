@@ -53,10 +53,58 @@
     </section>
 </div>
 
+<section class="p-5 bg-surface rounded-card border border-text/10 mb-6" data-testid="crm-wizard-manual-review">
+    <h2 class="text-lg font-display font-bold mb-2">Ручная проверка первой версии</h2>
+    {% if readiness.manual_review_required %}
+        <p class="text-sm text-muted mb-3">
+            Обязательная проверка первой версии. Проверяющий определяется сервером из текущего staff-пользователя;
+            время проверки фиксируется сервером.
+        </p>
+        <form method="post" action="{% url 'crm:wizard_manual_review' draft.id %}" class="space-y-3"
+              data-testid="crm-wizard-manual-review-form">
+            {% csrf_token %}
+            {% for key, label in manual_review_checklist %}
+                <label class="flex items-start gap-2 text-sm">
+                    <input type="checkbox" name="{{ key }}" value="on">
+                    <span>{{ label }}</span>
+                </label>
+            {% endfor %}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                <label class="flex flex-col gap-1 text-sm">
+                    <span class="text-muted">{{ form.password.label }}</span>
+                    {{ form.password }}
+                </label>
+                <label class="flex flex-col gap-1 text-sm">
+                    <span class="text-muted">{{ form.totp_code.label }}</span>
+                    {{ form.totp_code }}
+                </label>
+            </div>
+            <button type="submit" class="px-4 py-2 rounded bg-accent text-bg font-semibold"
+                    data-testid="crm-wizard-manual-review-submit">
+                Зафиксировать ручную проверку
+            </button>
+        </form>
+    {% elif readiness.manual_review_complete %}
+        <p class="text-sm text-accent" data-testid="crm-wizard-manual-review-complete">
+            Проверка зафиксирована: {{ readiness.version.manual_review_by }} ·
+            {{ readiness.version.manual_review_at|date:"Y-m-d H:i" }}
+        </p>
+    {% else %}
+        <p class="text-sm text-muted" data-testid="crm-wizard-manual-review-not-required">
+            Для этой версии отдельная ручная проверка первой публикации не требуется.
+        </p>
+    {% endif %}
+</section>
+
 <section class="p-5 bg-surface rounded-card border border-text/10 mb-6" data-testid="crm-wizard-readiness">
     <h2 class="text-lg font-display font-bold mb-2">Готовность к публикации</h2>
     {% if readiness.ready %}
         <p class="text-accent font-semibold" data-testid="crm-wizard-ready">Версия готова к публикации.</p>
+        {% if readiness.epoch_decision_required %}
+            <p class="text-sm text-red-300 mt-2" data-testid="crm-wizard-epoch-required">
+                Правила счёта изменились: на шаге публикации требуется решение об эпохе рекордов.
+            </p>
+        {% endif %}
     {% else %}
         <ul class="text-sm space-y-1 text-red-300" data-testid="crm-wizard-not-ready">
             {% for reason in readiness.reasons %}

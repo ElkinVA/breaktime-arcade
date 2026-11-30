@@ -155,12 +155,24 @@ from apps.moderation.services.ratings import (
 from apps.pipeline.models import GameImportDraft
 from apps.pipeline.services.artifacts import ArtifactError
 from apps.pipeline.services.publishing import publish_version
+from apps.pipeline.services.review import (
+    MANUAL_REVIEW_CHECKLIST,
+    record_manual_review,
+)
 from apps.pipeline.services.rollback import rollback_version
 
 _ACTION_ERRORS = {
     "V_VERSION_NOT_IN_GAME": "Версия не принадлежит этой игре.",
     "V_VALIDATION_BLOCKED": "Публикация заблокирована отчётом валидации.",
     "V_AUTOTEST_FAILED": "Автотест версии не пройден.",
+    "V_MANUAL_REVIEW_REQUIRED": "Первая версия не прошла обязательную ручную проверку.",
+    "V_MANUAL_REVIEW_ALREADY_COMPLETE": "Ручная проверка уже зафиксирована.",
+    "V_MANUAL_REVIEW_CHECKLIST_INCOMPLETE": "Отметьте все пункты чек-листа.",
+    "V_MANUAL_REVIEW_ACTOR_INVALID": "Проверяющим может быть только staff-пользователь.",
+    "V_MANUAL_REVIEW_STATE_INVALID": "Состояние ручной проверки не позволяет её зафиксировать.",
+    "V_EPOCH_DECISION_REQUIRED": ("Правила счёта изменились; выберите решение об эпохе рекордов."),
+    "V_EPOCH_DECISION_INVALID": "Недопустимое решение об эпохе рекордов.",
+    "V_EPOCH_DECISION_CANCELLED": "Публикация отменена: текущая версия и эпоха не изменены.",
     "V_NOT_PUBLISHED": "Откат возможен только на ранее опубликованную версию.",
     "V_GAME_NOT_PUBLISHED": "Откат недоступен для игры в текущем статусе.",
     "V_SCORE_RULES_CHANGED": (
@@ -341,6 +353,10 @@ def _posted_version(request: HttpRequest, game: Game) -> GameVersion | None:
         return None
 
 
+def _epoch_decision(request: HttpRequest) -> str:
+    return str(request.POST.get("epoch_decision") or "").strip()
+
+
 def _authorize_step_up(request: HttpRequest) -> tuple[bool, str]:
     """Allow an explicit password + TOTP or a still-valid prior elevation.
 
@@ -392,6 +408,7 @@ def game_publish(request: HttpRequest, game_id: UUID) -> HttpResponseRedirect:
         version,
         actor=_staff_user(request),
         ip=request.META.get("REMOTE_ADDR"),
+        epoch_decision=_epoch_decision(request),
     )
     if result.ok:
         messages.success(request, f"Версия {version.semver} опубликована.")
@@ -425,6 +442,7 @@ def game_rollback(request: HttpRequest, game_id: UUID) -> HttpResponseRedirect:
         version,
         actor=_staff_user(request),
         ip=request.META.get("REMOTE_ADDR"),
+        epoch_decision=_epoch_decision(request),
     )
     if result.ok:
         messages.success(request, f"Выполнен откат к версии {version.semver}.")
@@ -659,9 +677,67 @@ def wizard_check(request: HttpRequest, draft_id: UUID) -> TemplateResponse:
             "checks": checks,
             "injection": injection,
             "readiness": readiness,
+            "manual_review_checklist": MANUAL_REVIEW_CHECKLIST,
+            "form": StepUpForm(),
             "current_step": 4,
         },
     )
+
+
+@role_required(GAMES_PUBLISH)
+@require_POST
+def wizard_manual_review(request: HttpRequest, draft_id: UUID) -> HttpResponseRedirect:
+    """Step 4: record the mandatory first-version review for the authenticated staff user."""
+    draft = _draft_or_404(draft_id)
+    if draft.version is None:
+        messages.error(request, _ACTION_ERRORS["VERSION_NOT_FOUND"])
+        return redirect("crm:wizard_check", draft_id=draft.id)
+
+    allowed, reason = _authorize_step_up(request)
+    if not allowed:
+        messages.error(request, reason)
+        if reason == _STEP_UP_REQUIRED:
+            return _step_up_redirect(reverse("crm:wizard_check", args=[draft.id]))
+        return redirect("crm:wizard_check", draft_id=draft.id)
+
+    checklist = {key: request.POST.get(key) == "on" for key, _label in MANUAL_REVIEW_CHECKLIST}
+    with transaction.atomic():
+        result = record_manual_review(
+            draft.version,
+            reviewer=_staff_user(request),
+            checklist=checklist,
+            ip=request.META.get("REMOTE_ADDR"),
+        )
+        review_ok = result.ok
+        if review_ok:
+            reviewed = result.version
+            if reviewed is None or reviewed.manual_review_at is None:
+                review_ok = False
+            else:
+                decisions = draft.decisions if isinstance(draft.decisions, dict) else {}
+                decisions = {
+                    **decisions,
+                    "manual_review": {
+                        "version_id": str(reviewed.id),
+                        "reviewer_id": str(reviewed.manual_review_by_id),
+                        "reviewed_at": reviewed.manual_review_at.isoformat(),
+                        "checklist": {key: True for key, _label in MANUAL_REVIEW_CHECKLIST},
+                    },
+                }
+                draft.decisions = decisions
+                draft.save(update_fields=["decisions", "updated_at"])
+    if not review_ok:
+        messages.error(
+            request,
+            _ACTION_ERRORS.get(
+                result.reason or "V_MANUAL_REVIEW_STATE_INVALID",
+                "Не удалось зафиксировать проверку.",
+            ),
+        )
+        return redirect("crm:wizard_check", draft_id=draft.id)
+
+    messages.success(request, "Ручная проверка зафиксирована.")
+    return redirect("crm:wizard_check", draft_id=draft.id)
 
 
 def _draft_version(request: HttpRequest, draft: GameImportDraft) -> GameVersion | None:
@@ -690,16 +766,43 @@ def wizard_publish(request: HttpRequest, draft_id: UUID) -> TemplateResponse | H
                 error = _ACTION_ERRORS["VERSION_NOT_FOUND"]
             else:
                 game = draft.game
+                decision = _epoch_decision(request)
                 with transaction.atomic():
                     result = publish_version(
                         game,
                         version,
                         actor=_staff_user(request),
                         ip=request.META.get("REMOTE_ADDR"),
+                        epoch_decision=decision,
                     )
                     if result.ok:
+                        decisions = draft.decisions if isinstance(draft.decisions, dict) else {}
+                        if result.epoch_decision:
+                            decisions = {
+                                **decisions,
+                                "epoch_decision": {
+                                    "decision": result.epoch_decision,
+                                    "version_id": str(version.id),
+                                    "previous_epoch": result.previous_epoch,
+                                    "new_epoch": result.new_epoch,
+                                },
+                            }
+                        draft.decisions = decisions
                         draft.status = GameImportDraft.STATUS_PUBLISHED
-                        draft.save(update_fields=["status", "updated_at"])
+                        draft.save(update_fields=["status", "decisions", "updated_at"])
+                    elif result.reason == "V_EPOCH_DECISION_CANCELLED":
+                        decisions = draft.decisions if isinstance(draft.decisions, dict) else {}
+                        decisions = {
+                            **decisions,
+                            "epoch_decision": {
+                                "decision": result.epoch_decision,
+                                "version_id": str(version.id),
+                                "previous_epoch": result.previous_epoch,
+                                "new_epoch": result.new_epoch,
+                            },
+                        }
+                        draft.decisions = decisions
+                        draft.save(update_fields=["decisions", "updated_at"])
                 if result.ok:
                     messages.success(request, f"Версия {version.semver} опубликована.")
                     return redirect("crm:game_detail", game_id=game.id)
@@ -1966,6 +2069,7 @@ __all__ = [
     "wizard_analysis",
     "wizard_card",
     "wizard_check",
+    "wizard_manual_review",
     "wizard_publish",
     "wizard_report",
     "wizard_upload",

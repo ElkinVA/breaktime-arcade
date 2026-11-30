@@ -17,7 +17,11 @@ from django.db.models import Count, Prefetch, Q, QuerySet
 from apps.catalog.models import Game, GameVersion, Genre
 from apps.catalog.services.catalog import localized_translation
 from apps.catalog.services.localization import LocalizationCoverage, localization_coverage
-from apps.pipeline.services.publishing import autotest_passed
+from apps.pipeline.services.publishing import (
+    autotest_passed,
+    manual_review_complete,
+    score_rules_changed,
+)
 
 GAME_STATUS_FILTERS = tuple(code for code, _label in Game.STATUS_CHOICES)
 
@@ -47,10 +51,18 @@ class VersionRow:
     blockers: int
     autotest_passed: bool
     is_current: bool
+    manual_review_required: bool
+    manual_review_complete: bool
+    score_rules_changed: bool
 
     @property
     def publishable(self) -> bool:
-        return not self.is_current and self.blockers == 0 and self.autotest_passed
+        return (
+            not self.is_current
+            and self.blockers == 0
+            and self.autotest_passed
+            and not self.manual_review_required
+        )
 
 
 @dataclass(frozen=True)
@@ -176,15 +188,22 @@ def _autotest_passed(version: GameVersion) -> bool:
 
 def _version_rows(game: Game) -> tuple[VersionRow, ...]:
     current_id = game.current_version_id
-    return tuple(
-        VersionRow(
-            version=version,
-            blockers=_version_blockers(version),
-            autotest_passed=_autotest_passed(version),
-            is_current=version.pk == current_id,
+    first_publication = current_id is None
+    rows: list[VersionRow] = []
+    for version in game.versions.all():
+        reviewed = manual_review_complete(version)
+        rows.append(
+            VersionRow(
+                version=version,
+                blockers=_version_blockers(version),
+                autotest_passed=_autotest_passed(version),
+                is_current=version.pk == current_id,
+                manual_review_required=first_publication and not reviewed,
+                manual_review_complete=reviewed,
+                score_rules_changed=score_rules_changed(game, version),
+            )
         )
-        for version in game.versions.all()
-    )
+    return tuple(rows)
 
 
 def load_game_card(

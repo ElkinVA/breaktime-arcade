@@ -79,6 +79,20 @@ def _set_current(game: Game, version: GameVersion) -> Game:
     return game
 
 
+def _mark_reviewed(version: GameVersion) -> None:
+    reviewer = User.objects.filter(is_staff=True).first()
+    if reviewer is None:
+        reviewer = User.objects.create_user(
+            login="crm-games-reviewer",
+            password=PASSWORD,
+            is_staff=True,
+        )
+    GameVersion.objects.filter(pk=version.pk).update(
+        manual_review_by=reviewer,
+        manual_review_at=timezone.now(),
+    )
+
+
 def _staff(role: str = StaffRole.OWNER) -> User:
     staff = User.objects.create_user(
         login="staff",
@@ -234,6 +248,7 @@ def test_publish_and_rollback_are_post_only_and_switch_current_version() -> None
     game = _game(technical_id="action_game", status=Game.STATUS_PUBLISHED)
     old = _version(game, "1.0.0", autotest_passed=True)
     new = _version(game, "2.0.0", autotest_passed=True)
+    _mark_reviewed(new)
     from apps.pipeline.services.publishing import publish_version
 
     assert publish_version(game, new).ok

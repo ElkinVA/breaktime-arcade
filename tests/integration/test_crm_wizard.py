@@ -16,6 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import empty
 from PIL import Image
+from publish_fixtures import mark_reviewed
 
 from apps.accounts.models import StaffRole, User
 from apps.catalog.models import Game, GameVersion, Genre
@@ -253,13 +254,14 @@ def test_wizard_upload_accepts_valid_package_and_persists_reports(wizard_env: Pa
     assert check.status_code == 200
     check_content = check.content.decode()
     assert 'data-testid="crm-wizard-autotest-status">Пройден<' in check_content
-    assert 'data-testid="crm-wizard-ready"' in check_content
+    assert 'data-testid="crm-wizard-manual-review-form"' in check_content
+    assert 'data-testid="crm-wizard-not-ready"' in check_content
 
     publish = client.get(reverse("crm:wizard_publish", args=[draft.id]))
     assert publish.status_code == 200
     publish_content = publish.content.decode()
     assert 'data-testid="crm-wizard-publish-form"' in publish_content
-    assert 'data-testid="crm-wizard-publish-ready"' in publish_content
+    assert 'data-testid="crm-wizard-publish-blocked"' in publish_content
 
 
 @pytest.mark.django_db
@@ -460,6 +462,7 @@ def test_wizard_publish_requires_step_up_and_publishes_on_success(wizard_env: Pa
     game.refresh_from_db()
     assert game.current_version_id is None
 
+    mark_reviewed(version)
     code = pyotp.TOTP(secret).now()
     success = client.post(
         publish_url,
@@ -482,6 +485,7 @@ def test_wizard_publish_accepts_recent_session_step_up(wizard_env: Path) -> None
     draft = _latest_draft()
     assert draft.game is not None and draft.version is not None
 
+    mark_reviewed(draft.version)
     response = client.post(
         reverse("crm:wizard_publish", args=[draft.id]),
         {"version_id": str(draft.version.id)},
@@ -659,6 +663,7 @@ def test_owner_full_wizard_publish_public_runtime_and_rollback(wizard_env: Path)
     second_draft = GameImportDraft.objects.exclude(pk=first_draft.pk).get()
     assert second_draft.version is not None
     second_version = second_draft.version
+    mark_reviewed(first_version)
 
     for draft in (first_draft, second_draft):
         for route in ("wizard_analysis", "wizard_card", "wizard_check"):

@@ -108,6 +108,11 @@ urlpatterns = [
     path("wizard/<uuid:draft_id>/step3/", views.wizard_card, name="wizard_step3"),
     path("wizard/<uuid:draft_id>/check/", views.wizard_check, name="wizard_check"),
     path("wizard/<uuid:draft_id>/step4/", views.wizard_check, name="wizard_step4"),
+    path(
+        "wizard/<uuid:draft_id>/manual-review/",
+        views.wizard_manual_review,
+        name="wizard_manual_review",
+    ),
     path("wizard/<uuid:draft_id>/publish/", views.wizard_publish, name="wizard_publish"),
     path("wizard/<uuid:draft_id>/step5/", views.wizard_publish, name="wizard_step5"),
     path("wizard/<uuid:draft_id>/report/", views.wizard_report, name="wizard_report"),

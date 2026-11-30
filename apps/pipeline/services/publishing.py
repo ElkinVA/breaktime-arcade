@@ -1,11 +1,11 @@
-"""Publication of an immutable version (§2.14.9).
+"""Publication of an immutable version (§2.11.4, §2.14.9).
 
 Publication is a single atomic switch of ``Game.current_version``. A version
-is publishable only when validation has no blockers and the autotest report is
-green; an owner override requires an explicit ``force`` flag and is recorded
-in the draft/version reports by the CRM layer. Every actual publication is
-also written to the append-only CRM audit log, which is the publication
-history used by safe rollback.
+is publishable only when validation has no blockers, the autotest report is
+green, the mandatory first-version manual review is complete, and any change
+to ``score.direction``/``score.schemaVersion`` has an explicit owner epoch
+decision. ``force`` only bypasses validation/autotest; it never bypasses the
+mandatory review or epoch gates.
 """
 
 from __future__ import annotations
@@ -19,6 +19,16 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.catalog.models import Game, GameVersion
+from apps.pipeline.validation.codes import (
+    V_EPOCH_DECISION_CANCELLED,
+    V_EPOCH_DECISION_INVALID,
+    V_EPOCH_DECISION_REQUIRED,
+    V_MANUAL_REVIEW_REQUIRED,
+)
+
+EPOCH_DECISION_NEW = "new_epoch"
+EPOCH_DECISION_CANCEL = "cancel"
+EPOCH_DECISIONS = frozenset({EPOCH_DECISION_NEW, EPOCH_DECISION_CANCEL})
 
 
 @dataclass(slots=True)
@@ -27,6 +37,11 @@ class PublishResult:
     reason: str = ""
     game: Game | None = None
     version: GameVersion | None = None
+    manual_review_required: bool = False
+    epoch_decision_required: bool = False
+    epoch_decision: str = ""
+    previous_epoch: int | None = None
+    new_epoch: int | None = None
 
 
 def _record_publication(
@@ -37,19 +52,65 @@ def _record_publication(
     before: dict[str, Any],
     actor: Any | None,
     ip: str | None,
+    extra_after: dict[str, Any] | None = None,
 ) -> None:
     from apps.crm.services.audit import record_audit
 
+    after = {
+        "status": game.status,
+        "current_version_id": str(version.id),
+        "semver": version.semver,
+        "leaderboard_epoch": game.leaderboard_epoch,
+        "manual_review_by_id": (
+            str(version.manual_review_by_id) if version.manual_review_by_id else None
+        ),
+        "manual_review_at": (
+            version.manual_review_at.isoformat() if version.manual_review_at else None
+        ),
+    }
+    if extra_after:
+        after.update(extra_after)
     record_audit(
         actor=actor,
         action=action,
         object_type="game",
         object_id=game.id,
         before=before,
+        after=after,
+        ip=ip,
+    )
+
+
+def _record_epoch_decision(
+    *,
+    game: Game,
+    version: GameVersion,
+    decision: str,
+    previous_epoch: int,
+    new_epoch: int,
+    rules_before: tuple[str, int],
+    rules_after: tuple[str, int],
+    actor: Any | None,
+    ip: str | None,
+) -> None:
+    """Append the owner decision even when the decision is cancellation."""
+    from apps.crm.models import AdminAuditLog
+    from apps.crm.services.audit import record_audit
+
+    record_audit(
+        actor=actor,
+        action=AdminAuditLog.ACTION_GAME_EPOCH_DECISION,
+        object_type="game",
+        object_id=game.id,
+        before={
+            "leaderboard_epoch": previous_epoch,
+            "score_rules": {"direction": rules_before[0], "schemaVersion": rules_before[1]},
+        },
         after={
-            "status": game.status,
-            "current_version_id": str(version.id),
-            "semver": version.semver,
+            "leaderboard_epoch": new_epoch,
+            "score_rules": {"direction": rules_after[0], "schemaVersion": rules_after[1]},
+            "decision": decision,
+            "version_id": str(version.id),
         },
         ip=ip,
     )
@@ -84,6 +145,82 @@ def autotest_passed(version: GameVersion, *, require_browser: bool | None = None
     return report.get("playwright") is True
 
 
+def manual_review_complete(version: GameVersion) -> bool:
+    return version.manual_review_by_id is not None and version.manual_review_at is not None
+
+
+def score_rules(version: GameVersion) -> tuple[str, int]:
+    """Normalize the two score fields that require an epoch decision."""
+    manifest = version.manifest or {}
+    score = manifest.get("score") if isinstance(manifest, dict) else None
+    if not isinstance(score, dict):
+        score = {}
+    direction = str(score.get("direction", "higher_is_better"))
+    raw_schema = score.get("schemaVersion", 1)
+    # Match the importer's coercion: only JSON numbers become schema versions.
+    schema_version = int(raw_schema) if isinstance(raw_schema, (int, float)) else 1
+    return direction, schema_version
+
+
+def current_score_rules(game: Game) -> tuple[str, int]:
+    """Rules of the current published version; Game fields only as fallback."""
+    if game.current_version is not None:
+        return score_rules(game.current_version)
+    return game.score_direction, game.score_schema_version
+
+
+def score_rules_changed(game: Game, version: GameVersion) -> bool:
+    """True only for an update from a real current version with changed rules."""
+    if game.current_version_id is None:
+        return False
+    return current_score_rules(game) != score_rules(version)
+
+
+def _mandatory_gates(
+    *,
+    game: Game,
+    version: GameVersion,
+    epoch_decision: str,
+) -> PublishResult | None:
+    """Return a blocking result, or ``None`` when the mandatory gates pass."""
+    if game.current_version_id is None and not manual_review_complete(version):
+        return PublishResult(
+            ok=False,
+            reason=V_MANUAL_REVIEW_REQUIRED,
+            game=game,
+            version=version,
+            manual_review_required=True,
+        )
+    rules_changed = score_rules_changed(game, version)
+    if not rules_changed:
+        if epoch_decision and epoch_decision not in EPOCH_DECISIONS:
+            return PublishResult(
+                ok=False,
+                reason=V_EPOCH_DECISION_INVALID,
+                game=game,
+                version=version,
+            )
+        return None
+    if not epoch_decision:
+        return PublishResult(
+            ok=False,
+            reason=V_EPOCH_DECISION_REQUIRED,
+            game=game,
+            version=version,
+            epoch_decision_required=True,
+        )
+    if epoch_decision not in EPOCH_DECISIONS:
+        return PublishResult(
+            ok=False,
+            reason=V_EPOCH_DECISION_INVALID,
+            game=game,
+            version=version,
+            epoch_decision_required=True,
+            epoch_decision=epoch_decision,
+        )
+    return None
+
+
 def publish_version(
     game: Game,
     version: GameVersion,
@@ -92,41 +229,121 @@ def publish_version(
     now: datetime | None = None,
     actor: Any | None = None,
     ip: str | None = None,
+    epoch_decision: str | None = None,
 ) -> PublishResult:
     if version.game_id != game.id:
         return PublishResult(ok=False, reason="V_VERSION_NOT_IN_GAME", game=game, version=version)
-    if not force:
-        if _validation_blockers(version):
-            return PublishResult(
-                ok=False, reason="V_VALIDATION_BLOCKED", game=game, version=version
-            )
-        if not autotest_passed(version):
-            return PublishResult(ok=False, reason="V_AUTOTEST_FAILED", game=game, version=version)
-
+    decision = (epoch_decision or "").strip()
     timestamp = now or timezone.now()
     with transaction.atomic():
         locked = Game.objects.select_for_update().get(pk=game.pk)
+        current = GameVersion.objects.select_for_update().get(pk=version.pk)
+        if current.game_id != locked.id:
+            return PublishResult(
+                ok=False, reason="V_VERSION_NOT_IN_GAME", game=locked, version=current
+            )
+        blocked = _mandatory_gates(game=locked, version=current, epoch_decision=decision)
+        if blocked is not None:
+            return blocked
+        if not force:
+            if _validation_blockers(current):
+                return PublishResult(
+                    ok=False, reason="V_VALIDATION_BLOCKED", game=locked, version=current
+                )
+            if not autotest_passed(current):
+                return PublishResult(
+                    ok=False, reason="V_AUTOTEST_FAILED", game=locked, version=current
+                )
+
+        previous_epoch = locked.leaderboard_epoch
+        rules_before = current_score_rules(locked)
+        rules_after = score_rules(current)
+        rules_changed = score_rules_changed(locked, current)
+        new_epoch = (
+            previous_epoch + 1
+            if rules_changed and decision == EPOCH_DECISION_NEW
+            else previous_epoch
+        )
         before = {
             "status": locked.status,
             "current_version_id": (
                 str(locked.current_version_id) if locked.current_version_id else None
             ),
+            "leaderboard_epoch": previous_epoch,
+            "score_rules": {"direction": rules_before[0], "schemaVersion": rules_before[1]},
         }
-        locked.current_version = version
+        extra_after: dict[str, Any] = {
+            "score_rules": {"direction": rules_after[0], "schemaVersion": rules_after[1]},
+        }
+        if rules_changed:
+            _record_epoch_decision(
+                game=locked,
+                version=current,
+                decision=decision,
+                previous_epoch=previous_epoch,
+                new_epoch=new_epoch,
+                rules_before=rules_before,
+                rules_after=rules_after,
+                actor=actor,
+                ip=ip,
+            )
+            if decision == EPOCH_DECISION_CANCEL:
+                game.refresh_from_db()
+                return PublishResult(
+                    ok=False,
+                    reason=V_EPOCH_DECISION_CANCELLED,
+                    game=game,
+                    version=current,
+                    epoch_decision_required=True,
+                    epoch_decision=decision,
+                    previous_epoch=previous_epoch,
+                    new_epoch=previous_epoch,
+                )
+            extra_after.update(
+                {
+                    "epoch_decision": decision,
+                    "previous_leaderboard_epoch": previous_epoch,
+                    "new_leaderboard_epoch": new_epoch,
+                }
+            )
+
+        locked.current_version = current
         locked.status = Game.STATUS_PUBLISHED
         if locked.published_at is None:
             locked.published_at = timestamp
-        locked.save(update_fields=["current_version", "status", "published_at", "updated_at"])
+        locked.score_direction = rules_after[0]
+        locked.score_schema_version = rules_after[1]
+        if rules_changed and decision == EPOCH_DECISION_NEW:
+            locked.leaderboard_epoch = new_epoch
+        locked.save(
+            update_fields=[
+                "current_version",
+                "status",
+                "published_at",
+                "score_direction",
+                "score_schema_version",
+                "leaderboard_epoch",
+                "updated_at",
+            ]
+        )
         _record_publication(
             action="game.published",
             game=locked,
-            version=version,
+            version=current,
             before=before,
             actor=actor,
             ip=ip,
+            extra_after=extra_after,
         )
     game.refresh_from_db()
-    return PublishResult(ok=True, game=game, version=version)
+    return PublishResult(
+        ok=True,
+        game=game,
+        version=current,
+        epoch_decision=decision,
+        previous_epoch=previous_epoch,
+        new_epoch=locked.leaderboard_epoch,
+    )
 
 
 def schedule_publish(
@@ -134,15 +351,31 @@ def schedule_publish(
     version: GameVersion,
     publish_at: datetime,
 ) -> PublishResult:
-    """Set a future ``publish_at``; a Celery beat task performs the switch."""
+    """Set a future ``publish_at``; mandatory gates are fail-closed here.
+
+    Scheduling cannot ask for a first-version review or an epoch decision, so a
+    candidate that needs either is rejected until those decisions are recorded.
+    This task does not add or change the Celery scheduling implementation.
+    """
     if version.game_id != game.id:
         return PublishResult(ok=False, reason="V_VERSION_NOT_IN_GAME", game=game, version=version)
-    if _validation_blockers(version):
-        return PublishResult(ok=False, reason="V_VALIDATION_BLOCKED", game=game, version=version)
-    if not autotest_passed(version):
-        return PublishResult(ok=False, reason="V_AUTOTEST_FAILED", game=game, version=version)
+    decision = ""
     with transaction.atomic():
         locked = Game.objects.select_for_update().get(pk=game.pk)
+        current = GameVersion.objects.select_for_update().get(pk=version.pk)
+        if current.game_id != locked.id:
+            return PublishResult(
+                ok=False, reason="V_VERSION_NOT_IN_GAME", game=locked, version=current
+            )
+        if _validation_blockers(current):
+            return PublishResult(
+                ok=False, reason="V_VALIDATION_BLOCKED", game=locked, version=current
+            )
+        if not autotest_passed(current):
+            return PublishResult(ok=False, reason="V_AUTOTEST_FAILED", game=locked, version=current)
+        blocked = _mandatory_gates(game=locked, version=current, epoch_decision=decision)
+        if blocked is not None:
+            return blocked
         locked.publish_at = publish_at
         locked.save(update_fields=["publish_at", "updated_at"])
     game.refresh_from_db()

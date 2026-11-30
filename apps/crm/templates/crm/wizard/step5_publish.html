@@ -22,6 +22,12 @@
         <p class="text-accent font-semibold" data-testid="crm-wizard-publish-ready">
             Версия {{ readiness.version.semver }} готова к публикации.
         </p>
+        {% if readiness.epoch_decision_required %}
+            <p class="text-sm text-red-300 mt-2" data-testid="crm-wizard-publish-epoch-required">
+                Правила счёта изменились. Выберите «Начать новую таблицу» или «Отменить публикацию».
+                Это решение требует step-up и будет записано в журнал.
+            </p>
+        {% endif %}
     {% else %}
         <ul class="text-sm space-y-1 text-red-300" data-testid="crm-wizard-publish-blocked">
             {% for reason in readiness.reasons %}
@@ -42,6 +48,16 @@
       data-testid="crm-wizard-publish-form">
     {% csrf_token %}
     {% if readiness.version %}<input type="hidden" name="version_id" value="{{ readiness.version.id }}">{% endif %}
+    {% if readiness.epoch_decision_required %}
+        <label class="flex flex-col gap-1 text-sm" data-testid="crm-wizard-epoch-decision">
+            <span class="text-muted">Решение об эпохе рекордов</span>
+            <select name="epoch_decision" required class="bg-bg border border-text/20 rounded px-3 py-2">
+                <option value="">Выберите решение</option>
+                <option value="new_epoch">Начать новую таблицу рекордов</option>
+                <option value="cancel">Отменить публикацию</option>
+            </select>
+        </label>
+    {% endif %}
     {% if form.non_field_errors %}
         <p class="text-sm text-red-300">{{ form.non_field_errors|join:" " }}</p>
     {% endif %}

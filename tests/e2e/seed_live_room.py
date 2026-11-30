@@ -34,6 +34,7 @@ django.setup()
 from django.conf import settings  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
+from apps.accounts.models import User  # noqa: E402
 from apps.catalog.models import (  # noqa: E402
     Game,
     GameAsset,
@@ -57,9 +58,25 @@ from apps.pipeline.services.artifacts import (  # noqa: E402
 )
 from apps.pipeline.services.importer import import_package  # noqa: E402
 from apps.pipeline.services.publishing import publish_version  # noqa: E402
+from apps.pipeline.services.review import (  # noqa: E402
+    MANUAL_REVIEW_CHECKLIST,
+    V_MANUAL_REVIEW_ALREADY_COMPLETE,
+    record_manual_review,
+)
 from apps.rooms.models import Room, RoomCreateRequest  # noqa: E402
 
 SOURCE = Path(settings.BASE_DIR) / "games-src" / "whos_undercover_live"
+
+
+def _dev_reviewer() -> User:
+    reviewer, _ = User.objects.get_or_create(
+        login="e2e-reviewer",
+        defaults={"is_staff": True},
+    )
+    if not reviewer.is_staff:
+        reviewer.is_staff = True
+        reviewer.save(update_fields=["is_staff"])
+    return reviewer
 
 
 def _source_copy(suffix: str) -> Path:
@@ -143,6 +160,13 @@ def seed(state_path: Path) -> dict[str, str]:
         if result.game.primary_genre_id != genre.id:
             result.game.primary_genre = genre
             result.game.save(update_fields=["primary_genre", "updated_at"])
+        reviewed = record_manual_review(
+            result.version,
+            reviewer=_dev_reviewer(),
+            checklist={key: True for key, _label in MANUAL_REVIEW_CHECKLIST},
+        )
+        if not reviewed.ok and reviewed.reason != V_MANUAL_REVIEW_ALREADY_COMPLETE:
+            raise RuntimeError(f"live-room review fixture rejected: {reviewed.reason}")
         published = publish_version(result.game, result.version)
         if not published.ok:
             raise RuntimeError(f"live-room publish rejected: {published.reason}")
