@@ -4,9 +4,9 @@
 CI и owner gates. Обновляется после каждой задачи. Не заменяет
 [PROJECT_MEMORY_GUIDE](PROJECT_MEMORY_GUIDE.md), mandate или GitHub.
 
-**Последняя сверка:** 2026-12-01 (UTC+3), GitHub API/HTML job pages.
-**Проверенный PR #2 HEAD:** `5fb6a41ae3eccf7b7f6202bd145219c184da0fd8`
-(9 commits / 14 files vs base; this ACTIVE_WORK revision is the next
+**Последняя сверка:** 2026-12-01 (UTC+3), GitHub API.
+**Проверенный PR #2 HEAD:** `cdf353dbb6610166ee8e10383663107103ab6d77`
+(12 commits / 17 files vs base; this ACTIVE_WORK revision is the next
 documentation commit — exact final head в финальном отчёте).
 **Canonical published base:** `origin/main` @
 `b59cc120dc6abb8978a478535362571d502773f6`.
@@ -20,9 +20,10 @@ documentation commit — exact final head в финальном отчёте).
 
 | PR | Назначение | Base | Head branch / SHA | State | Последнее evidence |
 |---|---|---|---|---|---|
-| #1 | Platform Integration Baseline follow-up | `main` @ `b59cc12` | `review/platform-integration-baseline-20261128` @ `fb2b45fd` | OPEN / DRAFT | PR body содержит более старый head; локальные проверки в описании, remote CI требует повторной сверки |
-| #2 | Manual handoff governance + project memory | `main` @ `b59cc12` | `docs/BA-GOVERNANCE-CLEAN-PORT-001` @ `5fb6a41ae3eccf7b7f6202bd145219c184da0fd8` | OPEN / DRAFT | 9 commits, 14 changed files vs base. Run `46612036453`: e2e/frontend/image/django-next completed successfully, quality **failure** — `ruff format --check` on pre-existing `autonomy/orchestrator.py:593` (SHA `f16590c…f907`, unchanged in PR); protected path, no owner fix applied. PR description still describes 8 files/1 commit and needs owner update |
-| #4 | Encrypted backup / off-site readiness | `main` @ `b59cc12` | `infra/ARCADE-BACKUP-OFFSITE-001-main` @ `1d304acc9ca1d0e697705848425fa4b4c5aad307` | OPEN / DRAFT | Latest run `46609963697` on `1d304ac`: quality/frontend/e2e/image/django-next **5/5 success**. Prior `46604334113` on `1993b1d` also 5/5; `46601149621` on `7f3b512` also 5/5 |
+| #1 | Platform Integration Baseline follow-up | `main` @ `b59cc12` | `review/platform-integration-baseline-20261128` @ `fb2b45fd` | OPEN / DRAFT | 24 commits, 34 changed files vs base. Latest run `46128171207` (#175) on `fb2b45fd`: **success**. PR body может описывать более старый head; источник — commit/CI |
+| #2 | Manual handoff governance + project memory | `main` @ `b59cc12` | `docs/BA-GOVERNANCE-CLEAN-PORT-001` @ `cdf353db` | OPEN / DRAFT | 12 commits, 17 changed files vs base. Run `46629324827` (#194) on `cdf353db`: quality **failure** — `ruff format --check` on pre-existing `autonomy/orchestrator.py:593` (blob `f16590c2592eb9f7c74cd9265abd29473112f907`, unchanged in PR); frontend/e2e/image/django-next **success**. PR description устарел (1 commit/8 files); нужна owner-редакция |
+| #3 | Publish gate hardening (`ARCADE-PUBLISH-GATE-HARDENING-001`) | `feature/ARCADE-HOME-DISCOVERY-001` @ `662e5134` | `fix/ARCADE-PUBLISH-GATE-HARDENING-001` @ `db6d3a51` | OPEN / DRAFT | 4 commits, 32 changed files vs base. Latest run `46447655058` (#178) on `db6d3a51`: **success**. PR не от `main`; merge/rebase — owner gate |
+| #4 | Encrypted backup / off-site readiness | `main` @ `b59cc12` | `infra/ARCADE-BACKUP-OFFSITE-001-main` @ `1d304acc9ca1d0e697705848425fa4b4c5aad307` | OPEN / DRAFT | 11 commits, 34 changed files vs base. Latest run `46609963697` (#189) on `1d304ac`: quality/frontend/e2e/image/django-next **5/5 success**. Prior `46604334113` on `1993b1d` also 5/5; `46601149621` on `7f3b512` also 5/5 |
 | — | `main` | — | `b59cc12` | unchanged | Не merged ни один из перечисленных PR |
 
 **Нельзя** считать PR merged/принятым по этому файлу. Merge — только явное
@@ -90,10 +91,11 @@ Owner authorization `ARCADE-OWNER-GATES-EXECUTION-001` allowed only:
 3. `.claude/skills/ba-development/SKILL.md` — one issued task, branch/PR,
    stop after report, no auto-next/READY/main push.
 
-No other protected files were changed. `CLAUDE.md` is prepared in the
-worktree but **not committed**: the local bash-guard blocks git commands
-touching `CLAUDE.md`; owner must commit its exact diff (or separately approve
-a guard change). Remaining conflicts (not authorized in this package) are
+No other protected files were changed. All three authorized files are
+committed in PR #2 HEAD `cdf353db`; the worktree has no extra uncommitted
+`CLAUDE.md` diff. The local bash-guard still blocks agent git operations on
+protected paths, so any further protected change requires explicit owner
+action. Remaining conflicts (not authorized in this package) are
 listed in `PROJECT_MEMORY_GUIDE.md` §11: `ba-plan`, `ba-testing`,
 `create_report.py`, `autonomy-*` agents, `devcontrol` prompt/README/settings/
 install, hooks/settings fallback. They require separate owner approval and are

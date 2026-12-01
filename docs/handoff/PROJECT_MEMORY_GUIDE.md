@@ -209,13 +209,14 @@ Breaktime Arcade — публичная браузерная аркада: по�
 **Почему режим изменён:** в доступных постоянных файлах нет отдельной записи
 об инциденте/триггере перехода. Mandate фиксирует цель (сфокусировать проект
 на завершении и запуске, остановить автономное расширение) и новый цикл;
-точную причину/owner-message не реконструировать. Для устранения пробела
-владельцу рекомендуется добавить отдельный `OD-GOV-*` с датой, источником и
-supersedes (см. §10.1 и §11).
+точную причину/owner-message не реконструировать. Решения по текущему режиму
+уже зафиксированы: `OD-GOV-001…005` внесены в `OWNER_DECISIONS.md` §A.14
+(2026-12-01). Отдельный новый `OD-GOV-*` для этого перехода не требуется;
+исходный триггер остаётся недокументированным и не реконструируется.
 
 ### 3.3. Решения владельца: как читать
 
-Полный реестр — `docs/decisions/OWNER_DECISIONS.md` (357 строк, разделы A–D).
+Полный реестр — `docs/decisions/OWNER_DECISIONS.md` (383 строки, разделы A–D).
 Не пересказывать его целиком; использовать ID:
 
 - **A** — только явные решения владельца (статусы приёмки, Accept-Language,
@@ -244,7 +245,7 @@ mandate (2026-11-30) и текущее задание, а не реконстр�
 | «Push только main» в старом `CLAUDE.md` | Текущий PR-based workflow и mandate §E | Запрет force/rewrite и требование проверок |
 | `.claude/README` «autonomous loop» как рабочий режим | Manual mandate | Описание инструментов/моделей как историческая справка |
 | `docs/working-agreement/PROJECT_EXECUTION_MANDATE.md` (локальная редакция) | `OD-GOV-001` 2026-12-01: canonical — `docs/governance/...` | Файл/commit `e078607` сохраняются как historical/superseded |
-| Старые auto-load инструкции (push main/auto-next) | `OD-GOV-001` + owner authorization 2026-12-01 | `.claude/README`, `ba-development` обновлены; `CLAUDE.md` подготовлен, но не закоммичен (bash-guard); остальные conflicts — proposals |
+| Старые auto-load инструкции (push main/auto-next) | `OD-GOV-001` + owner authorization 2026-12-01 | `.claude/README`, `ba-development` и `CLAUDE.md` обновлены и закоммичены в PR #2 (HEAD `cdf353db`); остальные conflicts — proposals |
 
 Новое решение не удаляет старую запись; в реестрах указывается
 `SUPERSEDED BY <ID/date>`.
@@ -688,9 +689,12 @@ guide не устаревал при каждом PR. На дату создан
 На 2026-12-01 обнаружены:
 
 1. **Autonomy vs manual handoff.** `NOW`, `PROJECT_STATUS`, `BACKLOG`,
-   `TASK_HISTORY`, `.claude/README`, `CLAUDE.md`, `ba-development` содержат
-   автономные/timer/auto-next инструкции. Действует mandate 2026-11-30;
-   исторические записи не удаляются, protected-файлы требуют owner action.
+   `TASK_HISTORY` и оставшиеся protected proposals содержат автономные/
+   timer/auto-next инструкции. Активные auto-load файлы (`CLAUDE.md`,
+   `.claude/README`, `ba-development`) уже приведены к manual handoff и
+   закоммичены в PR #2 `cdf353db`. Действует mandate 2026-11-30;
+   исторические записи не удаляются; остальные protected-файлы требуют
+   отдельного owner action.
 2. **PROJECT_STATUS §1 «каркас, не MVP»** против последующих P4/P5/Live
    Room/CRM. Это исторический раздел; текущая точка — ACTIVE_WORK/guide.
 3. **BACKLOG 2026-11-21** содержит устаревшие статусы и autonomy queue.
@@ -702,8 +706,11 @@ guide не устаревал при каждом PR. На дату создан
 6. **architecture.md/api.md** описывают фундамент и говорят «API не
    реализован»; фактические маршруты/модули — в §4 и коде. Добавлены
    historical banners.
-7. **CLAUDE.md «Push только main»** vs PR-based workflow; proposal §11.
-8. **.claude/README** разрешает push main/autonomous loop; proposal §11.
+7. **CLAUDE.md «Push только main»** vs PR-based workflow — **resolved** в PR
+   #2 `cdf353db`: manual flow, branch/PR, conflict order; незакоммиченного
+   diff нет.
+8. **.claude/README** разрешал push main/autonomous loop — **resolved** в PR
+   #2 `cdf353db`; остальные skill/agent conflicts — proposals §11.
 9. **TASK_HISTORY заканчивается 2026-11-27** и не содержит PR #2/#4/backup
    closeout; незавершённые/новые работы — в PR/ACTIVE_WORK, не выдавать за
    main history.
@@ -761,21 +768,22 @@ guide не устаревал при каждом PR. На дату создан
 ## 11. Защищённые файлы: применённое и предложения
 
 **Статус 2026-12-01:** owner authorization `ARCADE-OWNER-GATES-EXECUTION-001`
-разрешила минимальные изменения в `CLAUDE.md`, `.claude/README.md`,
-`.claude/skills/ba-development/SKILL.md`. `README.md`/`SKILL.md` и
-canonical docs обновлены; `CLAUDE.md` подготовлен, но **не закоммичен**:
-bash-guard блокирует git-операции с protected path. Владельцу нужно
-закоммитить точный diff `CLAUDE.md` (или отдельно разрешить guard).
-Остальные строки ниже — предложения, требующие отдельного owner action.
+разрешила минимальные изменения ровно в трёх файлах: `CLAUDE.md`,
+`.claude/README.md`, `.claude/skills/ba-development/SKILL.md`. Все три
+изменения закоммичены и опубликованы в PR #2 HEAD `cdf353db`; в рабочем
+дереве нет дополнительного незакоммиченного diff `CLAUDE.md`. Локальный
+bash-guard по-прежнему блокирует agent git-операции с protected paths;
+дальнейшие изменения требуют отдельного owner action. Остальные строки
+ниже — предложения, требующие отдельного owner approval.
 Не ослаблять security-инварианты и не обходить hooks.
 
 ### 11.1. Сводная таблица
 
 | Файл/область | Проблема | Предложение | Риск/статус |
 |---|---|---|---|
-| `CLAUDE.md` | «Push только main»; нет manual handoff; conflict order без mandate | Manual flow + mandatory entry points | **PREPARED / NOT COMMITTED** — bash-guard blocks protected-path git add; owner commit required |
-| `.claude/README.md` | Title/autonomy section; push main; orchestrator commands | Manual environment; autonomy DISABLED; guide first | **APPLIED 2026-12-01** (authorized) |
-| `.claude/skills/ba-development/SKILL.md` | «Автономный цикл», auto-next, push main | One task, branch/PR, stop after report | **APPLIED 2026-12-01** (authorized) |
+| `CLAUDE.md` | «Push только main»; нет manual handoff; conflict order без mandate | Manual flow + mandatory entry points | **APPLIED 2026-12-01** — committed in PR #2 `cdf353db` (authorized) |
+| `.claude/README.md` | Title/autonomy section; push main; orchestrator commands | Manual environment; autonomy DISABLED; guide first | **APPLIED 2026-12-01** — committed in PR #2 `cdf353db` (authorized) |
+| `.claude/skills/ba-development/SKILL.md` | «Автономный цикл», auto-next, push main | One task, branch/PR, stop after report | **APPLIED 2026-12-01** — committed in PR #2 `cdf353db` (authorized) |
 | `.claude/skills/ba-plan/SKILL.md` | «В автономном main-режиме… продолжай реализацию» | При blocking/ambiguous — stop и вопрос; не выходить за task | OWNER APPROVAL |
 | `.claude/skills/ba-testing/SKILL.md` | «Текущий факт (2026-11-21): 403 passed» | Пометить историческим snapshot; перемерять в задаче | OWNER APPROVAL |
 | `.claude/skills/ba-create-report/create_report.py` | Stale «BA-AUTONOMY-001», «skeleton stage», autonomous QA/next-step | Task code diff; ссылка на PROJECT_STATUS; «await next task»; QA wording | Generated reports propagate errors; OWNER APPROVAL |
