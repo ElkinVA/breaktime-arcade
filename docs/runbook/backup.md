@@ -102,7 +102,11 @@ provider/bucket/region/credentials не подключены — это
   засчитывается только restore **из off-site объекта**: запись должна иметь
   `restore_source="remote"`, `backup_run_id` текущего backup,
   `remote_key`, совпадающий с `meta.remote.key`, и `verified_at`
-  допустимого возраста. Локальный restore-check не закрывает production
+  допустимого возраста. Все три URI обязательны, непусты и совпадают
+  побайтово: `last.remote_uri == last.meta.remote.uri ==
+  restore.meta.remote_uri`; отсутствие любого значения — `missing`,
+  расхождение — `wrong_copy`, и readiness остаётся `degraded`. Локальный
+  restore-check не закрывает production
   remote-restore gate (статус `local_only`/`missing`); в local-only
   dev/staging режиме локальный restore-check по-прежнему допустим.
 - `backup` — общий статус (`ok`/`degraded`).

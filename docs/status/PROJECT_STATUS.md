@@ -19,15 +19,17 @@ hardening; LR-3; LR-2b; CI restore).
   layered fail-closed readiness (local/remote/restore) with a remote-restore
   evidence gate: under mandatory upload+restore, only a successful restore
   from the backup's off-site object (`restore_source="remote"`, matching
-  `remote_key`/`remote_uri`, fresh `verified_at`) satisfies the restore layer;
+  `remote_key`, non-empty and exactly equal
+  `last.remote_uri == meta.remote.uri == restore.remote_uri`, fresh
+  `verified_at`) satisfies the restore layer;
   a local restore-check is `local_only` and keeps readiness degraded.
   Production startup
   validation, explicit-DB `restore_backup`/`restore.sh` with remote fetch, and
   explicit legacy raw-GPG local restore. Legacy artifacts are not counted by
   readiness or automatic backup selection.
-- Evidence: **88 targeted backup/core tests passed**, including a real
+- Evidence: **89 targeted backup/core tests passed**, including a real
   disposable-PostgreSQL roundtrip with known `Genre`/`User` values through a
-  test-fake target; full fresh-DB gate **1420 passed, 18 skipped, 0 failed**;
+  test-fake target; full fresh-DB gate **1421 passed, 18 skipped, 0 failed**;
   ruff/format 543 files, mypy 417 files, JS 47/47, makemigrations no changes,
   Docker build passes.
 - Remaining BLOCKED (`ARCADE-BACKUP-TARGET-001`): real target/provider/

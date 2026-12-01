@@ -50,7 +50,8 @@ TARGET_DB=ba_restore_manual /app/infra/scripts/restore.sh --remote-key s3-prefix
   успешная запись сохраняет `restore_source="remote"`, `remote_key`,
   `remote_uri` и `backup_run_id`. Именно такая запись (а не локальный
   restore-check) требуется для production readiness при обязательных
-  off-site и restore-verification флагах;
+  off-site и restore-verification флагах; `remote_uri` должен быть непустым
+  и точно совпадать с URI текущего backup;
 - passphrase читается только из `BACKUP_PASSPHRASE`/`BACKUP_PASSPHRASE_FILE`
   внутри процесса и не передаётся в argv;
 - явный `--file` с ранним raw-GPG артефактом без заголовка `BAENC`

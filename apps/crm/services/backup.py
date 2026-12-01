@@ -1081,7 +1081,11 @@ def backup_readiness_status() -> dict[str, object]:
             status["remote"] = "missing"
         elif not remote.get("checksum_verified"):
             status["remote"] = "unverified"
-        elif remote.get("sha256") != last.sha256 or remote.get("size_bytes") != last.size_bytes:
+        elif (
+            remote.get("uri") != last.remote_uri
+            or remote.get("sha256") != last.sha256
+            or remote.get("size_bytes") != last.size_bytes
+        ):
             status["remote"] = "mismatch"
         else:
             verified_at = _parse_verified_at(remote.get("verified_at"))
@@ -1113,17 +1117,19 @@ def backup_readiness_status() -> dict[str, object]:
         elif remote_restore_required:
             remote = last.meta.get("remote")
             expected_key = remote.get("key") if isinstance(remote, dict) else None
+            remote_meta_uri = remote.get("uri") if isinstance(remote, dict) else None
             restore_uri = restore.meta.get("remote_uri")
             if not (getattr(settings, "BACKUP_TARGET_URI", "") or "").strip():
                 status["restore"] = "unconfigured"
-            elif not expected_key or not last.remote_uri:
+            elif not expected_key or not last.remote_uri or not remote_meta_uri:
                 status["restore"] = "missing"
             elif (
-                restore.meta.get("remote_key") != expected_key
-                or restore_uri is not None
-                and last.remote_uri
-                and restore_uri != last.remote_uri
+                remote_meta_uri != last.remote_uri or restore.meta.get("remote_key") != expected_key
             ):
+                status["restore"] = "wrong_copy"
+            elif not restore_uri:
+                status["restore"] = "missing"
+            elif restore_uri != last.remote_uri:
                 status["restore"] = "wrong_copy"
             else:
                 status["restore"] = "ok"

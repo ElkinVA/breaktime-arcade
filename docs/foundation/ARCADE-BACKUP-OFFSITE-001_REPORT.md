@@ -91,7 +91,7 @@ pytest tests/unit/test_backup_offsite.py tests/unit/test_backup_hardening.py \
   tests/unit/test_quality_002_backup.py tests/integration/test_backup_roundtrip.py -q
 ```
 
-**88 passed, 0 failed, exit 0** (web container, source-mounted clean worktree).
+**89 passed, 0 failed, exit 0** (web container, source-mounted clean worktree).
 
 Покрыто: encryption roundtrip, plaintext absent, missing passphrase,
 missing required target, upload success/failure, S3 `head_object` checksum
@@ -99,8 +99,9 @@ mode pass-through, absent checksum and checksum mismatch, retries in the same
 second producing distinct object names, corrupted ciphertext, wrong
 passphrase, unknown key ID/tamper, explicit legacy raw-GPG restore, archive
 corruption before database work, remote-restore evidence gate (local-only
-rejected, matching remote accepted, wrong key/backup rejected, missing/stale/
-unconfigured target degraded, local-only dev preserved), real
+rejected, matching remote accepted, wrong key/backup rejected, strict
+three-way URI consistency including missing/mismatched `remote_uri`, missing/
+stale/unconfigured target degraded, local-only dev preserved), real
 disposable-PostgreSQL roundtrip with
 known `Genre`/`User` values, missing artifact readiness, passphrase file mode,
 no secret in logs/argv, `restore.sh` non-empty/executable, existing
@@ -113,7 +114,7 @@ rows; the fake is not production off-site storage.
 ### Full fresh-DB gate
 
 `pytest --create-db` (web container, source-mounted clean worktree):
-**1420 passed, 18 skipped, 1 warning, exit 0, 783.35 s**.
+**1421 passed, 18 skipped, 1 warning, exit 0, 623.63 s**.
 
 ### Static gates
 
@@ -129,7 +130,7 @@ rows; the fake is not production off-site storage.
 
 Docker build clean worktree — **успешно, exit 0**, image
 `ba-backup-offsite-clean:test`, manifest
-`sha256:9a778b13d10d9e994bc94db2da0c11e40b7d976f3e5dede0cec5131b8f07c691`;
+`sha256:9574117c0db91b5057a8c903a574b479a9bb9a32ae06f0ffaaead83daf94576a`;
 build-time `collectstatic` выполнен на `config.settings.base` (production
 startup validation не блокирует сборку образа).
 
@@ -267,18 +268,21 @@ and immutable storage remain separate P0 DR work.
 - Когда одновременно включены `BACKUP_UPLOAD_REQUIRED` и
   `BACKUP_REQUIRE_RESTORE_VERIFICATION`, readiness выбирает только успешный
   restore с `restore_source="remote"` для последнего `BackupRun` и проверяет
-  `backup_run_id`, совпадение `remote_key`/`remote_uri` с
-  `meta.remote`, наличие и возраст `verified_at`, настроенность target.
-  Локальный restore-check даёт `local_only` (или `missing`), устаревший —
-  `stale`, чужой ключ — `wrong_copy`, отсутствующий target — `unconfigured`;
-  любой не-`ok` оставляет общий readiness `degraded` → HTTP 503.
+  `backup_run_id`, непустой `remote_key`, точное совпадение
+  `last.remote_uri == last.meta.remote.uri == restore.meta.remote_uri`,
+  наличие и возраст `verified_at`, настроенность target. Отсутствующий URI
+  даёт `missing`, расхождение — `wrong_copy`; локальный restore-check даёт
+  `local_only` (или `missing`), устаревший evidence — `stale`,
+  отсутствующий target — `unconfigured`; любой не-`ok` оставляет общий
+  readiness `degraded` → HTTP 503.
 - Local-only dev/staging (`BACKUP_UPLOAD_REQUIRED=False`) по-прежнему
   принимает локальный restore-check; production-поведение не ослаблено.
 - Регрессионные тесты: локальный restore не закрывает production gate;
   правильный remote restore закрывает; чужой ключ, чужой `backup_run_id`,
-  отсутствующий/устаревший evidence и ненастроенный target оставляют
-  degraded; local-only режим сохранён. Реальный disposable-PostgreSQL
-  roundtrip проверяет запись `restore_source="remote"` и readiness `ok`.
-- Проверки после исправления: targeted **88 passed**; full fresh-DB
-  **1420 passed, 18 skipped, 0 failed, 783.35 s**; ruff/format, mypy, check,
+  отсутствующий/несовпадающий `remote_uri` (с любой стороны), устаревший
+  evidence и ненастроенный target оставляют degraded; local-only режим
+  сохранён. Реальный disposable-PostgreSQL roundtrip проверяет запись
+  `restore_source="remote"` и readiness `ok`.
+- Проверки после исправления: targeted **89 passed**; full fresh-DB
+  **1421 passed, 18 skipped, 0 failed, 623.63 s**; ruff/format, mypy, check,
   migrations, JS, Docker build — см. §3.

@@ -472,6 +472,42 @@ def test_remote_restore_for_another_key_is_rejected(tmp_path: Path) -> None:
 
 
 @pytest.mark.django_db
+def test_remote_restore_uri_evidence_must_match_exactly(tmp_path: Path) -> None:
+    full = _remote_full_backup(tmp_path)
+    restore = _remote_restore(full, "prefix/ba.dump")
+    settings = _remote_readiness_settings()
+
+    meta = dict(restore.meta)
+    meta["remote_uri"] = None
+    BackupRun.objects.filter(pk=restore.pk).update(meta=meta)
+    with override_settings(**settings):
+        status = backup_readiness_status()
+    assert status["restore"] == "missing"
+    assert status["overall"] == "degraded"
+
+    meta["remote_uri"] = "s3://bucket/prefix/other.dump"
+    BackupRun.objects.filter(pk=restore.pk).update(meta=meta)
+    with override_settings(**settings):
+        status = backup_readiness_status()
+    assert status["restore"] == "wrong_copy"
+    assert status["overall"] == "degraded"
+
+    meta["remote_uri"] = full.remote_uri
+    BackupRun.objects.filter(pk=restore.pk).update(meta=meta)
+    full_meta = dict(full.meta)
+    full_meta["remote"] = {
+        **full.meta["remote"],
+        "uri": "s3://bucket/prefix/other.dump",
+    }
+    BackupRun.objects.filter(pk=full.pk).update(meta=full_meta)
+    with override_settings(**settings):
+        status = backup_readiness_status()
+    assert status["remote"] == "mismatch"
+    assert status["restore"] == "wrong_copy"
+    assert status["overall"] == "degraded"
+
+
+@pytest.mark.django_db
 def test_missing_or_stale_remote_restore_evidence_is_degraded(tmp_path: Path) -> None:
     full = _remote_full_backup(tmp_path)
     settings = _remote_readiness_settings()
