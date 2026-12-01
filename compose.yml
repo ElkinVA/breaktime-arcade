@@ -143,6 +143,8 @@ services:
     # interpolation still reads .env/.env.staging for these named variables.
     environment:
       DJANGO_SETTINGS_MODULE: "${DJANGO_SETTINGS_MODULE:-config.settings.prod}"
+      # Secretless ZIP role: production backup/DR validation is not applicable.
+      BA_RUNTIME_ROLE: "zip-worker"
       # Fixed to the isolated broker; never follows the shared .env value.
       CELERY_BROKER_URL: "redis://redis-zip:6379/0"
       RUN_MIGRATIONS: "0"

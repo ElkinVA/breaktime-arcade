@@ -116,12 +116,19 @@ services:
         limits: { cpus: "0.25", memory: 128M }
 
   # Те же dev-образы, чтобы `make build` не перезаписал ba/app:dev
-  # образом без dev-зависимостей.
+  # образом без dev-зависимостей. Bind-mount source keeps `make backup` /
+  # `make restore-check` on the current tree without rebuilding the image.
   backup:
     <<: *dev-build
+    volumes:
+      - .:/app
+      - app_var:/app/var
 
   restore-check:
     <<: *dev-build
+    volumes:
+      - .:/app
+      - app_var:/app/var
 
   # Только dev: почтовый sandbox. В staging/production не используется.
   mailpit:

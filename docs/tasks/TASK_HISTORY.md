@@ -10,6 +10,37 @@ player start-error i18n, email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-BACKUP-OFFSITE-001 — encrypted backup / restore continuation (2026-12-01)
+
+- **ID:** `ARCADE-BACKUP-OFFSITE-001`.
+- **Результат:** clean branch on verified `origin/main` `b59cc12`, only
+  backup-related changes ported (plus one formatting-only repair of a
+  pre-existing base `ruff format` failure). Streaming GnuPG AES-256/MDC with
+  `BAENC` v1 header/version/key ID; passphrase via env/0600 file and pipe;
+  `pg_restore --list` validation; private partial → atomic final; stale
+  RUNNING failed; conditional S3 put + `head_object(ChecksumMode="ENABLED")`/
+  verify/download with mandatory checksum in off-site mode; full-`BackupRun`-
+  UUID object names; layered fail-closed readiness with a remote-restore
+  evidence gate (local restore-check does not satisfy production; three-way
+  `remote_uri` equality is mandatory); production
+  startup validation; `restore_backup`/`restore.sh` to an explicit non-primary
+  DB with remote fetch; explicit legacy raw-GPG local restore; secret
+  redaction.
+- **Проверки:** **92 targeted backup/core tests passed**; real disposable-
+  PostgreSQL roundtrip with known `Genre`/`User` data through a test-fake
+  target; full fresh-DB gate **1424 passed, 18 skipped, 0 failed**;
+  ruff/format/mypy clean; Docker build passes.
+- **CI Quality fix (PR #4):** token-boundary redaction for short secrets
+  (short DB password no longer corrupts `bad archive` but credentials are
+  still removed); CI selects `/usr/lib/postgresql/18/bin` and tests matching
+  `pg_dump`/`pg_restore` majors (archive format 1.16). Full and CI-like suites
+  **1424 passed, 18 skipped, 0 failed**.
+- **Статус:** **IMPLEMENTED (technical continuation); not production-ready;
+  not owner-accepted.** Real target/credentials/custody/immutable storage/
+  WAL/PITR/real external restore and RPO/RTO remain BLOCKED in
+  `ARCADE-BACKUP-TARGET-001`. Test fake is not a real provider.
+  Report: `docs/foundation/ARCADE-BACKUP-OFFSITE-001_REPORT.md`.
+
 ### AUTONOMY-TIMER-001 — permanent autonomous cycle
 
 - **ID:** AUTONOMY-TIMER-001.

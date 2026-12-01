@@ -154,3 +154,15 @@ Production deploy/домены/TLS, legal/email, paid services, реальные
 пользовательские данные, draft isolation schema, PB `is_public`, Live Room
 контракт, публикация игры как продукта. Всё остальное в рамках директивы
 решается инженерно и фиксируется в реестрах.
+
+## 8. Backup/DR — 2026-12-01
+
+Encrypted local backup, `BAENC` v1 key metadata, S3-compatible adapter,
+layered fail-closed readiness and explicit-DB restore pipeline are
+implemented on a clean branch from `origin/main` and verified with a
+disposable-PostgreSQL roundtrip through a test-fake target. Production
+off-site delivery remains BLOCKED in `ARCADE-BACKUP-TARGET-001`
+(target/credentials/region, custody/rotation, immutable retention, WAL/PITR,
+RPO/RTO, real restore drill). `docs/status/WEBSITE_COMPLETION_MASTER_PLAN.md`
+does not exist on the verified base; the equivalent blocker is tracked in
+`BACKLOG`/`PROJECT_STATUS`/`RISK_REGISTER`.
