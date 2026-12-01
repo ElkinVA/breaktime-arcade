@@ -5,6 +5,7 @@ from django.conf import settings
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
+from publish_fixtures import mark_reviewed as _mark_reviewed
 
 from apps.accounts.models import StaffRole, User
 from apps.catalog.models import Game, GameTranslation, GameVersion, Genre
@@ -79,28 +80,15 @@ def _set_current(game: Game, version: GameVersion) -> Game:
     return game
 
 
-def _expected(game: Game) -> dict[str, str]:
+def _expected(game: Game, version: GameVersion) -> dict[str, str]:
     """Hidden expected-state token as rendered by the game-card forms."""
     return {
+        "expected_target_version_id": str(version.id),
         "expected_current_version_id": (
             str(game.current_version_id) if game.current_version_id else ""
         ),
         "expected_leaderboard_epoch": str(game.leaderboard_epoch),
     }
-
-
-def _mark_reviewed(version: GameVersion) -> None:
-    reviewer = User.objects.filter(is_staff=True).first()
-    if reviewer is None:
-        reviewer = User.objects.create_user(
-            login="crm-games-reviewer",
-            password=PASSWORD,
-            is_staff=True,
-        )
-    GameVersion.objects.filter(pk=version.pk).update(
-        manual_review_by=reviewer,
-        manual_review_at=timezone.now(),
-    )
 
 
 def _staff(role: str = StaffRole.OWNER) -> User:
@@ -273,7 +261,7 @@ def test_publish_and_rollback_are_post_only_and_switch_current_version() -> None
 
     response = client.post(
         publish_url,
-        {"version_id": str(old.id), **_expected(game)},
+        {"version_id": str(old.id), **_expected(game, old)},
     )
     assert response.status_code == 302
     game.refresh_from_db()
@@ -281,7 +269,7 @@ def test_publish_and_rollback_are_post_only_and_switch_current_version() -> None
 
     response = client.post(
         rollback_url,
-        {"version_id": str(new.id), **_expected(game)},
+        {"version_id": str(new.id), **_expected(game, new)},
     )
     assert response.status_code == 302
     game.refresh_from_db()
@@ -346,7 +334,7 @@ def test_game_card_uses_bounded_queries(django_assert_num_queries) -> None:
     old = _version(game, "1.0.0")
     _set_current(game, _version(game, "2.0.0"))
 
-    with django_assert_num_queries(4):
+    with django_assert_num_queries(5):
         card = load_game_card(game.id, ("en", "de"))
 
     assert card is not None

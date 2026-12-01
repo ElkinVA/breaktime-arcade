@@ -35,9 +35,11 @@
                             {% if row.autotest_passed %}Пройден{% else %}Не пройден{% endif %}
                         </td>
                         <td class="px-3 py-2" data-testid="crm-version-manual-review">
-                            {% if row.manual_review_complete %}
-                                {{ row.version.manual_review_by }}
-                                <span class="text-muted">· {{ row.version.manual_review_at|date:"Y-m-d H:i" }}</span>
+                            {% if row.manual_review %}
+                                {{ row.manual_review.reviewer_label }}
+                                <span class="text-muted">· {{ row.manual_review.reviewed_at|date:"Y-m-d H:i" }}</span>
+                            {% elif row.manual_review_invalid %}
+                                <span class="text-red-300">Некорректное состояние</span>
                             {% elif row.manual_review_required %}
                                 <span class="text-red-300">Требуется</span>
                             {% else %}
@@ -64,6 +66,7 @@
                                     <form method="post" action="{% url 'crm:game_publish' row.version.game_id %}" data-testid="crm-publish-form">
                                         {% csrf_token %}
                                         <input type="hidden" name="version_id" value="{{ row.version.id }}">
+                                        <input type="hidden" name="expected_target_version_id" value="{{ row.version.id }}">
                                         <input type="hidden" name="expected_current_version_id" value="{{ current_version.id|default:'' }}">
                                         <input type="hidden" name="expected_leaderboard_epoch" value="{{ game.leaderboard_epoch }}">
                                         {% if row.score_rules_changed %}
@@ -80,6 +83,7 @@
                                     <form method="post" action="{% url 'crm:game_rollback' row.version.game_id %}" data-testid="crm-rollback-form">
                                         {% csrf_token %}
                                         <input type="hidden" name="version_id" value="{{ row.version.id }}">
+                                        <input type="hidden" name="expected_target_version_id" value="{{ row.version.id }}">
                                         <input type="hidden" name="expected_current_version_id" value="{{ current_version.id|default:'' }}">
                                         <input type="hidden" name="expected_leaderboard_epoch" value="{{ game.leaderboard_epoch }}">
                                         {% if row.score_rules_changed %}

@@ -158,8 +158,3 @@ class GameVersion(models.Model):
                                 code="game_version_audit_immutable",
                             )
         super().save(*args, **kwargs)
-
-    @property
-    def manual_review_complete(self) -> bool:
-        """A review is complete only when both reviewer and timestamp exist."""
-        return self.manual_review_by_id is not None and self.manual_review_at is not None

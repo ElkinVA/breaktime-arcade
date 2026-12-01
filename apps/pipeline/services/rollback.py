@@ -84,6 +84,13 @@ def rollback_version(
             return RollbackResult(
                 ok=False, reason="V_GAME_NOT_PUBLISHED", game=locked, version=current
             )
+        if not expected_state_matches(locked, expected_state, current):
+            return RollbackResult(
+                ok=False,
+                reason=V_PUBLISH_STATE_CHANGED,
+                game=locked,
+                version=current,
+            )
         if locked.current_version_id == current.id:
             # A repeated rollback of a published game is already complete; keep
             # the journal and epoch unchanged. Draft/review status keeps the
@@ -95,13 +102,6 @@ def rollback_version(
                 version=current,
                 previous_epoch=locked.leaderboard_epoch,
                 new_epoch=locked.leaderboard_epoch,
-            )
-        if not expected_state_matches(locked, expected_state):
-            return RollbackResult(
-                ok=False,
-                reason=V_PUBLISH_STATE_CHANGED,
-                game=locked,
-                version=current,
             )
         if not _was_published(locked, current):
             return RollbackResult(ok=False, reason="V_NOT_PUBLISHED", game=locked, version=current)

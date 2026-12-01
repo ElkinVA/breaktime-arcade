@@ -331,6 +331,7 @@ def test_publish_and_rollback_are_audited_and_log_is_immutable() -> None:
         reverse("crm:game_publish", args=[game.id]),
         {
             "version_id": str(new_version.id),
+            "expected_target_version_id": str(new_version.id),
             "expected_current_version_id": str(game.current_version_id or ""),
             "expected_leaderboard_epoch": str(game.leaderboard_epoch),
         },
@@ -352,6 +353,7 @@ def test_publish_and_rollback_are_audited_and_log_is_immutable() -> None:
         reverse("crm:game_rollback", args=[game.id]),
         {
             "version_id": str(old_version.id),
+            "expected_target_version_id": str(old_version.id),
             "expected_current_version_id": str(game.current_version_id or ""),
             "expected_leaderboard_epoch": str(game.leaderboard_epoch),
         },

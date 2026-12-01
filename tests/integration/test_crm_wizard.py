@@ -23,7 +23,11 @@ from apps.catalog.models import Game, GameVersion, Genre
 from apps.crm.services.reports import csv_cell
 from apps.i18n.models import Language
 from apps.pipeline.models import GameImportDraft, ZipExtractionJob
-from apps.pipeline.validation.codes import V_ARCHIVE_BAD, V_PUBLISHED_UPDATE_BLOCKED
+from apps.pipeline.validation.codes import (
+    V_ARCHIVE_BAD,
+    V_PUBLISHED_UPDATE_BLOCKED,
+    V_SCORE_SCHEMA_VERSION,
+)
 
 PASSWORD = "correct horse battery staple"
 
@@ -58,6 +62,7 @@ def _manifest(
     version: str = "1.0.0",
     name: str = "Test Game",
     genre: str = "arcade",
+    schema_version: object = 1,
 ) -> dict[str, object]:
     return {
         "cartridge": 1,
@@ -81,7 +86,7 @@ def _manifest(
             "direction": "higher_is_better",
             "minValue": 0,
             "maxValue": 1000,
-            "schemaVersion": 1,
+            "schemaVersion": schema_version,
         },
         "limits": {
             "minPlaytimeSeconds": 15,
@@ -131,9 +136,15 @@ def _package(
     version: str = "1.0.0",
     name: str = "Test Game",
     genre: str = "arcade",
+    schema_version: object = 1,
     extra: dict[str, bytes] | None = None,
 ) -> bytes:
-    manifest = _manifest(version=version, name=name, genre=genre)
+    manifest = _manifest(
+        version=version,
+        name=name,
+        genre=genre,
+        schema_version=schema_version,
+    )
     files: dict[str, bytes] = {
         "manifest.json": json.dumps(manifest).encode(),
         "index.html": (
@@ -192,10 +203,11 @@ def _elevate(client: Client) -> None:
     session.save()
 
 
-def _expected(game: Game) -> dict[str, str]:
+def _expected(game: Game, version: GameVersion) -> dict[str, str]:
     """Hidden expected-state token as rendered by the wizard publish form."""
     game.refresh_from_db()
     return {
+        "expected_target_version_id": str(version.id),
         "expected_current_version_id": (
             str(game.current_version_id) if game.current_version_id else ""
         ),
@@ -273,6 +285,45 @@ def test_wizard_upload_accepts_valid_package_and_persists_reports(wizard_env: Pa
     publish_content = publish.content.decode()
     assert 'data-testid="crm-wizard-publish-form"' in publish_content
     assert 'data-testid="crm-wizard-publish-blocked"' in publish_content
+
+
+@pytest.mark.parametrize("schema_version", [1, 32767])
+@pytest.mark.django_db
+def test_wizard_accepts_score_schema_version_boundaries(
+    wizard_env: Path,
+    schema_version: int,
+) -> None:
+    _staff, client = _staff_client()
+
+    response = _upload(client, _package(schema_version=schema_version))
+
+    assert response.status_code == 302
+    draft = _latest_draft()
+    assert draft.status == GameImportDraft.STATUS_IMPORTED
+    assert draft.game is not None
+    assert draft.version is not None
+    draft.game.refresh_from_db()
+    assert draft.game.score_schema_version == schema_version
+
+
+@pytest.mark.parametrize("schema_version", [0, -1, 32768, 1.5, "1", True])
+@pytest.mark.django_db
+def test_wizard_rejects_invalid_score_schema_version_without_500(
+    wizard_env: Path,
+    schema_version: object,
+) -> None:
+    _staff, client = _staff_client()
+
+    response = _upload(client, _package(schema_version=schema_version))
+
+    assert response.status_code == 302
+    draft = _latest_draft()
+    assert draft.status == GameImportDraft.STATUS_REJECTED
+    assert draft.version is None
+    assert Game.objects.count() == 0
+    assert GameVersion.objects.count() == 0
+    codes = {item["code"] for item in draft.validation_report["diagnostics"]}
+    assert V_SCORE_SCHEMA_VERSION in codes
 
 
 @pytest.mark.django_db
@@ -481,7 +532,7 @@ def test_wizard_publish_requires_step_up_and_publishes_on_success(wizard_env: Pa
             "version_id": str(version.id),
             "password": PASSWORD,
             "totp_code": code,
-            **_expected(game),
+            **_expected(game, version),
         },
     )
     assert success.status_code == 302
@@ -504,7 +555,7 @@ def test_wizard_publish_accepts_recent_session_step_up(wizard_env: Path) -> None
     mark_reviewed(draft.version)
     response = client.post(
         reverse("crm:wizard_publish", args=[draft.id]),
-        {"version_id": str(draft.version.id), **_expected(draft.game)},
+        {"version_id": str(draft.version.id), **_expected(draft.game, draft.version)},
     )
 
     assert response.status_code == 302
@@ -580,7 +631,7 @@ def test_publish_and_rollback_require_step_up_on_game_card() -> None:
             "version_id": str(old.id),
             "password": PASSWORD,
             "totp_code": code,
-            **_expected(game),
+            **_expected(game, old),
         },
     )
     assert published.status_code == 302
@@ -590,7 +641,7 @@ def test_publish_and_rollback_require_step_up_on_game_card() -> None:
     # The same successful step-up elevates the session for rollback.
     rolled_back = client.post(
         rollback_url,
-        {"version_id": str(new.id), **_expected(game)},
+        {"version_id": str(new.id), **_expected(game, new)},
     )
     assert rolled_back.status_code == 302
     game.refresh_from_db()
@@ -714,7 +765,7 @@ def test_owner_full_wizard_publish_public_runtime_and_rollback(wizard_env: Path)
     # this publication and can then be switched by the real game-card view.
     publish_first = client.post(
         reverse("crm:wizard_publish", args=[first_draft.id]),
-        {"version_id": str(first_version.id), **_expected(game)},
+        {"version_id": str(first_version.id), **_expected(game, first_version)},
     )
     assert publish_first.status_code == 302
     assert publish_first["Location"] == reverse("crm:game_detail", args=[game.id])
@@ -728,7 +779,7 @@ def test_owner_full_wizard_publish_public_runtime_and_rollback(wizard_env: Path)
 
     publish_second = client.post(
         reverse("crm:game_publish", args=[game.id]),
-        {"version_id": str(second_version.id), **_expected(game)},
+        {"version_id": str(second_version.id), **_expected(game, second_version)},
     )
     assert publish_second.status_code == 302
     game.refresh_from_db()
@@ -742,7 +793,7 @@ def test_owner_full_wizard_publish_public_runtime_and_rollback(wizard_env: Path)
 
     rollback = client.post(
         reverse("crm:game_rollback", args=[game.id]),
-        {"version_id": str(first_version.id), **_expected(game)},
+        {"version_id": str(first_version.id), **_expected(game, first_version)},
     )
     assert rollback.status_code == 302
     game.refresh_from_db()

@@ -8,6 +8,11 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.catalog.models import GameVersion
+from apps.pipeline.services.review import (
+    MANUAL_REVIEW_CHECKLIST,
+    V_MANUAL_REVIEW_ALREADY_COMPLETE,
+    record_manual_review,
+)
 
 
 def mark_reviewed(
@@ -16,24 +21,29 @@ def mark_reviewed(
     reviewer: User | None = None,
     reviewed_at: datetime | None = None,
 ) -> GameVersion:
-    """Mark a test-created version as already reviewed through the DB fixture.
-
-    This intentionally uses a direct update so the test does not call the
-    production review service; tests that exercise the review workflow must use
-    that service instead.
-    """
+    """Mark a test-created version reviewed through the real review service."""
     reviewer = reviewer or User.objects.filter(is_staff=True).first()
     if reviewer is None:
-        reviewer = User.objects.create_user(
+        reviewer, _created = User.objects.get_or_create(
             login="publish-reviewer",
-            password="correct horse battery staple",
-            is_staff=True,
+            defaults={"is_staff": True, "is_active": True},
         )
-    timestamp = reviewed_at or timezone.now()
-    GameVersion.objects.filter(
-        pk=version.pk,
-        manual_review_at__isnull=True,
-        manual_review_by__isnull=True,
-    ).update(manual_review_by=reviewer, manual_review_at=timestamp)
+        changed: list[str] = []
+        if not reviewer.is_staff:
+            reviewer.is_staff = True
+            changed.append("is_staff")
+        if not reviewer.is_active:
+            reviewer.is_active = True
+            changed.append("is_active")
+        if changed:
+            reviewer.save(update_fields=changed)
+    result = record_manual_review(
+        version,
+        reviewer=reviewer,
+        checklist={key: True for key, _label in MANUAL_REVIEW_CHECKLIST},
+        now=reviewed_at or timezone.now(),
+    )
+    if not result.ok and result.reason != V_MANUAL_REVIEW_ALREADY_COMPLETE:
+        raise AssertionError(f"review fixture rejected: {result.reason}")
     version.refresh_from_db()
     return version

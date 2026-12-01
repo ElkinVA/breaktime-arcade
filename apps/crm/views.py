@@ -161,6 +161,7 @@ from apps.pipeline.services.publishing import (
 )
 from apps.pipeline.services.review import (
     MANUAL_REVIEW_CHECKLIST,
+    V_MANUAL_REVIEW_EVIDENCE_INVALID,
     record_manual_review,
 )
 from apps.pipeline.services.rollback import rollback_version
@@ -174,6 +175,10 @@ _ACTION_ERRORS = {
     "V_MANUAL_REVIEW_CHECKLIST_INCOMPLETE": "Отметьте все пункты чек-листа.",
     "V_MANUAL_REVIEW_ACTOR_INVALID": "Проверяющим может быть только staff-пользователь.",
     "V_MANUAL_REVIEW_STATE_INVALID": "Состояние ручной проверки не позволяет её зафиксировать.",
+    V_MANUAL_REVIEW_EVIDENCE_INVALID: (
+        "Историческое подтверждение ручной проверки некорректно или неполно; "
+        "публикация заблокирована."
+    ),
     "V_EPOCH_DECISION_REQUIRED": ("Правила счёта изменились; выберите решение об эпохе рекордов."),
     "V_EPOCH_DECISION_INVALID": (
         "Недопустимое решение об эпохе: правила счёта не изменились или решение устарело. "
@@ -377,10 +382,14 @@ def _expected_publish_state(request: HttpRequest) -> ExpectedPublishState | None
     if (
         "expected_current_version_id" not in request.POST
         or "expected_leaderboard_epoch" not in request.POST
+        or "expected_target_version_id" not in request.POST
     ):
         return None
     raw_version = str(request.POST.get("expected_current_version_id") or "").strip()
     raw_epoch = str(request.POST.get("expected_leaderboard_epoch") or "").strip()
+    raw_target = str(request.POST.get("expected_target_version_id") or "").strip()
+    if not raw_target:
+        return None
     try:
         epoch = int(raw_epoch)
     except ValueError:
@@ -390,6 +399,7 @@ def _expected_publish_state(request: HttpRequest) -> ExpectedPublishState | None
     return ExpectedPublishState(
         current_version_id=raw_version or None,
         leaderboard_epoch=epoch,
+        target_version_id=raw_target,
     )
 
 
@@ -801,13 +811,19 @@ def wizard_manual_review(request: HttpRequest, draft_id: UUID) -> HttpResponseRe
 
 
 def _draft_version(request: HttpRequest, draft: GameImportDraft) -> GameVersion | None:
+    """Return only the version owned by this draft, never a sibling version."""
     raw = str(request.POST.get("version_id") or "").strip()
-    if raw and draft.game is not None:
-        try:
-            return draft.game.versions.filter(pk=raw).first()
-        except ValidationError, ValueError:
-            return None
-    return draft.version
+    if not raw:
+        return draft.version
+    if draft.game is None:
+        return None
+    try:
+        version = draft.game.versions.filter(pk=raw).first()
+    except ValidationError, ValueError:
+        return None
+    if version is None or draft.version_id != version.id:
+        return None
+    return version
 
 
 @role_required(GAMES_PUBLISH)

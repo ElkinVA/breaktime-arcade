@@ -17,10 +17,11 @@ from django.db.models import Count, Prefetch, Q, QuerySet
 from apps.catalog.models import Game, GameVersion, Genre
 from apps.catalog.services.catalog import localized_translation
 from apps.catalog.services.localization import LocalizationCoverage, localization_coverage
-from apps.pipeline.services.publishing import (
-    autotest_passed,
-    manual_review_complete,
-    score_rules_changed,
+from apps.pipeline.services.publishing import autotest_passed, score_rules_changed
+from apps.pipeline.services.review import (
+    ManualReviewEvidence,
+    ManualReviewInspection,
+    manual_review_inspection_map,
 )
 
 GAME_STATUS_FILTERS = tuple(code for code, _label in Game.STATUS_CHOICES)
@@ -51,9 +52,14 @@ class VersionRow:
     blockers: int
     autotest_passed: bool
     is_current: bool
+    manual_review: ManualReviewEvidence | None
     manual_review_required: bool
-    manual_review_complete: bool
+    manual_review_invalid: bool
     score_rules_changed: bool
+
+    @property
+    def manual_review_complete(self) -> bool:
+        return self.manual_review is not None
 
     @property
     def publishable(self) -> bool:
@@ -62,6 +68,7 @@ class VersionRow:
             and self.blockers == 0
             and self.autotest_passed
             and not self.manual_review_required
+            and not self.manual_review_invalid
         )
 
 
@@ -186,20 +193,32 @@ def _autotest_passed(version: GameVersion) -> bool:
     return autotest_passed(version)
 
 
-def _version_rows(game: Game) -> tuple[VersionRow, ...]:
+def _version_rows(
+    game: Game,
+    versions: Iterable[GameVersion],
+    inspections: dict[UUID, ManualReviewInspection],
+) -> tuple[VersionRow, ...]:
     current_id = game.current_version_id
     first_publication = current_id is None
     rows: list[VersionRow] = []
-    for version in game.versions.all():
-        reviewed = manual_review_complete(version)
+    for version in versions:
+        inspection = inspections.get(version.pk) or ManualReviewInspection(
+            evidence=None,
+            has_events=False,
+            fields_present=False,
+        )
+        invalid = first_publication and inspection.invalid
         rows.append(
             VersionRow(
                 version=version,
                 blockers=_version_blockers(version),
                 autotest_passed=_autotest_passed(version),
                 is_current=version.pk == current_id,
-                manual_review_required=first_publication and not reviewed,
-                manual_review_complete=reviewed,
+                manual_review=inspection.evidence,
+                manual_review_required=(
+                    first_publication and inspection.evidence is None and not invalid
+                ),
+                manual_review_invalid=invalid,
                 score_rules_changed=score_rules_changed(game, version),
             )
         )
@@ -223,11 +242,13 @@ def load_game_card(
     )
     if game is None:
         return None
+    versions = tuple(game.versions.all())
+    inspections = manual_review_inspection_map(game.id, versions)
     codes = tuple(active_language_codes)
     return GameCard(
         game=game,
         title=_title(game, language_code),
         current_version=game.current_version,
-        versions=_version_rows(game),
+        versions=_version_rows(game, versions, inspections),
         localization=localization_coverage(game, codes),
     )

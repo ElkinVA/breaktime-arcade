@@ -84,10 +84,15 @@
                 Зафиксировать ручную проверку
             </button>
         </form>
-    {% elif readiness.manual_review_complete %}
+    {% elif readiness.manual_review %}
         <p class="text-sm text-accent" data-testid="crm-wizard-manual-review-complete">
-            Проверка зафиксирована: {{ readiness.version.manual_review_by }} ·
-            {{ readiness.version.manual_review_at|date:"Y-m-d H:i" }}
+            Проверка зафиксирована: {{ readiness.manual_review.reviewer_label }} ·
+            {{ readiness.manual_review.reviewed_at|date:"Y-m-d H:i" }}
+        </p>
+    {% elif readiness.manual_review_invalid %}
+        <p class="text-sm text-red-300" data-testid="crm-wizard-manual-review-invalid">
+            Историческое подтверждение ручной проверки некорректно или неполно.
+            Публикация заблокирована; требуется вмешательство владельца.
         </p>
     {% else %}
         <p class="text-sm text-muted" data-testid="crm-wizard-manual-review-not-required">

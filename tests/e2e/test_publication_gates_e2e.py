@@ -337,6 +337,9 @@ def test_first_version_manual_review_then_publish(
     page.locator('[data-testid="crm-wizard-next-publish"]').click()
     page.wait_for_url(f"**/crm/wizard/{draft}/publish/", wait_until="domcontentloaded")
     expect(page.locator('[data-testid="crm-wizard-publish-form"]')).to_be_visible()
+    expect(page.locator('[name="expected_target_version_id"]')).to_have_value(
+        seeded_publication["candidate_version_id"]
+    )
     publish_code, _counter = _totp_value(seeded_publication["secret"], after=review_counter)
     page.locator('[name="password"]').fill(seeded_publication["password"])
     page.locator('[name="totp_code"]').fill(publish_code)

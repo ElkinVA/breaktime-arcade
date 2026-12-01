@@ -25,6 +25,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.catalog.models import Game, GameVersion
+from apps.pipeline.services.review import (
+    V_MANUAL_REVIEW_EVIDENCE_INVALID,
+    inspect_manual_review,
+)
 from apps.pipeline.validation.codes import (
     V_EPOCH_DECISION_CANCELLED,
     V_EPOCH_DECISION_INVALID,
@@ -32,6 +36,7 @@ from apps.pipeline.validation.codes import (
     V_MANUAL_REVIEW_REQUIRED,
     V_PUBLISH_STATE_CHANGED,
 )
+from apps.pipeline.validation.score import normalize_score_schema_version
 
 EPOCH_DECISION_NEW = "new_epoch"
 EPOCH_DECISION_CANCEL = "cancel"
@@ -52,12 +57,19 @@ class ExpectedPublishState:
 
     current_version_id: str | None
     leaderboard_epoch: int
+    target_version_id: str | None = None
 
 
-def expected_state_matches(game: Game, expected: ExpectedPublishState | None) -> bool:
-    """True when no snapshot was supplied or the locked state still matches it."""
+def expected_state_matches(
+    game: Game,
+    expected: ExpectedPublishState | None,
+    target: GameVersion,
+) -> bool:
+    """True only when the token matches the locked game and the target version."""
     if expected is None:
         return True
+    if expected.target_version_id is None or expected.target_version_id != str(target.id):
+        return False
     actual_current = str(game.current_version_id) if game.current_version_id else None
     return (
         expected.current_version_id == actual_current
@@ -180,7 +192,8 @@ def autotest_passed(version: GameVersion, *, require_browser: bool | None = None
 
 
 def manual_review_complete(version: GameVersion) -> bool:
-    return version.manual_review_by_id is not None and version.manual_review_at is not None
+    """Review is complete only with valid immutable audit evidence."""
+    return inspect_manual_review(version).evidence is not None
 
 
 def score_rules(version: GameVersion) -> tuple[str, int]:
@@ -190,9 +203,9 @@ def score_rules(version: GameVersion) -> tuple[str, int]:
     if not isinstance(score, dict):
         score = {}
     direction = str(score.get("direction", "higher_is_better"))
-    raw_schema = score.get("schemaVersion", 1)
-    # Match the importer's coercion: only JSON numbers become schema versions.
-    schema_version = int(raw_schema) if isinstance(raw_schema, (int, float)) else 1
+    # Invalid values fall back to 1 defensively; the importer rejects them
+    # before a version can reach publication.
+    schema_version = normalize_score_schema_version(score.get("schemaVersion")) or 1
     return direction, schema_version
 
 
@@ -217,14 +230,19 @@ def _mandatory_gates(
     epoch_decision: str,
 ) -> PublishResult | None:
     """Return a blocking result, or ``None`` when the mandatory gates pass."""
-    if game.current_version_id is None and not manual_review_complete(version):
-        return PublishResult(
-            ok=False,
-            reason=V_MANUAL_REVIEW_REQUIRED,
-            game=game,
-            version=version,
-            manual_review_required=True,
-        )
+    if game.current_version_id is None:
+        inspection = inspect_manual_review(version)
+        if inspection.evidence is None:
+            reason = (
+                V_MANUAL_REVIEW_EVIDENCE_INVALID if inspection.invalid else V_MANUAL_REVIEW_REQUIRED
+            )
+            return PublishResult(
+                ok=False,
+                reason=reason,
+                game=game,
+                version=version,
+                manual_review_required=True,
+            )
     rules_changed = score_rules_changed(game, version)
     if not rules_changed:
         # A decision is only meaningful when the rules actually change. Any
@@ -280,6 +298,13 @@ def publish_version(
             return PublishResult(
                 ok=False, reason="V_VERSION_NOT_IN_GAME", game=locked, version=current
             )
+        if not expected_state_matches(locked, expected_state, current):
+            return PublishResult(
+                ok=False,
+                reason=V_PUBLISH_STATE_CHANGED,
+                game=locked,
+                version=current,
+            )
         if locked.current_version_id == current.id:
             # The operation is already complete. Do not append a second
             # publication audit, epoch transition or decision record.
@@ -290,13 +315,6 @@ def publish_version(
                 version=current,
                 previous_epoch=locked.leaderboard_epoch,
                 new_epoch=locked.leaderboard_epoch,
-            )
-        if not expected_state_matches(locked, expected_state):
-            return PublishResult(
-                ok=False,
-                reason=V_PUBLISH_STATE_CHANGED,
-                game=locked,
-                version=current,
             )
         blocked = _mandatory_gates(game=locked, version=current, epoch_decision=decision)
         if blocked is not None:

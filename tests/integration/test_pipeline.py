@@ -10,7 +10,6 @@ import threading
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import uuid4
 
 import pytest
 from django.conf import settings
@@ -20,8 +19,8 @@ from django.test import override_settings
 from django.utils import timezone
 from django.utils.functional import empty
 from PIL import Image
+from publish_fixtures import mark_reviewed as _mark_reviewed
 
-from apps.accounts.models import User
 from apps.catalog.models import Game, GameVersion, Genre, Tag
 from apps.i18n.models import Language
 from apps.pipeline.models import GameImportDraft, ZipExtractionJob
@@ -177,25 +176,6 @@ def _official_sdk(env: Path) -> Path:
     if not sdk.is_file():
         sdk.write_bytes(b"/* official SDK 1.1.0 */")
     return sdk
-
-
-def _mark_reviewed(version: GameVersion) -> None:
-    reviewer = User.objects.filter(is_staff=True).first()
-    if reviewer is None:
-        reviewer = User.objects.create_user(
-            login=f"pipeline-r-{uuid4().hex[:12]}",
-            password="correct horse battery staple",
-            is_staff=True,
-        )
-    GameVersion.objects.filter(
-        pk=version.pk,
-        manual_review_at__isnull=True,
-        manual_review_by__isnull=True,
-    ).update(
-        manual_review_by=reviewer,
-        manual_review_at=timezone.now(),
-    )
-    version.refresh_from_db()
 
 
 def _run(env: Path, data: bytes, *, reviewed: bool = True, **kwargs):
@@ -907,13 +887,14 @@ def test_rollback_rejects_version_from_another_game(pipeline_env: Path) -> None:
 
 
 @pytest.mark.django_db
-def test_rollback_accepts_string_schema_version_like_importer(pipeline_env: Path) -> None:
+def test_rollback_normalizes_legacy_string_schema_version(pipeline_env: Path) -> None:
     first = _run(pipeline_env, _package())
     assert first.game is not None and first.version is not None
     game = first.game
     assert publish_version(game, first.version).ok
-    # The importer coerces a non-numeric schemaVersion to 1; int("2") would be 2,
-    # so this string case discriminates the shared coercion from plain int().
+    # The importer now rejects non-integer schemaVersion. This directly-created
+    # legacy version exercises the defensive score_rules fallback (1), not the
+    # importer contract.
     string_schema = _version_for(game, "2.0.0", schema_version="2")
     assert publish_version(game, string_schema).ok
     assert publish_version(game, _version_for(game, "3.0.0")).ok
