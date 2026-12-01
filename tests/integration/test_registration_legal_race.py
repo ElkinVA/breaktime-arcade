@@ -58,6 +58,7 @@ def test_publish_wins_and_stale_registration_creates_no_rows(settings) -> None:
         except Exception as exc:  # pragma: no cover - assertion reports it
             results.append(exc)
         finally:
+            locked.set()
             connections["default"].close()
 
     def registration_worker() -> None:
@@ -119,6 +120,7 @@ def test_registration_wins_and_publish_waits(monkeypatch) -> None:
         except Exception as exc:  # pragma: no cover - assertion reports it
             registration_result.append(exc)
         finally:
+            locked.set()
             connections["default"].close()
 
     def publish_worker() -> None:

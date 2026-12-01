@@ -74,6 +74,23 @@ def test_missing_documents_block_registration() -> None:
 
 
 @pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES, TERMS_VERSION="v1", PRIVACY_VERSION="p1")
+def test_post_fail_closed_hides_form_and_keeps_links() -> None:
+    response = Client().post("/en/auth/register/", _payload())
+
+    assert response.status_code == 200
+    assert response.context["legal_docs_available"] is False
+    body = response.content.decode()
+    assert 'data-testid="registration-unavailable"' in body
+    assert 'href="/en/legal/terms/"' in body
+    assert 'href="/en/legal/privacy/"' in body
+    assert 'name="login"' not in body
+    assert User.objects.count() == 0
+    assert UserProfile.objects.count() == 0
+    assert UserLegalAcceptance.objects.count() == 0
+
+
+@pytest.mark.django_db
 @override_settings(CACHES=LOCMEM_CACHES, TERMS_VERSION="draft-v1", PRIVACY_VERSION="draft-p1")
 def test_draft_document_blocks_registration() -> None:
     draft_version("terms", "draft-v1")

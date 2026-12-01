@@ -173,6 +173,11 @@ def register(request: HttpRequest) -> HttpResponse:
             except RegistrationStaleFormError as exc:
                 release_registration(device, _ip(request))
                 form.add_error(None, str(exc))
+            except LegalConfigurationError as exc:
+                release_registration(device, _ip(request))
+                legal_docs_available = False
+                legal_unavailable_message = LEGAL_GATE_MESSAGE
+                form.add_error(None, str(exc))
             except (ValidationError, IntegrityError) as exc:
                 release_registration(device, _ip(request))
                 error = str(exc) if isinstance(exc, ValidationError) else "Аккаунт уже существует."
