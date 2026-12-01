@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import logging
 import re
+import secrets
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
 from django.conf import settings
+from django.core import signing
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -34,6 +36,11 @@ MAX_BODY_LENGTH = 100_000
 MAX_TITLE_LENGTH = 200
 _VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$")
 LEGAL_GATE_MESSAGE = "Регистрация временно недоступна: юридические документы не опубликованы."
+REGISTRATION_SNAPSHOT_SALT = "ba.registration.legal-snapshot:v1"
+REGISTRATION_SNAPSHOT_FORMAT_VERSION = 1
+_REGISTRATION_SNAPSHOT_KEYS = frozenset({"v", "nonce", "terms", "privacy"})
+_REGISTRATION_SNAPSHOT_VERSION_KEYS = frozenset({"code", "document_id", "version_id", "label"})
+_REGISTRATION_SNAPSHOT_DEFAULT_MAX_AGE = 3600
 
 
 class LegalValidationError(ValueError):
@@ -57,6 +64,14 @@ class LegalConfigurationError(ValidationError):
         return self.safe_message
 
 
+class InvalidRegistrationSnapshot(Exception):
+    """A signed registration snapshot failed signature, expiry or structure."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 @dataclass(frozen=True, slots=True)
 class RegistrationLegalVersions:
     terms: LegalDocumentVersion
@@ -69,6 +84,34 @@ class RegistrationLegalVersions:
     @property
     def privacy_version(self) -> str:
         return self.privacy.version
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotVersion:
+    code: str
+    document_id: str
+    version_id: str
+    label: str
+
+
+@dataclass(frozen=True, slots=True)
+class RegistrationLegalSnapshot:
+    format_version: int
+    nonce: str
+    terms: SnapshotVersion
+    privacy: SnapshotVersion
+
+    def matches(self, live: RegistrationLegalVersions) -> bool:
+        return (
+            self.terms.code == LegalDocument.CODE_TERMS
+            and self.privacy.code == LegalDocument.CODE_PRIVACY
+            and self.terms.document_id == str(live.terms.document_id)
+            and self.terms.version_id == str(live.terms.pk)
+            and self.terms.label == live.terms.version
+            and self.privacy.document_id == str(live.privacy.document_id)
+            and self.privacy.version_id == str(live.privacy.pk)
+            and self.privacy.label == live.privacy.version
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,6 +257,104 @@ def _resolve_one(code: str, document: LegalDocument | None) -> LegalDocumentVers
     return published
 
 
+def _snapshot_max_age() -> int:
+    value = getattr(
+        settings,
+        "REGISTRATION_LEGAL_SNAPSHOT_MAX_AGE_SECONDS",
+        _REGISTRATION_SNAPSHOT_DEFAULT_MAX_AGE,
+    )
+    try:
+        return max(0, int(value))
+    except TypeError, ValueError:
+        return _REGISTRATION_SNAPSHOT_DEFAULT_MAX_AGE
+
+
+def issue_registration_snapshot() -> str:
+    """Sign the exact published legal versions rendered by the registration form."""
+    versions = resolve_registration_versions()
+    payload = {
+        "v": REGISTRATION_SNAPSHOT_FORMAT_VERSION,
+        "nonce": secrets.token_urlsafe(16),
+        "terms": {
+            "code": LegalDocument.CODE_TERMS,
+            "document_id": str(versions.terms.document_id),
+            "version_id": str(versions.terms.pk),
+            "label": versions.terms.version,
+        },
+        "privacy": {
+            "code": LegalDocument.CODE_PRIVACY,
+            "document_id": str(versions.privacy.document_id),
+            "version_id": str(versions.privacy.pk),
+            "label": versions.privacy.version,
+        },
+    }
+    return signing.dumps(payload, salt=REGISTRATION_SNAPSHOT_SALT, compress=True)
+
+
+def _snapshot_entry(code: str, value: Any) -> SnapshotVersion:
+    if not isinstance(value, dict) or set(value) != _REGISTRATION_SNAPSHOT_VERSION_KEYS:
+        raise InvalidRegistrationSnapshot("structure")
+    if value.get("code") != code:
+        raise InvalidRegistrationSnapshot("structure")
+    document_id = value.get("document_id")
+    version_id = value.get("version_id")
+    label = value.get("label")
+    if (
+        not isinstance(document_id, str)
+        or not 8 <= len(document_id) <= 64
+        or not isinstance(version_id, str)
+        or not 8 <= len(version_id) <= 64
+        or not isinstance(label, str)
+        or not 1 <= len(label) <= 32
+    ):
+        raise InvalidRegistrationSnapshot("structure")
+    return SnapshotVersion(
+        code=code,
+        document_id=document_id,
+        version_id=version_id,
+        label=label,
+    )
+
+
+def _snapshot_from_payload(payload: Any) -> RegistrationLegalSnapshot:
+    if not isinstance(payload, dict) or set(payload) != _REGISTRATION_SNAPSHOT_KEYS:
+        raise InvalidRegistrationSnapshot("structure")
+    if (
+        type(payload.get("v")) is not int
+        or payload.get("v") != REGISTRATION_SNAPSHOT_FORMAT_VERSION
+    ):
+        raise InvalidRegistrationSnapshot("structure")
+    nonce = payload.get("nonce")
+    if not isinstance(nonce, str) or not 1 <= len(nonce) <= 64:
+        raise InvalidRegistrationSnapshot("structure")
+    return RegistrationLegalSnapshot(
+        format_version=payload["v"],
+        nonce=nonce,
+        terms=_snapshot_entry(LegalDocument.CODE_TERMS, payload.get("terms")),
+        privacy=_snapshot_entry(LegalDocument.CODE_PRIVACY, payload.get("privacy")),
+    )
+
+
+def verify_registration_snapshot(token: str) -> RegistrationLegalSnapshot:
+    """Verify a signed registration snapshot and return its structured payload."""
+    raw = str(token or "").strip()
+    if not raw:
+        raise InvalidRegistrationSnapshot("missing")
+    try:
+        payload = signing.loads(
+            raw,
+            salt=REGISTRATION_SNAPSHOT_SALT,
+            max_age=_snapshot_max_age(),
+        )
+    except signing.SignatureExpired as exc:
+        raise InvalidRegistrationSnapshot("expired") from exc
+    except signing.BadSignature as exc:
+        raise InvalidRegistrationSnapshot("signature") from exc
+    except (ValueError, TypeError, KeyError) as exc:
+        raise InvalidRegistrationSnapshot("structure") from exc
+    return _snapshot_from_payload(payload)
+
+
 @transaction.atomic
 def create_legal_draft(
     document: LegalDocument,
@@ -352,18 +493,25 @@ __all__ = [
     "LEGAL_CODES",
     "LEGAL_GATE_MESSAGE",
     "MAX_BODY_LENGTH",
+    "REGISTRATION_SNAPSHOT_FORMAT_VERSION",
+    "REGISTRATION_SNAPSHOT_SALT",
+    "InvalidRegistrationSnapshot",
     "LegalConfigurationError",
     "LegalPublishResult",
     "LegalValidationError",
+    "RegistrationLegalSnapshot",
     "RegistrationLegalVersions",
+    "SnapshotVersion",
     "active_languages",
     "configured_version",
     "create_legal_draft",
     "get_legal_document",
     "get_published_legal_version",
+    "issue_registration_snapshot",
     "missing_translation_languages",
     "publish_legal_version",
     "resolve_registration_versions",
     "save_legal_translation",
     "validate_version_label",
+    "verify_registration_snapshot",
 ]
