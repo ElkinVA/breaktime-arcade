@@ -243,6 +243,8 @@ mandate (2026-11-30) и текущее задание, а не реконстр�
 | Приоритеты roadmap 2026-11-26 (Live Room/AI HQ expansion) | Mandate 2026-11-30: завершение сайта → deploy → launch; AI HQ отложен | Сами продуктовые решения и история LR |
 | «Push только main» в старом `CLAUDE.md` | Текущий PR-based workflow и mandate §E | Запрет force/rewrite и требование проверок |
 | `.claude/README` «autonomous loop» как рабочий режим | Manual mandate | Описание инструментов/моделей как историческая справка |
+| `docs/working-agreement/PROJECT_EXECUTION_MANDATE.md` (локальная редакция) | `OD-GOV-001` 2026-12-01: canonical — `docs/governance/...` | Файл/commit `e078607` сохраняются как historical/superseded |
+| Старые auto-load инструкции (push main/auto-next) | `OD-GOV-001` + owner authorization 2026-12-01 | `CLAUDE.md`, `.claude/README`, `ba-development` обновлены минимально; остальные conflicts — proposals |
 
 Новое решение не удаляет старую запись; в реестрах указывается
 `SUPERSEDED BY <ID/date>`.
@@ -756,18 +758,24 @@ guide не устаревал при каждом PR. На дату создан
 
 ---
 
-## 11. Предложения для защищённых файлов (owner approval required)
+## 11. Защищённые файлы: применённое и предложения
 
-Ниже — **предложения**, не применённые изменения. Все они требуют отдельного
-owner action; не ослаблять security-инварианты и не обходить hooks.
+**Статус 2026-12-01:** owner authorization `ARCADE-OWNER-GATES-EXECUTION-001`
+разрешила минимальные изменения в `CLAUDE.md`, `.claude/README.md`,
+`.claude/skills/ba-development/SKILL.md`. `README.md`/`SKILL.md` и
+canonical docs обновлены; `CLAUDE.md` подготовлен, но **не закоммичен**:
+bash-guard блокирует git-операции с protected path. Владельцу нужно
+закоммитить точный diff `CLAUDE.md` (или отдельно разрешить guard).
+Остальные строки ниже — предложения, требующие отдельного owner action.
+Не ослаблять security-инварианты и не обходить hooks.
 
 ### 11.1. Сводная таблица
 
 | Файл/область | Проблема | Предложение | Риск/статус |
 |---|---|---|---|
-| `CLAUDE.md` | «Push только main»; нет manual handoff; conflict order без mandate; узкий protected list | Добавить mandate/task выше кода; manual-only; отдельная ветка/PR, no main push/merge; расширить protected list; ссылки на guide/ACTIVE_WORK/CONTEXT_RECOVERY; отметить OD-AUTONOMY-002/004 superseded | Auto-loaded; highest impact; OWNER APPROVAL |
-| `.claude/README.md` | Title/autonomy section; push main; orchestrator commands; stale test snapshot | Переименовать в manual environment; `Long-run autonomy — DISABLED`; no main push; guide first; test numbers historical; `autonomy-*` inactive | Read by agents; OWNER APPROVAL |
-| `.claude/skills/ba-development/SKILL.md` | «Автономный цикл», «не останавливайся», READY-пакеты, push main | Одна выданная задача, branch/PR, стоп после отчёта, ACTIVE_WORK/TASK_HISTORY | Skill description surfaced; OWNER APPROVAL |
+| `CLAUDE.md` | «Push только main»; нет manual handoff; conflict order без mandate | Manual flow + mandatory entry points | **PREPARED / NOT COMMITTED** — bash-guard blocks protected-path git add; owner commit required |
+| `.claude/README.md` | Title/autonomy section; push main; orchestrator commands | Manual environment; autonomy DISABLED; guide first | **APPLIED 2026-12-01** (authorized) |
+| `.claude/skills/ba-development/SKILL.md` | «Автономный цикл», auto-next, push main | One task, branch/PR, stop after report | **APPLIED 2026-12-01** (authorized) |
 | `.claude/skills/ba-plan/SKILL.md` | «В автономном main-режиме… продолжай реализацию» | При blocking/ambiguous — stop и вопрос; не выходить за task | OWNER APPROVAL |
 | `.claude/skills/ba-testing/SKILL.md` | «Текущий факт (2026-11-21): 403 passed» | Пометить историческим snapshot; перемерять в задаче | OWNER APPROVAL |
 | `.claude/skills/ba-create-report/create_report.py` | Stale «BA-AUTONOMY-001», «skeleton stage», autonomous QA/next-step | Task code diff; ссылка на PROJECT_STATUS; «await next task»; QA wording | Generated reports propagate errors; OWNER APPROVAL |
@@ -779,7 +787,7 @@ owner action; не ослаблять security-инварианты и не об
 | `autonomy/vps/README.md` + units | «Owner-approved 30-minute heartbeat», enable timer commands; units enable-able | Banner DISABLED; historical section; remove/owner-gate enable; header comment in units; preserve ExecStart/security | Highest doc risk after CLAUDE; OWNER APPROVAL |
 | `.claude/hooks/guard_protected_paths.py`, `bash_guard.py` | Не защищают `autonomy/`, `devcontrol/`, `.claude/agents` | Additive protected prefixes; message update; сохранить fail-closed/deny/secret blocks | Defense-in-depth; OWNER APPROVAL + security review |
 | `.claude/settings.json` | Hook fallback to `/home/elkinva/projects/ba` when `CLAUDE_PROJECT_DIR` unset | Fail-closed `${CLAUDE_PROJECT_DIR:?…}` or require env; keep `onFailure: block` | Portability/security gap; OWNER APPROVAL |
-| Mandate texts (port/main) | Two divergent texts/locations; main protected list narrower | Выбрать canonical path/layout; cross-reference; expanded protected list; proposed-patch location | Split-brain risk; OWNER APPROVAL |
+| Mandate texts (port/main) | Two divergent texts/locations; main protected list narrower | **RESOLVED 2026-12-01:** canonical = `docs/governance/...` (`OD-GOV-001`); working-agreement historical/superseded | Canonical decision recorded; file preserved |
 | Paths in `.claude`/devcontrol | Hardcoded `/home/elkinva/projects/ba` in port | Repo-relative wording or explicit env | Wrong-checkout risk; OWNER APPROVAL |
 | `README.md` (repo root) | Label «Автономный запуск» points to disabled runbook | Rename to «Autonomy status: disabled» | Low; not protected? still owner review |
 
@@ -791,15 +799,14 @@ logging; reviewer separation; STOP/owner gates; budget/run lock; worktree
 safety; candidate SHA verification; no `--dangerously-skip-permissions`;
 no force/reset/history rewrite; no secrets in logs/output.
 
-### 11.3. Две редакции mandate
+### 11.3. Две редакции mandate — resolved
 
-Обнаружены две редакции: port-версия
-`docs/governance/PROJECT_EXECUTION_MANDATE.md` (эта ветка) и main-версия
-`docs/working-agreement/PROJECT_EXECUTION_MANDATE.md` (локальный main).
-Обе требуют manual handoff, но различаются структурой/списком protected и
-путём proposed patches. Владельцу нужно выбрать canonical или явно
-cross-reference; до этого агент использует mandate с проверяемой ветки и
-фиксирует путь в отчёте.
+Owner decision `OD-GOV-001` (2026-12-01) установил canonical:
+`docs/governance/PROJECT_EXECUTION_MANDATE.md`. Редакция
+`docs/working-agreement/PROJECT_EXECUTION_MANDATE.md` (commit `e078607`)
+сохраняется как historical/superseded и не действует параллельно. Обе
+редакции требуют manual handoff; различия структуры/provenance/protected
+list сохранены в истории. Новых редакций не создавать без owner decision.
 
 ---
 

@@ -1,11 +1,18 @@
 # PROJECT_EXECUTION_MANDATE — Breaktime Arcade
 
-**Статус:** OWNER-AUTHORIZED, действует с 2026-11-30.
+**Статус:** OWNER-AUTHORIZED, действует с 2026-11-30; **CANONICAL** по
+owner decision `OD-GOV-001` (2026-12-01).
 **База этой редакции:** `b59cc120dc6abb8978a478535362571d502773f6` (`origin/main`).
 **Область:** разработка Breaktime Arcade в ручном режиме, все последующие
 сессии агента в этом репозитории.
 **Режим:** manual handoff only; автономный timer/service/orchestrator не
 запускаются без отдельного письменного решения владельца.
+
+> **Supersession:** редакция `docs/working-agreement/PROJECT_EXECUTION_MANDATE.md`
+> (локальная ветка `docs/BA-GOVERNANCE-RESET-001`, commit `e078607`) является
+> исторической/архивной. Она не действует одновременно с этим canonical
+> mandate; сохраняется для provenance и не удаляется. Не создавать
+> параллельный процесс на её основе.
 
 ## A. Главная цель
 
