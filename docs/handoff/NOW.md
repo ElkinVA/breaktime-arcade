@@ -2,6 +2,16 @@
 
 **Дата:** 2026-11-27
 
+> **Governance note (2026-11-30, updated 2026-12-01):** this is a historical
+> snapshot at base `b59cc12`. The active
+> [owner mandate](../governance/PROJECT_EXECUTION_MANDATE.md) changes the
+> execution mode to manual handoff and takes precedence. Current PR/HEAD/CI
+> are in [ACTIVE_WORK](ACTIVE_WORK.md); the memory map and recovery protocol
+> are in [PROJECT_MEMORY_GUIDE](PROJECT_MEMORY_GUIDE.md). This file does not
+> authorize autonomous timer/service/orchestrator use or independent task
+> selection; runtime and queue facts below are historical for this base and
+> must not be treated as current.
+
 ## Autonomous timer activated (2026-11-27)
 
 - `ba-autonomy-orchestrator.timer` **enabled and active (waiting)** since

@@ -1,14 +1,25 @@
 ---
 name: ba-development
-description: Автономный цикл разработки Breaktime Arcade по утверждённому ТЗ: Pro-план, Flash-реализация, независимый Pro-review, тесты и обновление реестров.
+description: Ручной цикл разработки Breaktime Arcade по выданной задаче: Pro-план, Flash-реализация, независимый Pro-review, тесты, отчёт и остановка.
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 
 # BA Development Cycle
 
 Работай в `/home/elkinva/projects/ba`. Не меняй защищённые файлы без
-явного разрешения: `CLAUDE.md`, `technical_specification/**`, `docs/spec/**`,
-`.env*`, `certs/**`, `creds/**`, глобальные настройки Claude/DeepSeek.
+явного разрешения: `CLAUDE.md`, `.claude/**`, `autonomy/**`, `devcontrol/**`,
+`technical_specification/**`, `docs/spec/**`, `.env*`, `certs/**`, `creds/**`,
+глобальные настройки Claude/DeepSeek.
+
+## Обязательные точки входа
+
+1. `docs/governance/PROJECT_EXECUTION_MANDATE.md` — канонический процесс.
+2. `docs/handoff/PROJECT_MEMORY_GUIDE.md` — память/источники/статусы.
+3. `docs/handoff/ACTIVE_WORK.md` — актуальные PR/HEAD/CI/gates.
+
+`NOW.md`, `PROJECT_STATUS.md` и `BACKLOG.md` — исторические снимки; READY не
+является разрешением. Не выбирай задачу самостоятельно; работай только над
+одной явно выданной задачей и после отчёта остановись.
 
 ## Маршрутизация моделей
 
@@ -26,9 +37,10 @@ Flash-план или self-review за Pro-план/Pro-review.
 
 ## Порядок
 
-1. Прочитай `docs/handoff/NOW.md`, `docs/status/PROJECT_STATUS.md`,
-   `docs/status/BACKLOG.md`, раздел A `docs/decisions/OWNER_DECISIONS.md` и
-   точный пункт ТЗ. Полные реестры — только по необходимости.
+1. Прочитай канонический mandate, `PROJECT_MEMORY_GUIDE.md`,
+   `ACTIVE_WORK.md`, затем `PROJECT_STATUS.md`/`BACKLOG.md` как исторический
+   контекст, раздел A `OWNER_DECISIONS.md` и точный пункт ТЗ. Полные
+   реестры — только по необходимости.
 2. Сними baseline: `git status --short --branch`, `git diff --check`,
    целевые тесты/lint/types. Зафиксируй, если проверка недоступна.
 3. Для medium/large, архитектурных, security- и migration-задач выполни
@@ -49,22 +61,21 @@ Flash-план или self-review за Pro-план/Pro-review.
 7. Исправь замечания; максимум 2 итерации. Если после 2 итераций есть
    blocker/major — остановись, сформулируй один конкретный вопрос/эскалацию.
 8. Проведи финальные проверки и зафиксируй exact command/exit code/output.
-9. Обнови `docs/handoff/NOW.md`, шесть реестров и `PROJECT_STATUS.md`,
-   если задача меняет контекст. Укажи, какая модель планировала,
-   реализовывала и проверяла.
-10. Commit/push в существующую `main` разрешены, если это следует из текущего
-    задания или `OD-AUTONOMY-004` и проверки зелёные; deploy/publish/force —
-    нет. Не ставь продуктовый `ACCEPTED`: техническая приёмка агента —
-    `OD-AUTONOMY-003`, продуктовая/юридическая — владелец.
+9. Обнови `ACTIVE_WORK.md`, `TASK_HISTORY.md`, `PROJECT_STATUS.md` и
+   затронутые реестры; `NOW.md` — только historical pointer. Укажи, какая
+   модель планировала, реализовывала и проверяла, и точные base/head SHA.
+10. Коммить только файлы выданной задачи в отдельную ветку/PR. Не делать
+    прямой push/merge в `main` без отдельного письменного решения владельца;
+    deploy/publish/force — нет. Не ставь продуктовый `ACCEPTED`: техническая
+    приёмка агента — `OD-AUTONOMY-003`, продуктовая/юридическая — владелец.
 
 ## Reporting cadence
 
-В автономном режиме не останавливайся после каждого пакета. Продолжай
-READY-пакеты и обновляй NOW/реестры по мере выполнения; отдельный
-содержательный отчёт владельцу — после крупного блока (не менее трёх
-пакетов или существенного milestone) либо при blocking-вопросе/риске,
-требующем его решения. Промежуточный статус не выдавай за финальную
-продуктовую приёмку.
+После каждой выданной задачи остановись и передай отчёт: base/head SHA,
+изменённые файлы, команды/exit codes, PASS/FAIL/BLOCKED/NOT TESTED,
+независимый review, остаточные риски и один следующий шаг. Не продолжай
+READY-пакеты, не запускай timer/orchestrator/background loop и не выбирай
+следующую задачу; жди ChatGPT/владельца.
 
 ## Критерий завершения
 
@@ -72,5 +83,6 @@ READY-пакеты и обновляй NOW/реестры по мере выпо
 - Тесты/lint/types/миграционные проверки выполнены; exit codes записаны.
 - Независимый Pro-review выполнен; blocker/major закрыты или эскалированы.
 - Нет незакоммиченных изменений защищённых файлов.
-- NOW и реестры обновлены; фактическая evidence приложена.
+- `ACTIVE_WORK`, `TASK_HISTORY`, `PROJECT_STATUS` и затронутые реестры
+  обновлены; фактическая evidence приложена.
 - Статус `IMPLEMENTED / AWAITING OWNER ACCEPTANCE`, а не `ACCEPTED`.

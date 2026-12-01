@@ -1,7 +1,18 @@
-# BA Autonomous Development Environment — BA-AUTONOMY-003
+# BA Development Environment — manual handoff
 
 This directory contains the project-local Claude Code setup for Breaktime
 Arcade. It does not change production, the DeepSeek endpoint, or secrets.
+
+## Mandatory entry points
+
+Every new session must read, in this order:
+
+1. `docs/governance/PROJECT_EXECUTION_MANDATE.md` — canonical owner process.
+2. `docs/handoff/PROJECT_MEMORY_GUIDE.md` — project memory and recovery protocol.
+3. `docs/handoff/ACTIVE_WORK.md` — current PR/HEAD/CI and owner gates.
+
+`NOW.md`, `PROJECT_STATUS.md` and `BACKLOG.md` are historical snapshots and
+do not authorize work.
 
 ## Boundaries
 
@@ -9,9 +20,12 @@ Arcade. It does not change production, the DeepSeek endpoint, or secrets.
   permits another path. `ai-dev` is a read-only sibling from here.
 - Never modify `CLAUDE.md`, `technical_specification/**`, `.env*`, `certs/**`,
   `creds/**`, or user/global Claude configs without explicit approval.
-- Commit/push to the existing `main` is allowed when the current owner
-  instruction or `OD-AUTONOMY-004` authorizes it and checks pass. Never
-  deploy, publish, rotate keys, or change the provider endpoint.
+- Work on a separate branch/PR from the agreed base. Do not push or merge to
+  `main` without a separate written owner decision; never force or rewrite.
+- One explicitly issued task at a time; after the report, stop and wait for
+  ChatGPT/owner review. Do not select READY tasks or start a next package.
+- Do not run/start/enable AI HQ autonomy, timer, service, orchestrator or
+  background loops without a separate written owner decision.
 - Main agent coordinates; subagents must not edit the same files concurrently.
 - If a requirement is ambiguous or a protected file must change, stop and ask.
 
@@ -107,13 +121,19 @@ global endpoint, token or model configuration without owner approval.
 - `ai-dev` has its own `.claude` guard; it blocks writes to `ba`, secrets and
   user config, and allows output only under `~/ai-handoff` and `/tmp`.
 
-## Long-run autonomy
+## Long-run autonomy — DISABLED
+
+> **Owner mandate 2026-11-30 / OD-GOV-001:** autonomous execution, timer,
+> service, orchestrator and background loops are disabled. The commands below
+> are retained only as historical technical reference and must not be run
+> until a separate written owner decision.
 
 ### Durable control plane (`autonomy/`)
 
-The queue is the source of truth for autonomous work; NOW/BACKLOG remain
-human-readable context. State lives in `.autonomy/state.json` (local, ignored)
-with statuses, attempts, dependencies, fingerprints and recovery. Commands:
+Historically, the queue was the source of truth for autonomous work;
+NOW/BACKLOG remain human-readable context. State lives in
+`.autonomy/state.json` (local, ignored) with statuses, attempts, dependencies,
+fingerprints and recovery. Historical commands:
 
 ```bash
 python3 -m autonomy.orchestrator status
@@ -129,23 +149,23 @@ runner checks actual `modelUsage` and records evidence under
 `.autonomy/evidence/`. A rejected review retries at most twice, then BLOCKED.
 Create `.autonomy/STOP` to stop at the task boundary.
 
-- Technical READY packages continue without per-package confirmation when the
-  current owner instruction/`OD-AUTONOMY-004` authorizes autonomous work.
-- Batch the owner-facing report at a large milestone (roughly three or more
-  packages) or when a product/legal/financial/privacy/irreversible decision,
-  production action, secret, or genuine blocker appears.
-- Keep `NOW.md` and the registers current while working; an intermediate
-  status is not product acceptance.
-- An interactive Claude Code turn cannot wake itself after it ends. For true
-  unattended continuation use an explicitly authorized background session or
-  Dev Control; do not silently turn on auto-approve or bypass hooks.
+- Do not treat READY packages, `BACKLOG`, `.autonomy` state or old
+  `OD-AUTONOMY-004` as authorization; only an explicitly issued owner/ChatGPT
+  task is allowed.
+- Do not batch packages or continue after a report. Stop after the issued
+  task and wait for independent review.
+- Keep `ACTIVE_WORK.md`, `TASK_HISTORY.md` and affected registers current;
+  an intermediate status is not product acceptance.
+- Do not use background sessions, Dev Control, `/loop` or auto-approve for
+  unattended continuation. An interactive turn ends after its report.
 
 ## Context recovery
 
-- First read `docs/handoff/NOW.md`, then `PROJECT_STATUS.md` and
-  `BACKLOG.md`; full registers only when needed.
-- After each package update NOW, six registers and `PROJECT_STATUS.md`;
-  record which model planned, implemented and reviewed.
+- First read the canonical mandate, `PROJECT_MEMORY_GUIDE.md` and
+  `ACTIVE_WORK.md`; then treat `NOW.md`, `PROJECT_STATUS.md` and
+  `BACKLOG.md` as historical snapshots, not authorization.
+- After each task update `ACTIVE_WORK`, `TASK_HISTORY`, `PROJECT_STATUS.md`
+  and affected registers; record which model planned, implemented and reviewed.
 - `CLAUDE.md` is auto-loaded; keep its factual state and pointers current.
 
 ## Test environment

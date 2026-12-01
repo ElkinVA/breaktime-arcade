@@ -2,10 +2,27 @@
 
 ## Нормативная база (источник истины)
 BA-PLAT-4.2 (ред. 12.11.2026) + BA-GAME-2.2, BA-SDK-1.1, BA-ENV-1.1.
-Навигация: docs/handoff/ (первый документ — NOW.md). Полное ТЗ: technical_specification/.
-Provenance: ../ai-dev/docs/project-reference/README.md.
-При конфликте: ТЗ > фактический код > handoff. Не выдумывать требования,
-endpoints, поля, версии и результаты проверок.
+Действующий процесс: `docs/governance/PROJECT_EXECUTION_MANDATE.md`
+(canonical, owner decision `OD-GOV-001`).
+Память: `docs/handoff/PROJECT_MEMORY_GUIDE.md`.
+Текущие PR/HEAD/CI и gates: `docs/handoff/ACTIVE_WORK.md`.
+Навигация: `docs/handoff/`; `NOW.md`, `PROJECT_STATUS.md` и `BACKLOG.md` —
+исторические снимки, не разрешение на работу. Полное ТЗ:
+`technical_specification/`. Provenance:
+`../ai-dev/docs/project-reference/README.md`.
+При конфликте действует следующий порядок:
+1. Последнее явное решение владельца.
+2. Текущее задание владельца/ChatGPT, сформированное на основе этого решения.
+3. Canonical PROJECT_EXECUTION_MANDATE
+   (`docs/governance/PROJECT_EXECUTION_MANDATE.md`).
+4. Актуальная техническая спецификация и утверждённые решения проекта.
+5. Статусные документы, backlog и старые отчёты.
+6. Старые автономные предложения и исторические инструкции.
+
+Текущее задание не может отменять, обходить или противоречить последнему
+явному решению владельца. При таком противоречии действует решение
+владельца; задание останавливается и уточняется у владельца/ChatGPT.
+Не выдумывать требования, endpoints, поля, версии и результаты проверок.
 
 ## Актуальное состояние проекта
 Состояние реализации постоянно меняется. Не хранить в этом файле
@@ -23,15 +40,27 @@ Acceptance criteria конкретной задачи.
 Исторические аудиты, старые записи handoff и датированные снимки не считать описанием текущего состояния, если их дата и commit не соответствуют текущей версии проекта.
 
 ## AI workflow (обязательно)
-- Сначала `docs/handoff/NOW.md` + `PROJECT_STATUS.md` + `BACKLOG.md`;
-  полные реестры — по необходимости.
+- Сначала прочитать канонический mandate, `PROJECT_MEMORY_GUIDE.md`,
+  `ACTIVE_WORK.md`; затем `PROJECT_STATUS.md`/`BACKLOG.md` только как
+  исторический контекст и точный раздел ТЗ. Полные реестры — по необходимости.
+- Работать только над одной задачей, явно выданной владельцем/ChatGPT:
+  зафиксировать base, scope, acceptance criteria. Не выбирать READY-задачу,
+  не начинать «следующий пакет», не расширять scope.
+- Работать в отдельной ветке и PR от согласованного base. Не делать прямой
+  push/merge в `main` без отдельного письменного решения владельца.
+- После отчёта остановиться и ждать независимой проверки ChatGPT/владельца.
 - Pro (`architect`, `code-reviewer`, `security-auditor`) планирует и проверяет
   в text-only режиме; Flash реализует и запускает проверки.
 - Никакого self-review; `IMPLEMENTED` ≠ `ACCEPTED`. Техническая приёмка
-  агента — по OD-AUTONOMY-003; продуктовая/юридическая — только владелец.
-- После пакета обновить NOW, шесть реестров и PROJECT_STATUS; указать модели.
-- Защищённые файлы (`CLAUDE.md`, ТЗ, `.env`, `certs/`, `creds/`) — только с
-  явного разрешения; секреты не выводить.
+  агента — по `OD-AUTONOMY-003`; продуктовая/юридическая — только владелец.
+- После задачи обновить `ACTIVE_WORK`, `TASK_HISTORY`, `PROJECT_STATUS` и
+  затронутые реестры; `NOW` — только как historical pointer. Указать модели
+  и точные commit/CI evidence.
+- AI HQ autonomy, timer, service, orchestrator и фоновые циклы не активировать
+  без отдельного письменного решения владельца.
+- Защищённые файлы (`CLAUDE.md`, `.claude/**`, `devcontrol/**`, `autonomy/**`,
+  ТЗ, `.env*`, `certs/`, `creds/`) — только с явного разрешения; секреты не
+  выводить.
 
 ## Стек — менять запрещено без письменного согласования
 Python 3.14, Django 5.2 LTS, DRF, PostgreSQL 18 (psycopg 3, НЕ psycopg2),
@@ -133,8 +162,12 @@ Healthcheck nginx проверяет реальный listener (nc -z), не ngi
 Ошибки структурированные, локализуемые, безопасные. Зависимости — lock-файлами.
 
 ## Git
-Локальный репозиторий, ветка main, origin — GitHub
-git@github.com:ElkinVA/breaktime-arcade.git. Push только main, без force
-и переписывания истории.
+Локальный репозиторий; origin — GitHub
+`git@github.com:ElkinVA/breaktime-arcade.git`. Работа — в отдельной ветке/PR
+от согласованного base. Прямой push/merge в `main` — только по отдельному
+письменному решению владельца. Не использовать force-push, reset --hard,
+rebase или переписывание истории. Не удалять ветки/worktrees/evidence без
+owner action.
 
 Коммиты небольшие, осмысленные. Перед коммитом проверять, что секреты не в индексе.
+Фиксировать base/head SHA и результаты проверок в отчёте.

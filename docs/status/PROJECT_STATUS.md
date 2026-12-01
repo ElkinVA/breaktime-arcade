@@ -5,6 +5,13 @@ browser E2E; player start-error i18n; email reset race; trusted sandbox
 config; owner checkpoint/notifications; autonomy heartbeat auth; player
 submit/restart hardening; LR-3; LR-2b; CI restore).
 
+> **Governance note (2026-11-30):** this is a historical snapshot at base
+> `b59cc12`. The active
+> [owner mandate](../governance/PROJECT_EXECUTION_MANDATE.md) changes the
+> execution mode to manual handoff and takes precedence. The autonomous
+> timer/service status below is historical and must be rechecked; it is not
+> authorization to start autonomy or select tasks.
+
 ## 0.0l. Autonomous timer activated — 2026-11-27
 
 `ba-autonomy-orchestrator.timer` — **ENABLED / ACTIVE / WAITING**.
