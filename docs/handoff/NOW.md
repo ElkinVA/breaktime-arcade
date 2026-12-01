@@ -29,8 +29,12 @@
   Owner inputs: approved Terms/Privacy texts and versions for all active
   languages, effective dates/legal reviewer, controller/contact details,
   Cookie/Rules texts, and the launch coverage decision.
-- Browser E2E/CI on the exact final SHA: pending push; test-only fixture
-  versions are used only in CI/dev, never production legal text.
+- Browser E2E on an isolated `ba-e2e` stack: **BROWSER_E2E_OK** (EN/RU legal
+  pages, registration links, real registration through the gate) using
+  test-only fixture labels only.
+- **Draft PR/CI blocker:** the branch is pushed, but `gh`/GitHub token are
+  absent in this environment. Open the Draft PR from the compare URL in the
+  final report so CI can run; no merge.
 
 ## CRM publish integration — completed 2026-11-29
 

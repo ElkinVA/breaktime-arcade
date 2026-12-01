@@ -25,6 +25,11 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   mypy 414; JS 47/47; migrations no changes. Independent code/security
   reviews **accept**; residual pre-existing step-up throttling and IP-hash
   items are separate hardening tasks.
+- Browser E2E on isolated `ba-e2e`: **BROWSER_E2E_OK** (EN/RU pages,
+  registration links, real registration) with test-only fixture labels.
+- **Draft PR/CI blocker:** branch pushed, but no `gh`/GitHub token in this
+  environment; owner must open the Draft PR from the compare URL in the
+  final report before CI can run on this SHA. No merge.
 - Owner inputs still required: approved Terms/Privacy (and future
   Cookie/Rules) texts, versions matching the settings, effective dates,
   legal reviewer, controller/contact details. No legal text/entity invented;

@@ -414,10 +414,11 @@
 
 - Targeted new legal modules: **120 passed, exit 0** (including concurrent
   publish race, model/trigger immutability, portal-shell footer regression).
-- Full fresh-DB gate: **1548 collected, 1537 passed, 11 skipped, 0 failed,
-  exit 0**, run duration **25m 38s** (container, `--create-db`).
-- `ruff check` and `ruff format --check`: pass (535 files); `mypy
-  --no-incremental`: pass (414 files); `manage.py check`: no issues;
+- Full fresh-DB gate on final code `c5090a4`: **1548 collected, 1537 passed,
+  11 skipped, 0 failed, exit 0**, run duration **22m 52s** (container,
+  `--create-db`).
+- `ruff check` and `ruff format --check`: pass (537 files); `mypy
+  --no-incremental`: pass (417 files); `manage.py check`: no issues;
   `makemigrations --check --dry-run`: no changes; `migrate --plan`: no
   planned operations; JS `check:js`/`test:js`: 47 passed.
 - Independent reviews after remediation: `code-reviewer` **accept**;
@@ -428,10 +429,16 @@
   interleaving regression (fix verified by inspect, publish-vs-publish race
   tested); browser legal E2E is placed in `tests/e2e/test_accounts_e2e.py`
   rather than a separate file.
-- Browser E2E and CI on the exact final SHA are reported in the hand-off; CI
-  e2e uses test-only fixture labels and
-  `apps/content/management/commands/seed_legal_dev.py`, never production legal
-  text.
+- Browser E2E on an isolated `ba-e2e` stack built from this worktree:
+  **BROWSER_E2E_OK** — `/en/legal/terms/`, `/ru/legal/terms/`, footer/registration
+  links, and a real browser registration through the gate. The stack used
+  `apps/content/management/commands/seed_legal_dev.py` with explicit test-only
+  labels; no production legal text.
+- **Draft PR/CI blocker:** `gh` and a GitHub token are not available in this
+  environment, so the branch was pushed but the Draft PR could not be created
+  and GitHub Actions could not be triggered. CI-equivalent local checks above
+  are complete; the owner must open the Draft PR from the compare URL in the
+  final report before CI can run on this SHA.
 
 **Plan deviations:** actual content migration depends on `i18n.0021` and the
 swappable auth dependency (not `accounts.0005`); E2E legal checks live in
