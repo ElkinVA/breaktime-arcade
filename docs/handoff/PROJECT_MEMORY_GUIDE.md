@@ -372,7 +372,8 @@ preview/autotest исключаются из агрегатов; уникаль�
 Именование на границе: внешний postMessage `sessionId`; create-session
 REST возвращает `sessionId` (нормативный `session_id` — известное
 расхождение C-001); result REST — snake_case, player/SDK — camelCase;
-`expiresAt` остаётся открытым (R-054).
+`expiresAt` остаётся открытым (R-054). `myBest` shape в BA-SDK/ADR/коде
+расходится (`value,achievedAt` vs `+rank`) — не выдумывать третью форму.
 
 API same-origin, DRF deny-by-default, CSRF, session authentication; public
 endpoints явно `AllowAny`; throttling scopes в `apps/*/api` и settings.
@@ -428,7 +429,8 @@ Evidence: `docs/foundation/BA-ZIP-*`, `ARCADE-P4_*`, `ARCADE-P5-*`,
   BLOCKED. Не смешивать ветки.
 - CI: GitHub Actions jobs quality/frontend/e2e/image/django-next on exact SHA.
 
-Runbooks: `install.md`, `FULL_DEPLOYMENT_FROM_ZERO.md`, `backup.md`,
+Runbooks: `install.md`, `FULL_DEPLOYMENT_FROM_ZERO.md` (dev-only и содержит
+устаревшие test counts), `backup.md`,
 `restore.md`, `incident.md`, `staging_verification.md`, `testing.md` —
 частично актуальны; `add_game.md`, `update_game.md`, `publish_version.md`,
 `rollback.md`, `rotate_secrets.md`, `owner_access_recovery.md`,
@@ -468,7 +470,15 @@ Runbooks: `install.md`, `FULL_DEPLOYMENT_FROM_ZERO.md`, `backup.md`,
   `update`) и пустых `infra/scripts/{release,restore,rollback}.sh`;
 - TOTP secret не шифрован; retention покрывает не все сущности;
 - search full-OR fallback может быть медленным; no hard FS quota;
-- Live Room product acceptance/load/staging отсутствуют;
+- Live Room product acceptance/load/staging отсутствуют; ADR статус
+  «proposed/LR-0» устарел относительно LR-3;
+- BA-ENV service list/digest policy не совпадает с compose/Dockerfile;
+  не считать его as-built;
+- runtime path в коде использует полный hash, а нормативная запись
+  12/16 символов — расхождение, требующее решения;
+- replay/verification package пуст; heuristic verifier не заменяет replay;
+- CRM не имеет актуального технического документа; wizard/roles/step-up
+  описаны только кодом и E2E;
 - E2E local full gate может быть red из-за stale published runtime;
 - R-036 Phase 2, R-038 Dev Control Telegram, R-040 host-user sandbox
   residuals;
