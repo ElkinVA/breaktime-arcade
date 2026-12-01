@@ -6,6 +6,36 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0zd. Signed registration legal snapshot 003 — implemented 2026-12-01
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-LEGAL-CONSENT-FOUNDATION-003` — P1 acceptance-integrity remediation
+  of 002 on `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`; related Draft PR #5, no merge.
+- GET issues a Django TimestampSigner snapshot (format v1, dedicated salt,
+  exact document/version UUIDs and labels, nonce) in one hidden
+  `legal_snapshot`; TTL default 3600 s via
+  `REGISTRATION_LEGAL_SNAPSHOT_MAX_AGE_SECONDS`. POST verifies
+  signature/expiry/strict structure, locks both LegalDocument rows in the
+  existing privacy→terms order, compares signed IDs/labels with the live
+  resolver, and writes only on an exact match. Missing/forged/modified/
+  expired/malformed/stale and current-label-only POSTs create zero rows; the
+  closed gate still renders the safe unavailable panel. All 002 behavior
+  remains.
+- Evidence: targeted **88 passed**; full fresh-DB **1572 collected / 1561
+  passed / 11 skipped / 0 failed / exit 0**; isolated browser E2E accounts
+  **6 passed**; ruff/format 573 files, mypy 417, Django check and
+  `makemigrations --check` clean; no model/migration changes. Independent
+  `code-reviewer` and `security-auditor`: **accept**, no blocker/major.
+- **PR #5 / CI.** Commits pushed to the existing branch; PR head moves
+  automatically. `gh`/GitHub token are absent, so the PR description update
+  could not be performed; CI runs/jobs for the exact SHA are observed through
+  the public API and recorded in the final report.
+- Residuals: stateless token reuse within TTL by design; `SECRET_KEY`
+  compromise remains an emergency; clock step-back can transiently expire
+  forms; 002-era forms fail closed after deploy; rate-slot release on
+  validation failure is pre-existing; no Production Ready claim.
+
 ## 0.0zc. Legal consent remediation 002 — implemented 2026-12-01
 
 - **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**

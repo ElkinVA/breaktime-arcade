@@ -3236,3 +3236,25 @@ tests: 1056 passed, 8 skipped, exit 0**.
 - **Модели:** plan — `architect` (Pro); implementation — `deepseek-flash[1m]`;
   review — `code-reviewer`, `security-auditor` (Pro, text-only).
 - **Commit:** `5f2986c`; docs-only record follows.
+
+### ARCADE-LEGAL-CONSENT-FOUNDATION-003 — signed registration legal snapshot
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** GET выдаёт Django TimestampSigner snapshot v1 (выделенная
+  salt, точные document/version UUID и labels, nonce) в одном hidden
+  `legal_snapshot`; TTL 3600 s. POST проверяет подпись/срок/строгую структуру,
+  блокирует LegalDocument в порядке privacy→terms, повторно резолвит live
+  published versions + settings, сравнивает IDs/labels и пишет только при
+  точном совпадении. Missing/forged/modified/expired/malformed/stale и POST
+  только с текущими labels отклоняются до записи; 002-поведение сохранено.
+- **Проверки:** targeted **88 passed**; full fresh-DB **1572 collected /
+  1561 passed / 11 skipped / 0 failed / exit 0**; isolated browser E2E
+  accounts **6 passed**; ruff/format 573 files, mypy 417, Django check и
+  makemigrations clean; миграций/моделей нет. Reviews: `code-reviewer`
+  **accept**; `security-auditor` **accept** (no blocker/major).
+- **Остаток:** PR #5 description update blocked (no gh/token); CI observed
+  via public API; stateless token reuse within TTL by design; owner legal
+  inputs remain.
+- **Модели:** plan — `architect` (Pro); implementation — `deepseek-flash[1m]`;
+  review — `code-reviewer`, `security-auditor` (Pro, text-only).
+- **Commit:** `7eae488`; docs-only record follows.

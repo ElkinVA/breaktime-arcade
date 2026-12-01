@@ -2,9 +2,10 @@
 
 **Дата:** 2026-12-01
 **Тип:** P1 / acceptance integrity; remediation of 002
-**Статус:** PLAN / READY FOR IMPLEMENTATION
+**Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready
 **Branch:** `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`
-**Current HEAD:** `701082c6569da4198ed3c7084ef5c6d2f9ade813`
+**Code HEAD:** `7eae488` (implementation; docs-only commit follows)
+**Previous:** `701082c6569da4198ed3c7084ef5c6d2f9ade813` (002)
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437` (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Related PR:** #5 (Draft; no new PR)
 
@@ -259,3 +260,68 @@ rebase, force push, reset or history rewrite.
 5. All mandatory tests and QA checks pass; CI for the exact final SHA is
    recorded if tooling allows; independent reviews completed; status remains
    IMPLEMENTED / AWAITING OWNER ACCEPTANCE, not Production Ready.
+
+## 8. Результат реализации (2026-12-01)
+
+**Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+
+- **Snapshot contract.** GET calls the shared `resolve_registration_versions()`
+  through `issue_registration_snapshot()`, builds payload format v1 with both
+  codes, document UUIDs, published version UUIDs, exact labels and a random
+  nonce, then signs it with Django `TimestampSigner`
+  (`signing.dumps`, salt `ba.registration.legal-snapshot:v1`, `SECRET_KEY`,
+  compressed) and renders only the token in hidden `legal_snapshot`. TTL is
+  `REGISTRATION_LEGAL_SNAPSHOT_MAX_AGE_SECONDS`, default **3600 s**,
+  env-overridable. No plain version labels are rendered. The token is
+  stateless and reusable within TTL by design; the lock-protected live
+  comparison is the currentness check.
+- **POST.** `register_user` requires `legal_snapshot`, verifies signature,
+  expiry and strict structure (exact key sets, exact `int` format version
+  rejecting bool, exact codes, string UUIDs, 1..32-char labels) before any
+  lock, maps every invalid reason to the generic stale message, then locks the
+  two `LegalDocument` rows in the existing `privacy → terms` order inside
+  `@transaction.atomic`, re-resolves live versions + settings, compares signed
+  document IDs, version IDs and labels, and only then writes. Success stores
+  exactly the verified live labels in `UserLegalAcceptance`. Missing, forged,
+  modified, expired, malformed and stale snapshots create zero
+  User/UserProfile/NicknameHistory/EmailAddress/UserLegalAcceptance rows; a
+  closed document gate still renders the safe unavailable panel.
+- **Key/stale evidence.** `test_old_snapshot_rejects_forged_current_labels`:
+  GET v1, publish v2 + settings v2, POST the old token with attacker-supplied
+  `terms_version=pin-v2` / `privacy_version=pin-p1` fields → rejected with zero
+  rows. `test_stale_snapshot_after_publication_is_rejected` and
+  `test_fresh_get_after_publication_issues_valid_snapshot` cover reject and
+  refresh; `test_direct_current_labels_without_snapshot_are_rejected` proves
+  labels alone are not evidence.
+- **Concurrency.** Both real-PostgreSQL registration/publish race tests pass
+  with a v1 snapshot issued before the race: publish-wins → stale, zero rows;
+  registration-wins → acceptance of the shown v1, publisher then publishes v2.
+- **QA.** New snapshot module 17 cases plus updated legal-gate, race, account
+  and email-race tests: targeted **88 passed, exit 0**. Full fresh-DB gate on
+  `7eae488`: **1572 collected / 1561 passed / 11 skipped / 0 failed /
+  exit 0**, ~20m40s. Isolated browser E2E accounts module: **6 passed**
+  (registration/legal + staff 2FA shell path). Ruff check/format **573 files**,
+  mypy **417 files**, `manage.py check` 0 issues, `makemigrations --check`
+  no changes; no model/migration changes (`migrate --plan` remains
+  `crm.0008_legal_audit_action`).
+- **Scope.** CRM 0007/0008, base, `main`, PRs #1–#4 and PR #3 were not changed;
+  no new PR, merge, rebase, force push, reset or history rewrite; no new
+  dependency or secret; the synthetic signer exists only in tests.
+- **Reviews.** `code-reviewer` **accept** (one minor: the unparenthesized
+  PEP 758 `except TypeError, ValueError` at `legal.py:268`; it is valid under
+  the pinned Python 3.14 and is what `ruff format` enforces, so it was left
+  consistent with the codebase). `security-auditor` **accept**: no
+  blocker/major; informational minors only (PEP 758 style, test-only
+  synthetic signer, TTL misconfiguration fail-closed, autoescaped token echo).
+- **PR #5 / CI.** Commits `1089119`, `f29caae`, `7eae488` and this docs commit
+  are pushed to the existing branch; PR #5 head moves automatically. The PR
+  description update could not be performed: `gh` is absent, no
+  `GH_TOKEN`/`GITHUB_TOKEN` and no `~/.config/gh`. CI runs/jobs for the exact
+  final SHA are observed through the public GitHub API and recorded in the
+  final report.
+- **Residuals.** Stateless reuse within TTL is accepted by design; a leaked
+  `SECRET_KEY` can mint snapshots but still cannot pass the live ID/label
+  comparison beyond public data; clock step-back can transiently expire
+  in-flight forms; 002-era forms fail immediately after deploy (no grace by
+  design); snapshot/stale failures keep the pre-existing rate-slot release;
+  the synthetic signer is test-only.

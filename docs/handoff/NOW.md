@@ -2,6 +2,41 @@
 
 **Дата:** 2026-11-29
 
+## Signed registration legal snapshot 003 — implemented 2026-12-01
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-LEGAL-CONSENT-FOUNDATION-003` (P1 remediation of 002) on
+  `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`; related Draft PR #5, no merge.
+- Registration no longer trusts client labels. GET issues a Django
+  TimestampSigner snapshot (format v1, salt
+  `ba.registration.legal-snapshot:v1`, exact document/version UUIDs and
+  labels, random nonce, compressed) and renders only the signed token in
+  hidden `legal_snapshot`. TTL is
+  `REGISTRATION_LEGAL_SNAPSHOT_MAX_AGE_SECONDS`, default 3600 s.
+- POST requires the token, verifies signature/expiry/strict structure, then
+  locks both LegalDocument rows in the existing privacy→terms order, resolves
+  the live published versions + owner settings, compares IDs and labels, and
+  writes only on an exact match. Missing/forged/modified/expired/malformed/
+  stale snapshots and current-label-only POSTs fail before any row; the closed
+  gate still renders the safe unavailable panel. Marketing/age/consent and
+  all 002 behavior are unchanged.
+- Evidence: targeted **88 passed**; full fresh-DB **1572 collected / 1561
+  passed / 11 skipped / 0 failed / exit 0** (~20m40s); isolated browser E2E
+  accounts **6 passed**; ruff/format **573 files**, mypy **417**, Django check
+  and `makemigrations --check` clean; no model/migration changes.
+- Reviews: `code-reviewer` **accept** (one PEP 758 style minor, left because
+  `ruff format` enforces it under pinned Python 3.14); `security-auditor`
+  **accept** (no blocker/major; informational minors only).
+- **PR #5 / CI.** Commits are pushed to the existing branch and PR #5 head
+  moves automatically. `gh`/GitHub token are absent, so the PR description
+  could not be updated; CI runs/jobs for the exact SHA are observed via the
+  public API and recorded in the final report.
+- Models: plan — architect (Pro); implementation — deepseek-flash[1m];
+  independent review — code-reviewer and security-auditor (Pro, text-only).
+- Next: owner/ChatGPT review and PR #5 description update; CI evidence is
+  recorded in the 003 report; no merge/base change.
+
 ## Legal consent remediation 002 — implemented 2026-12-01
 
 - **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
