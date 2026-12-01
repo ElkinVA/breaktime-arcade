@@ -6,8 +6,10 @@
 ## Обязательный режим
 
 1. Одна сессия — одна явно выданная задача. Перед работой прочитать
-   [owner mandate](../governance/PROJECT_EXECUTION_MANDATE.md) и зафиксировать
-   task ID, base, границы и acceptance criteria.
+   [owner mandate](../governance/PROJECT_EXECUTION_MANDATE.md),
+   [PROJECT_MEMORY_GUIDE](../handoff/PROJECT_MEMORY_GUIDE.md) и
+   [ACTIVE_WORK](../handoff/ACTIVE_WORK.md), затем зафиксировать task ID,
+   base, границы и acceptance criteria.
 2. Не выбирать READY-задачи из `BACKLOG.md`, не продолжать «следующий
    пакет» и не запускать работу по старым автономным инструкциям.
 3. После завершения задачи вернуть отчёт: base/HEAD, commit SHA, файлы,
