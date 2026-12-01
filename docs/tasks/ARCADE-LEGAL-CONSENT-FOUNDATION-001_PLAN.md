@@ -1,7 +1,7 @@
 # ARCADE-LEGAL-CONSENT-FOUNDATION-001 — план реализации
 
 **Дата:** 2026-12-01  
-**Статус:** PLAN / READY FOR IMPLEMENTATION  
+**Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE (not Production Ready)  
 **Основание:** owner task ARCADE-LEGAL-CONSENT-FOUNDATION-001; BA-PLAT-4.2
 §2.10.2, §2.19, §2.21, §2.22; readiness audit P0-LEGAL-001.  
 **Планирование:** `architect` (Pro, text-only) разобрал существующие модели;
