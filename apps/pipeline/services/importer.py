@@ -78,6 +78,7 @@ from apps.pipeline.validation.codes import (
     V_ID_MISMATCH,
     V_LANG_UNKNOWN,
     V_PUBLISHED_UPDATE_BLOCKED,
+    V_SCORE_SCHEMA_VERSION,
     V_SDK_INCOMPATIBLE,
     V_SDK_MISSING,
     V_VERSION_DUP,
@@ -92,6 +93,7 @@ from apps.pipeline.validation.manifest import (
     validate_manifest,
 )
 from apps.pipeline.validation.report import ValidationReport
+from apps.pipeline.validation.score import normalize_score_schema_version
 from apps.pipeline.validation.security_scan import scan_root
 from apps.pipeline.validation.structure import preflight_zip
 from apps.pipeline.validation.text import (
@@ -114,6 +116,10 @@ IMPORT_WRITE_COPIES = 2
 
 class PublishedUpdateBlocked(Exception):
     """The card became published between the pre-check and ``_persist``."""
+
+
+class InvalidScoreSchemaVersion(Exception):
+    """Defensive importer guard for an out-of-range score.schemaVersion."""
 
 
 @dataclass(slots=True)
@@ -478,6 +484,13 @@ def _import_package(
                 hint=(
                     "Карточка была опубликована во время импорта; дождитесь изоляции draft-импорта."
                 ),
+            )
+            return _reject(draft, report)
+        except InvalidScoreSchemaVersion:
+            report.add(
+                V_SCORE_SCHEMA_VERSION,
+                "score.schemaVersion должен быть целым числом от 1 до 32767",
+                file="manifest.json",
             )
             return _reject(draft, report)
         except IntegrityError as exc:
@@ -879,7 +892,10 @@ def _apply_platform_fields(game: Game, manifest: dict[str, Any]) -> None:
         game.score_direction = str(score.get("direction", "higher_is_better"))
         game.score_min_value = _int_or(score.get("minValue"), 0)
         game.score_max_value = _int_or(score.get("maxValue"), 100000)
-        game.score_schema_version = _int_or(score.get("schemaVersion"), 1)
+        schema_version = normalize_score_schema_version(score.get("schemaVersion"))
+        if schema_version is None:
+            raise InvalidScoreSchemaVersion
+        game.score_schema_version = schema_version
     capabilities = manifest.get("capabilities")
     if isinstance(capabilities, dict):
         game.capabilities = capabilities

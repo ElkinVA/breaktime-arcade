@@ -19,6 +19,7 @@ from django.test import override_settings
 from django.utils import timezone
 from django.utils.functional import empty
 from PIL import Image
+from publish_fixtures import mark_reviewed as _mark_reviewed
 
 from apps.catalog.models import Game, GameVersion, Genre, Tag
 from apps.i18n.models import Language
@@ -26,6 +27,7 @@ from apps.pipeline.models import GameImportDraft, ZipExtractionJob
 from apps.pipeline.services import importer
 from apps.pipeline.services.importer import import_package
 from apps.pipeline.services.publishing import (
+    EPOCH_DECISION_NEW,
     autotest_passed,
     publish_version,
     schedule_publish,
@@ -176,15 +178,18 @@ def _official_sdk(env: Path) -> Path:
     return sdk
 
 
-def _run(env: Path, data: bytes, **kwargs):
+def _run(env: Path, data: bytes, *, reviewed: bool = True, **kwargs):
     _official_sdk(env)
-    return import_package(
+    result = import_package(
         data,
         storage_root=env / "store",
         runtime_root=env / "runtime",
         sdk_root=env / "sdk",
         **kwargs,
     )
+    if reviewed and result.version is not None:
+        _mark_reviewed(result.version)
+    return result
 
 
 @pytest.mark.django_db
@@ -541,8 +546,9 @@ def _version_for(
     autotest: bool = True,
     direction: str = "higher_is_better",
     schema_version: object = 1,
+    reviewed: bool = True,
 ) -> GameVersion:
-    return GameVersion.objects.create(
+    version = GameVersion.objects.create(
         game=game,
         semver=semver,
         package_hash="9" * 64,
@@ -557,6 +563,9 @@ def _version_for(
         validation_report={"ok": blockers == 0, "summary": {"blocker": blockers}},
         e2e_report={"passed": autotest},
     )
+    if reviewed:
+        _mark_reviewed(version)
+    return version
 
 
 @pytest.mark.django_db
@@ -756,19 +765,19 @@ def test_rollback_rejects_failed_autotest(pipeline_env: Path) -> None:
 
 
 @pytest.mark.django_db
-def test_rollback_rejects_changed_score_rules(pipeline_env: Path) -> None:
+def test_rollback_rejects_changed_score_rules_without_decision(pipeline_env: Path) -> None:
     first = _run(pipeline_env, _package())
     assert first.game is not None and first.version is not None
     game = first.game
     assert publish_version(game, first.version).ok
     lower = _version_for(game, "2.0.0", direction="lower_is_better")
-    assert publish_version(game, lower).ok
-    assert publish_version(game, _version_for(game, "3.0.0")).ok
+    assert publish_version(game, lower, epoch_decision=EPOCH_DECISION_NEW).ok
+    assert publish_version(game, _version_for(game, "3.0.0"), epoch_decision=EPOCH_DECISION_NEW).ok
 
     result = rollback_version(game, lower)
 
     assert not result.ok
-    assert result.reason == "V_SCORE_RULES_CHANGED"
+    assert result.reason == "V_EPOCH_DECISION_REQUIRED"
 
 
 @pytest.mark.django_db
@@ -814,7 +823,7 @@ def test_rollback_compares_rules_with_published_version_not_game_fields(
     game = first.game
     assert publish_version(game, first.version).ok
     lower = _version_for(game, "2.0.0", direction="lower_is_better")
-    assert publish_version(game, lower).ok
+    assert publish_version(game, lower, epoch_decision=EPOCH_DECISION_NEW).ok
     # An unpublished import may rewrite Game.score_* before publish; rollback
     # must still compare against the actual current version's rules.
     game.score_direction = "higher_is_better"
@@ -823,7 +832,7 @@ def test_rollback_compares_rules_with_published_version_not_game_fields(
     result = rollback_version(game, first.version)
 
     assert not result.ok
-    assert result.reason == "V_SCORE_RULES_CHANGED"
+    assert result.reason == "V_EPOCH_DECISION_REQUIRED"
 
 
 @pytest.mark.django_db
@@ -878,13 +887,14 @@ def test_rollback_rejects_version_from_another_game(pipeline_env: Path) -> None:
 
 
 @pytest.mark.django_db
-def test_rollback_accepts_string_schema_version_like_importer(pipeline_env: Path) -> None:
+def test_rollback_normalizes_legacy_string_schema_version(pipeline_env: Path) -> None:
     first = _run(pipeline_env, _package())
     assert first.game is not None and first.version is not None
     game = first.game
     assert publish_version(game, first.version).ok
-    # The importer coerces a non-numeric schemaVersion to 1; int("2") would be 2,
-    # so this string case discriminates the shared coercion from plain int().
+    # The importer now rejects non-integer schemaVersion. This directly-created
+    # legacy version exercises the defensive score_rules fallback (1), not the
+    # importer contract.
     string_schema = _version_for(game, "2.0.0", schema_version="2")
     assert publish_version(game, string_schema).ok
     assert publish_version(game, _version_for(game, "3.0.0")).ok
@@ -1076,6 +1086,7 @@ def test_publish_blocks_without_green_autotest(pipeline_env: Path) -> None:
         validation_report={"ok": True, "summary": {"blocker": 0}},
         e2e_report={"passed": False},
     )
+    _mark_reviewed(blocked_version)
 
     result = publish_version(game, blocked_version)
 

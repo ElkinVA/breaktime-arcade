@@ -10,6 +10,7 @@ from types import ModuleType
 import pytest
 from django.core.files.storage import default_storage
 from django.utils.functional import empty
+from publish_fixtures import mark_reviewed
 
 from apps.catalog.models import Game, GameAsset, GameVersion, Genre
 from apps.i18n.models import Language
@@ -141,6 +142,7 @@ def test_archer_imports_persists_and_publishes(neon_env: Path) -> None:
     assert original.is_file()
     assert original.read_bytes() == data
 
+    mark_reviewed(version)
     assert publish_version(game, version).ok
     game.refresh_from_db()
     assert game.status == Game.STATUS_PUBLISHED

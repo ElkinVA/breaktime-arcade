@@ -9,8 +9,9 @@ from django.core.management.base import BaseCommand, CommandError
 
 from apps.catalog.models import Genre, GenreTranslation
 from apps.i18n.models import Language
+from apps.pipeline.services.dev_review import record_dev_review
 from apps.pipeline.services.importer import import_package
-from apps.pipeline.services.publishing import publish_version
+from apps.pipeline.services.publishing import manual_review_complete, publish_version
 
 
 class Command(BaseCommand):
@@ -42,6 +43,13 @@ class Command(BaseCommand):
         if result.game.primary_genre_id != genre.id:
             result.game.primary_genre = genre
             result.game.save(update_fields=["primary_genre", "updated_at"])
+        # The mandatory review is not skipped: a disposable dev reviewer records
+        # a real review through the same service used by the CRM. Updates of an
+        # already published game do not need a first-version review.
+        if result.game.current_version_id is None and not manual_review_complete(result.version):
+            reviewed = record_dev_review(result.version)
+            if not reviewed.ok:
+                raise CommandError(f"manual review rejected: {reviewed.reason}")
         published = publish_version(result.game, result.version)
         if not published.ok:
             raise CommandError(f"publish rejected: {published.reason}")

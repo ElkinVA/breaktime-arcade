@@ -16,7 +16,16 @@ from apps.accounts.models import User
 from apps.catalog.models import Game, GameVersion
 from apps.pipeline.models import GameImportDraft
 from apps.pipeline.services.importer import ImportResult, import_package
-from apps.pipeline.services.publishing import autotest_passed
+from apps.pipeline.services.publishing import (
+    autotest_passed,
+    current_score_rules,
+    score_rules,
+    score_rules_changed,
+)
+from apps.pipeline.services.review import (
+    ManualReviewEvidence,
+    inspect_manual_review,
+)
 
 
 def upload_package(
@@ -117,7 +126,7 @@ def _autotest_passed(version: GameVersion) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class PublishReadiness:
-    """Everything step 5 needs to decide whether publishing is offered."""
+    """Everything steps 4–5 need to decide whether publishing is offered."""
 
     ready: bool
     reasons: tuple[str, ...]
@@ -125,6 +134,20 @@ class PublishReadiness:
     autotest_passed: bool
     is_current: bool
     version: GameVersion | None
+    manual_review: ManualReviewEvidence | None
+    manual_review_required: bool
+    manual_review_invalid: bool
+    epoch_decision_required: bool
+    score_rules_before: tuple[str, int] | None
+    score_rules_after: tuple[str, int] | None
+    # Snapshot for the publish form's expected-state token. The service always
+    # re-reads the locked Game row; these values are not trusted by themselves.
+    current_version_id: str | None
+    leaderboard_epoch: int
+
+    @property
+    def manual_review_complete(self) -> bool:
+        return self.manual_review is not None
 
 
 def publish_readiness(draft: GameImportDraft) -> PublishReadiness:
@@ -138,15 +161,38 @@ def publish_readiness(draft: GameImportDraft) -> PublishReadiness:
             autotest_passed=False,
             is_current=False,
             version=None,
+            manual_review=None,
+            manual_review_required=False,
+            manual_review_invalid=False,
+            epoch_decision_required=False,
+            score_rules_before=None,
+            score_rules_after=None,
+            current_version_id=None,
+            leaderboard_epoch=0,
         )
     blockers = _version_blockers(version)
     autotest_passed = _autotest_passed(version)
     is_current = game.current_version_id == version.id
+    inspection = inspect_manual_review(version)
+    first_publication = game.current_version_id is None
+    manual_review_invalid = first_publication and inspection.invalid
+    manual_review_required = (
+        first_publication and inspection.evidence is None and not manual_review_invalid
+    )
+    rules_before = current_score_rules(game) if game.current_version_id is not None else None
+    rules_after = score_rules(version)
+    epoch_required = score_rules_changed(game, version)
     reasons: list[str] = []
     if blockers:
         reasons.append(f"Валидация содержит блокирующие ошибки: {blockers}.")
     if not autotest_passed:
         reasons.append("Автотест версии не пройден.")
+    if manual_review_invalid:
+        reasons.append(
+            "Историческое подтверждение ручной проверки некорректно; публикация заблокирована."
+        )
+    elif manual_review_required:
+        reasons.append("Первая версия не прошла обязательную ручную проверку.")
     if is_current:
         reasons.append("Эта версия уже опубликована.")
     return PublishReadiness(
@@ -156,4 +202,12 @@ def publish_readiness(draft: GameImportDraft) -> PublishReadiness:
         autotest_passed=autotest_passed,
         is_current=is_current,
         version=version,
+        manual_review=inspection.evidence,
+        manual_review_required=manual_review_required,
+        manual_review_invalid=manual_review_invalid,
+        epoch_decision_required=epoch_required,
+        score_rules_before=rules_before,
+        score_rules_after=rules_after,
+        current_version_id=(str(game.current_version_id) if game.current_version_id else None),
+        leaderboard_epoch=game.leaderboard_epoch,
     )
