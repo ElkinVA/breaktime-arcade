@@ -307,5 +307,26 @@ and immutable storage remain separate P0 DR work.
 - Verification: targeted **92 passed**; full fresh-DB **1424 passed,
   18 skipped, 0 failed**; CI-like full suite with short DB password `ba`
   **1424 passed, 18 skipped, 0 failed**; ruff/format/mypy/check/migrations/JS/
-  Docker build green. Remote GitHub CI for the new HEAD remains the final
-  acceptance gate.
+  Docker build green. At the time of the fix commit, remote GitHub CI was the
+  final acceptance gate; it has since passed (§10.1).
+
+### 10.1 CI closeout (2026-12-01)
+
+- **PR #4:** https://github.com/ElkinVA/breaktime-arcade/pull/4 — **OPEN /
+  DRAFT**; merge not performed.
+- **Base:** `main` @ `b59cc120dc6abb8978a478535362571d502773f6` (unchanged).
+- **Head at closeout:** `7f3b512e9095d2a19df70dd304d2deda78eb89dd`
+  (`3912c06` CI fix + empty `7f3b512` retrigger).
+- **GitHub Actions run:** `46601149621` —
+  https://github.com/ElkinVA/breaktime-arcade/actions/runs/46601149621
+  — **completed successfully**. All five jobs SUCCESS:
+  - quality — https://github.com/ElkinVA/breaktime-arcade/actions/runs/46601149621/job/142482372717
+  - frontend — https://github.com/ElkinVA/breaktime-arcade/actions/runs/46601149621/job/142482372637
+  - e2e — https://github.com/ElkinVA/breaktime-arcade/actions/runs/46601149621/job/142482372239
+  - image — https://github.com/ElkinVA/breaktime-arcade/actions/runs/46601149621/job/142482372757
+  - django-next — https://github.com/ElkinVA/breaktime-arcade/actions/runs/46601149621/job/142482372740
+- A prior run `46599760884` had quality SUCCESS and a transient image
+  failure; the exact `docker build` command succeeded locally and the
+  retrigger run above is fully green.
+- `ARCADE-BACKUP-TARGET-001` remains **BLOCKED**; this closeout does not claim
+  production off-site readiness. Test fakes are not a real provider.
