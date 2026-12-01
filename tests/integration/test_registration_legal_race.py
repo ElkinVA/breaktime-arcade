@@ -16,12 +16,13 @@ from apps.accounts.services.registration import (
 )
 from apps.content.models import LegalDocument, LegalDocumentVersion
 from apps.content.services.legal import (
+    issue_registration_snapshot,
     publish_legal_version,
     resolve_registration_versions,
 )
 
 
-def _register(login: str, terms_version: str, privacy_version: str) -> User:
+def _register(login: str, legal_snapshot: str) -> User:
     return register_user(
         login=login,
         password="correct horse battery staple",
@@ -29,8 +30,7 @@ def _register(login: str, terms_version: str, privacy_version: str) -> User:
         age_confirmed=True,
         terms_accepted=True,
         privacy_accepted=True,
-        shown_terms_version=terms_version,
-        shown_privacy_version=privacy_version,
+        legal_snapshot=legal_snapshot,
     )
 
 
@@ -39,6 +39,7 @@ def _register(login: str, terms_version: str, privacy_version: str) -> User:
 def test_publish_wins_and_stale_registration_creates_no_rows(settings) -> None:
     publish_version("terms", "race-v1")
     publish_version("privacy", "race-p1")
+    snapshot = issue_registration_snapshot()
     _document, draft = draft_version("terms", "race-v2")
     settings.TERMS_VERSION = "race-v2"
 
@@ -63,7 +64,7 @@ def test_publish_wins_and_stale_registration_creates_no_rows(settings) -> None:
 
     def registration_worker() -> None:
         try:
-            _register("race_publish_user", "race-v1", "race-p1")
+            _register("race_publish_user", snapshot)
             results.append("registered")
         except RegistrationStaleFormError as exc:
             results.append(exc)
@@ -93,6 +94,7 @@ def test_publish_wins_and_stale_registration_creates_no_rows(settings) -> None:
 def test_registration_wins_and_publish_waits(monkeypatch) -> None:
     publish_version("terms", "race-v1")
     publish_version("privacy", "race-p1")
+    snapshot = issue_registration_snapshot()
     _document, draft = draft_version("terms", "race-v2")
 
     original_resolver = resolve_registration_versions
@@ -116,7 +118,7 @@ def test_registration_wins_and_publish_waits(monkeypatch) -> None:
 
     def registration_worker() -> None:
         try:
-            registration_result.append(_register("race_register_user", "race-v1", "race-p1"))
+            registration_result.append(_register("race_register_user", snapshot))
         except Exception as exc:  # pragma: no cover - assertion reports it
             registration_result.append(exc)
         finally:

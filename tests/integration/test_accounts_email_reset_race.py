@@ -20,7 +20,6 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from django.conf import settings
 from django.db import connections
 from django.test import Client, override_settings
 from django.utils import timezone
@@ -30,6 +29,7 @@ from apps.accounts.models import AccountToken, EmailAddress, User
 from apps.accounts.services.email import password_reset_token_valid
 from apps.accounts.services.registration import register_user
 from apps.accounts.services.tokens import issue_token
+from apps.content.services.legal import issue_registration_snapshot
 
 pytestmark = pytest.mark.usefixtures("legal_versions")
 
@@ -48,8 +48,7 @@ def _make_user(login: str) -> User:
         age_confirmed=True,
         terms_accepted=True,
         privacy_accepted=True,
-        shown_terms_version=settings.TERMS_VERSION,
-        shown_privacy_version=settings.PRIVACY_VERSION,
+        legal_snapshot=issue_registration_snapshot(),
     )
     EmailAddress.objects.filter(user=user).update(verified_at=timezone.now())
     return user

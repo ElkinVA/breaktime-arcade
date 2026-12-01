@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import pytest
-from django.conf import settings
 from django.core.cache import cache, caches
 from django.test import Client, override_settings
 from tests.integration.legal_helpers import draft_version, publish_version
+from tests.integration.legal_snapshot_helpers import (
+    synthetic_token,
+    tamper_token,
+    wrong_salt_token,
+)
 
 from apps.accounts.models import (
     EmailAddress,
@@ -15,7 +19,11 @@ from apps.accounts.models import (
 )
 from apps.accounts.services.rate_limit import ALLOWED
 from apps.content.models import LegalDocumentVersion
-from apps.content.services.legal import publish_legal_version
+from apps.content.services.legal import (
+    issue_registration_snapshot,
+    publish_legal_version,
+    verify_registration_snapshot,
+)
 
 LOCMEM_CACHES = {
     "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
@@ -33,8 +41,7 @@ def _payload(**overrides: object) -> dict[str, object]:
         "age_confirmed": "on",
         "terms_accepted": "on",
         "privacy_accepted": "on",
-        "terms_version": settings.TERMS_VERSION,
-        "privacy_version": settings.PRIVACY_VERSION,
+        "legal_snapshot": synthetic_token(),
     }
     data.update(overrides)
     return data
@@ -128,7 +135,10 @@ def test_success_stores_exact_published_versions() -> None:
     terms = publish_version("terms", "success-v1")[1]
     privacy = publish_version("privacy", "success-p1")[1]
 
-    response = Client().post("/en/auth/register/", _payload())
+    response = Client().post(
+        "/en/auth/register/",
+        _payload(legal_snapshot=issue_registration_snapshot()),
+    )
 
     assert response.status_code == 302
     user = User.objects.get(login="legal_user")
@@ -154,7 +164,13 @@ def test_marketing_consent_remains_optional_and_independent() -> None:
     publish_version("terms", "marketing-v1")
     publish_version("privacy", "marketing-p1")
 
-    response = Client().post("/en/auth/register/", _payload(marketing_consent="on"))
+    response = Client().post(
+        "/en/auth/register/",
+        _payload(
+            marketing_consent="on",
+            legal_snapshot=issue_registration_snapshot(),
+        ),
+    )
 
     assert response.status_code == 302
     user = User.objects.get(login="legal_user")
@@ -176,32 +192,44 @@ def test_age_check_still_runs_first() -> None:
 
 @pytest.mark.django_db
 @override_settings(CACHES=LOCMEM_CACHES, TERMS_VERSION="pin-v1", PRIVACY_VERSION="pin-p1")
-def test_get_exposes_exact_shown_versions() -> None:
-    publish_version("terms", "pin-v1")
-    publish_version("privacy", "pin-p1")
+def test_get_exposes_exact_signed_snapshot() -> None:
+    _terms_document, terms = publish_version("terms", "pin-v1")
+    _privacy_document, privacy = publish_version("privacy", "pin-p1")
 
     response = Client().get("/en/auth/register/")
 
     assert response.status_code == 200
     assert response.context["legal_docs_available"] is True
     form = response.context["form"]
-    assert form.initial["terms_version"] == "pin-v1"
-    assert form.initial["privacy_version"] == "pin-p1"
+    snapshot = verify_registration_snapshot(form.initial["legal_snapshot"])
+    assert snapshot.format_version == 1
+    assert snapshot.nonce
+    assert snapshot.terms.code == "terms"
+    assert snapshot.terms.document_id == str(terms.document_id)
+    assert snapshot.terms.version_id == str(terms.pk)
+    assert snapshot.terms.label == "pin-v1"
+    assert snapshot.privacy.code == "privacy"
+    assert snapshot.privacy.document_id == str(privacy.document_id)
+    assert snapshot.privacy.version_id == str(privacy.pk)
+    assert snapshot.privacy.label == "pin-p1"
     body = response.content.decode()
-    assert 'name="terms_version" value="pin-v1"' in body
-    assert 'name="privacy_version" value="pin-p1"' in body
+    assert 'name="legal_snapshot"' in body
+    assert 'name="terms_version"' not in body
+    assert 'name="privacy_version"' not in body
 
 
 @pytest.mark.django_db
 @override_settings(CACHES=LOCMEM_CACHES, TERMS_VERSION="pin-v1", PRIVACY_VERSION="pin-p1")
-def test_missing_or_forged_version_tokens_block_registration() -> None:
+def test_missing_or_forged_snapshot_blocks_registration() -> None:
     publish_version("terms", "pin-v1")
     publish_version("privacy", "pin-p1")
+    valid = issue_registration_snapshot()
 
     for payload in (
-        _payload(terms_version=""),
-        _payload(privacy_version=""),
-        _payload(terms_version="forged", privacy_version="forged"),
+        _payload(legal_snapshot=""),
+        _payload(legal_snapshot="forged"),
+        _payload(legal_snapshot=wrong_salt_token()),
+        _payload(legal_snapshot=tamper_token(valid)),
     ):
         response = Client().post("/en/auth/register/", payload)
         assert response.status_code == 200
@@ -220,8 +248,7 @@ def test_stale_form_is_rejected_and_refresh_succeeds(settings) -> None:
     publish_version("privacy", "pin-p1")
 
     first = Client().get("/en/auth/register/")
-    old_terms = first.context["form"].initial["terms_version"]
-    old_privacy = first.context["form"].initial["privacy_version"]
+    old_snapshot = first.context["form"].initial["legal_snapshot"]
 
     _document, second_terms = draft_version("terms", "pin-v2")
     publish_legal_version(second_terms)
@@ -229,7 +256,11 @@ def test_stale_form_is_rejected_and_refresh_succeeds(settings) -> None:
 
     stale = Client().post(
         "/en/auth/register/",
-        _payload(terms_version=old_terms, privacy_version=old_privacy),
+        _payload(
+            legal_snapshot=old_snapshot,
+            terms_version="pin-v2",
+            privacy_version="pin-p1",
+        ),
     )
 
     assert stale.status_code == 200
@@ -243,10 +274,16 @@ def test_stale_form_is_rejected_and_refresh_succeeds(settings) -> None:
     assert UserLegalAcceptance.objects.count() == 0
 
     refreshed = Client().get("/en/auth/register/")
-    assert refreshed.context["form"].initial["terms_version"] == "pin-v2"
-    assert refreshed.context["form"].initial["privacy_version"] == "pin-p1"
+    refreshed_snapshot = verify_registration_snapshot(
+        refreshed.context["form"].initial["legal_snapshot"]
+    )
+    assert refreshed_snapshot.terms.label == "pin-v2"
+    assert refreshed_snapshot.privacy.label == "pin-p1"
 
-    accepted = Client().post("/en/auth/register/", _payload())
+    accepted = Client().post(
+        "/en/auth/register/",
+        _payload(legal_snapshot=refreshed.context["form"].initial["legal_snapshot"]),
+    )
     assert accepted.status_code == 302
     acceptance = UserLegalAcceptance.objects.get(user__login="legal_user")
     assert acceptance.terms_version == "pin-v2"

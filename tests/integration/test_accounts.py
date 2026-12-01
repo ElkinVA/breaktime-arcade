@@ -5,7 +5,6 @@ from datetime import timedelta
 
 import pyotp
 import pytest
-from django.conf import settings
 from django.contrib.auth import authenticate
 from django.core import mail
 from django.core.cache import cache, caches
@@ -36,6 +35,7 @@ from apps.accounts.services.two_factor import (
     verify_totp,
 )
 from apps.accounts.tasks import anonymize_due_accounts
+from apps.content.services.legal import issue_registration_snapshot
 
 pytestmark = pytest.mark.usefixtures("legal_versions")
 
@@ -80,8 +80,7 @@ def payload(**overrides: object) -> dict[str, object]:
         "age_confirmed": "on",
         "terms_accepted": "on",
         "privacy_accepted": "on",
-        "terms_version": settings.TERMS_VERSION,
-        "privacy_version": settings.PRIVACY_VERSION,
+        "legal_snapshot": issue_registration_snapshot(),
     }
     data.update(overrides)
     return data

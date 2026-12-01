@@ -85,7 +85,7 @@ from apps.accounts.services.two_factor import (
 from apps.content.services.legal import (
     LEGAL_GATE_MESSAGE,
     LegalConfigurationError,
-    resolve_registration_versions,
+    issue_registration_snapshot,
 )
 
 logger = logging.getLogger(__name__)
@@ -142,18 +142,13 @@ def register(request: HttpRequest) -> HttpResponse:
     legal_unavailable_message = ""
     if request.method != "POST":
         try:
-            versions = resolve_registration_versions()
+            legal_snapshot = issue_registration_snapshot()
         except LegalConfigurationError:
             legal_docs_available = False
             legal_unavailable_message = LEGAL_GATE_MESSAGE
             form = RegistrationForm()
         else:
-            form = RegistrationForm(
-                initial={
-                    "terms_version": versions.terms_version,
-                    "privacy_version": versions.privacy_version,
-                }
-            )
+            form = RegistrationForm(initial={"legal_snapshot": legal_snapshot})
     unavailable = False
     if request.method == "POST":
         device = registration_device(
