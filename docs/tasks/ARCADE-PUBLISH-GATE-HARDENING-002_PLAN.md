@@ -1,7 +1,7 @@
 # ARCADE-PUBLISH-GATE-HARDENING-002 — remediation plan
 
 **Дата:** 2026-12-01  
-**Статус:** PLANNED; реализация ещё не начата.  
+**Статус:** IMPLEMENTED / AWAITING INDEPENDENT REVIEW.
 **Основание:** owner task ARCADE-PUBLISH-GATE-HARDENING-002; независимый
 review PR #3 (F-1…F-7); BA-PLAT-4.2 §2.11.4/§2.14.2/§2.14.5;
 BA-GAME-2.2 §4; append-only `AdminAuditLog` (§2.16.1).  
@@ -180,7 +180,10 @@ events=0 → обычная запись (поля + audit атомарно). В
   `tests/e2e/test_publication_gates_e2e.py`.
 - Plan doc (this file).
 
-No new migrations; `makemigrations --check --dry-run` must be clean.
+Реализация **не добавляет новых миграций относительно baseline HEAD
+`db6d3a5`**. В cumulative PR #3 уже входят `catalog.0012`,
+`crm.0007` и `pipeline.0003`; они не изменялись. Проверка
+`makemigrations --check --dry-run` должна остаться чистой.
 
 ## 8. Test matrix
 
@@ -279,3 +282,35 @@ Each commit builds; no force/rebase; PR stays Draft.
 - Independent code/security review completed with no unremediated blocker/
   critical findings.
 - Final report with base/HEAD, commits/files, tests/exit codes, CI, risks.
+
+## 13. Implementation result (2026-12-01)
+
+- Plan commit: `32431d0`; implementation commit: `e22f60b`.
+- Actual implementation: one cohesive commit because the F-1…F-5 changes
+  share `review.py`, `publishing.py`, views/services and the same test modules;
+  the planned F-area commit split was not used. 23 files changed; no new
+  migrations relative to baseline HEAD (cumulative PR already has
+  `catalog.0012`, `crm.0007`, `pipeline.0003`).
+- Full fresh-DB pytest on a clean detached worktree at `e22f60b`:
+  **1565 collected, 1554 passed, 11 skipped, 0 failed, exit 0**. The clean
+  worktree was used because the local author worktree has a `.env` symlink and
+  a root-owned `.autonomy` directory, which only affect environment-specific
+  hook/autonomy tests.
+- Targeted remediation modules: 159 tests passed before the two extra
+  duplicate/concurrent review tests; final targeted gate run 45 passed.
+- `ruff check` and `ruff format --check`: pass (567 files); `mypy
+  --no-incremental`: pass (417 files); `makemigrations --check --dry-run`:
+  no changes; `migrate --plan`: no operations; JS `check:js`/`test:js`:
+  47 passed.
+- Independent Pro reviews: `code-reviewer` — **ACCEPT WITH RESERVATIONS**;
+  `security-auditor` — **ACCEPT WITH RESERVATIONS**; no blocker/critical/
+  major findings. Duplicate/concurrent review tests and the stale pipeline
+  comment were added after the review; no production code changed.
+- Remaining reservations: service-level `expected_state=None` is an explicit
+  internal opt-out (HTTP views reject missing tokens); `score_rules()` keeps a
+  defensive fallback for directly-created legacy versions while the importer
+  rejects invalid archives; step5 UI cannot mark a draft whose version became
+  current outside the wizard; self-review is not forbidden by the current
+  spec; raw audit INSERT remains privileged. F-6 (step-up re-prompt) remains
+  DEFERRED and unchanged.
+- CI/browser E2E on the exact final SHA are reported in the final hand-off.
