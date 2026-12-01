@@ -6,6 +6,36 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0zc. Legal consent remediation 002 — implemented 2026-12-01
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-LEGAL-CONSENT-FOUNDATION-002` — P1 remediation of 001 on the same
+  branch `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`; Draft PR, no merge.
+- Registration version pin: GET renders the exact Terms/Privacy labels as
+  hidden fields; POST requires both tokens and revalidates them live under
+  deterministic `LegalDocument` locks; missing/forged/stale fail before any
+  write; acceptance stores exactly the shown labels; a closed gate renders
+  the safe unavailable panel on GET and POST. Marketing/age unchanged.
+- CRM lineage: canonical `crm.0007` equals the PR #3 blob
+  `4fbd33994be6f6ba22f21fd842852d3de8bb976a`; new `crm.0008` adds
+  `content.legal_version_published`; model choices synced; single CRM leaf;
+  PR #3 `e8c88ddc` untouched.
+- Evidence: targeted **44 passed**; full fresh-DB **1555 collected / 1544
+  passed / 11 skipped / 0 failed / exit 0**;
+  ruff/format 571 files, mypy 417, Django check and migrations clean;
+  isolated browser E2E **5 passed**; PR #3 overlay and both-order merge-tree
+  checks clean. Reviews: `code-reviewer` **accept**; `security-auditor`
+  first round **incomplete** (false Python 3.14 PEP 758 syntax blocker plus
+  lineage/gate points answered or fixed), then **accept** on re-review
+  (blocker retracted; only non-blocking residuals).
+- **Draft PR/CI blocker:** no `gh`/GitHub token; branch pushed, no Draft PR
+  and no CI on the final SHA. Owner must open the Draft PR from the compare
+  URL; no merge.
+- Owner inputs still required: Terms/Privacy texts and versions, effective
+  dates, legal reviewer, controller/contact details; no legal text/entity
+  invented; no CookieConsent until non-essential processing exists.
+
 ## 0.0zb. Legal consent foundation — implemented 2026-12-01
 
 - **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**

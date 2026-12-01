@@ -1,10 +1,10 @@
 # ARCADE-LEGAL-CONSENT-FOUNDATION-002 — acceptance version pin & migration lineage
 
-**Дата:** 2026-12-01  
-**Тип:** P1 remediation after independent review of ARCADE-LEGAL-CONSENT-FOUNDATION-001  
-**Статус:** PLAN / READY FOR IMPLEMENTATION  
-**Branch:** `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`  
-**Current HEAD:** `2ca5b9a048ec491d57f542022fc6d2bedfb8b9fb`  
+**Дата:** 2026-12-01
+**Тип:** P1 remediation after independent review of ARCADE-LEGAL-CONSENT-FOUNDATION-001
+**Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready
+**Branch:** `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`
+**Code HEAD:** `5f2986c` (on top of previous 001 head `2ca5b9a048ec491d57f542022fc6d2bedfb8b9fb`)
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437` (`feature/ARCADE-HOME-DISCOVERY-001`)
 
 ## 0. Scope and constraints
@@ -37,8 +37,9 @@ no new acceptance table.
 - `for_update=True`:
   - requires an active transaction (called only inside
     `register_user`'s `@transaction.atomic`);
-  - selects `LegalDocument` rows with `select_for_update()` filtered to
-    `LEGAL_CODES` and ordered by `code` ASC (deterministic `privacy`, `terms`);
+  - locks each existing `LegalDocument` row with a separate
+    `select_for_update()` statement in `sorted(LEGAL_CODES)` order
+    (deterministic `privacy`, then `terms`, independent of the query plan);
   - holds the document locks through the entire registration transaction.
 - `for_update=False` (GET): identical validation, no locks/no transaction.
 - Document loading happens once; `_resolve_one(code, document)` accepts the
@@ -219,14 +220,21 @@ race modules, E2E staff shell), new/updated registration version-pin tests.
 
 **Docs:** this plan; final result/status updates at closeout.
 
-Commit split:
+Actual commits:
 
-1. `fix(crm): align CRM 0007 with PR #3 and add legal 0008`
-2. `fix(accounts): pin shown legal versions in registration`
-3. `test(accounts): cover stale forms and publish races`
-4. `docs(tasks): record remediation result`
+1. `f718721 docs(tasks): plan legal remediation 002` — this plan, committed
+   before implementation.
+2. `29376b7 fix(crm): align CRM 0007 with PR #3 and add legal 0008` — canonical
+   0007, new 0008, model choices.
+3. `8b508d0 fix(accounts): pin shown legal versions in registration` — P1-A
+   implementation and its tests in one commit so every commit is testable.
+4. `5f2986c fix(accounts): render fail-closed legal state after POST` — review
+   follow-up: POST re-render uses the unavailable panel; race workers signal
+   events in `finally`.
+5. `docs(tasks): record remediation result` — this plan and the status
+   registries at closeout.
 
-Each commit builds; no merge/rebase/force; PR remains Draft.
+No merge/rebase/force; PR remains Draft.
 
 ## 4. QA
 
@@ -269,3 +277,60 @@ Each commit builds; no merge/rebase/force; PR remains Draft.
 - Stop on inability to reproduce PR #3 blob, migration check differences,
   merge conflicts under crm migrations, deadlocks/timeouts in races, or any
   need to modify PR #3/main/base or weaken permissions/CSRF/step-up.
+
+## 7. Результат реализации (2026-12-01)
+
+**Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+
+- **P1-A.** GET resolves the exact settings-pinned published versions through
+  the shared resolver and renders them as hidden `terms_version` /
+  `privacy_version` inputs. POST requires both tokens and re-resolves them
+  live under deterministic per-row `LegalDocument` locks (`privacy` then
+  `terms`) inside `register_user`'s transaction; missing, forged and stale
+  tokens fail before any write, while success stores exactly the shown and
+  live-validated labels in `UserLegalAcceptance`. If the gate is closed, GET
+  and a fail-closed POST both render the safe unavailable panel; document
+  links remain visible. Marketing consent and the age gate are unchanged.
+- **P1-B.** `apps/crm/migrations/0007_alter_adminauditlog_action.py` is
+  byte-identical to PR #3 (`git hash-object` =
+  `4fbd33994be6f6ba22f21fd842852d3de8bb976a`); `crm.0008_legal_audit_action`
+  depends on it and adds only `content.legal_version_published`.
+  `apps/crm/models/audit.py` contains all three choices in migration order.
+  PR #3 remains at `e8c88ddcff66d3d8cb9e6b382ff56d65beb216d4` with no changes.
+- **Tests.** Targeted registration/legal/CRM modules: **44 passed, exit 0**.
+  Mandatory scenarios are covered: GET exact hidden labels (including rendered
+  HTML), success exact storage, missing/forged tokens, stale v1→v2 with zero
+  rows in all five tables and refresh-v2 success, both concurrent
+  registration/publish orders on real PostgreSQL, and the pre-existing
+  missing/draft/mismatch/empty-body plus marketing/age cases. Browser E2E on
+  the isolated `ba-e2e` stack: **5 passed, exit 0** (EN/RU legal pages,
+  registration links, real registration with the hidden tokens).
+- **Static/migration checks.** `ruff check` and `ruff format --check` pass;
+  `mypy` 417 files; `manage.py check` 0 issues; `makemigrations --check
+  --dry-run` no changes; `migrate --plan` only `crm.0008`; in a detached
+  PR #3 worktree with only the canonical CRM files overlaid,
+  `makemigrations --check` is clean and the CRM leaf is
+  `0008_legal_audit_action` with no duplicate leaves. `git merge-tree` in
+  both orders shows no `apps/crm/migrations` changes in conflict.
+- **Full fresh-DB gate.** **1555 collected / 1544 passed / 11 skipped /
+  0 failed / exit 0**, run duration ~18m36s (container, `--create-db`).
+- **Independent reviews.** First round: `code-reviewer` **accept** with two
+  minor findings (fail-closed POST re-render and race-test event robustness),
+  both fixed in `5f2986c`; `security-auditor` returned **incomplete** with one
+  false syntax-error claim (the `except A, B:` clauses are valid Python 3.14
+  PEP 758 syntax and the module parses; `manage.py check` and E2E import it),
+  an unverifiable-without-shell lineage claim (resolved by the git hash/blob
+  evidence above), and the same POST-gate minor. Re-review: `code-reviewer`
+  **accept** with no remaining findings; `security-auditor` **accept** with
+  the blocker retracted and only non-blocking residuals (rate-limit release on
+  validation failures, scratch-DB migration name, cosmetic 0008 filename).
+- **Draft PR/CI blocker.** `gh` and a GitHub token are absent in this
+  environment. The branch is pushed without force; no Draft PR was created and
+  no CI ran on the final SHA. The compare URL is a compare URL, not a PR.
+- **Residual risks.** The document-row locks serialize registration against
+  publication (and briefly against each other) by design; stale forms require
+  a reload; forged/stale validation failures release the registration rate
+  slot before the limiter counts them (pre-existing release-on-validation-
+  failure pattern, no write bypass); the dev scratch DB may retain the old
+  legal 0007 migration name, with 0008 applied on top and no fake migration.
+  Owner legal texts/versions/entity/effective dates remain mandatory.

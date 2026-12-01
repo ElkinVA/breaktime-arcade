@@ -3212,3 +3212,27 @@ tests: 1056 passed, 8 skipped, exit 0**.
 - **Модели:** реализация — `deepseek-flash[1m]`; review — `code-reviewer`
   (text-only); QA — `qa-engineer`.
 - **Commit:** `b2309a7`; docs-only record follows.
+
+### ARCADE-LEGAL-CONSENT-FOUNDATION-002 — acceptance version pin & CRM 0008 lineage
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** GET регистрации фиксирует точные Terms/Privacy labels в
+  hidden-полях; POST требует оба токена, перепроверяет их live под
+  детерминированными `LegalDocument` locks и отклоняет missing/forged/stale
+  до записи; acceptance хранит показанные и проверенные метки. Закрытый gate
+  показывает safe unavailable panel и на GET, и на POST. `crm.0007`
+  байт-идентичен PR #3 (blob `4fbd33994be6f6ba22f21fd842852d3de8bb976a`),
+  `crm.0008` добавляет `content.legal_version_published`, model choices
+  синхронизированы; PR #3 не изменён.
+- **Проверки:** targeted registration/legal/CRM **44 passed**; full fresh-DB
+  **1555 collected / 1544 passed / 11 skipped / 0 failed / exit 0**;
+  ruff/format 571 files, mypy 417, Django check и
+  makemigrations/migrate-plan clean; isolated browser E2E **5 passed**;
+  PR #3 overlay и merge-tree both orders clean. Reviews: `code-reviewer`
+  **accept**; `security-auditor` **accept** (первый false blocker отозван;
+  остаточные пункты non-blocking).
+- **Остаток:** Draft PR/CI blocked (no gh/token); dev scratch DB retains the
+  old legal 0007 name; owner legal inputs remain.
+- **Модели:** plan — `architect` (Pro); implementation — `deepseek-flash[1m]`;
+  review — `code-reviewer`, `security-auditor` (Pro, text-only).
+- **Commit:** `5f2986c`; docs-only record follows.

@@ -2,6 +2,42 @@
 
 **Дата:** 2026-11-29
 
+## Legal consent remediation 002 — implemented 2026-12-01
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-LEGAL-CONSENT-FOUNDATION-002` (P1 remediation of 001) on
+  `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001` (base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`); Draft PR, no merge.
+- Registration now pins the exact Terms/Privacy versions rendered by GET into
+  hidden fields, revalidates them against live published documents and owner
+  settings under deterministic `LegalDocument` row locks, rejects
+  missing/forged/stale forms before any write, and stores exactly the shown
+  labels. A closed gate on GET or POST renders the safe unavailable panel;
+  marketing and age behavior are unchanged.
+- CRM lineage: `crm.0007` is byte-identical to PR #3
+  (`4fbd33994be6f6ba22f21fd842852d3de8bb976a`); new `crm.0008` adds
+  `content.legal_version_published`; model choices match; single CRM leaf;
+  PR #3 at `e8c88ddc` is unchanged.
+- Evidence: targeted registration/legal/CRM **44 passed**; full fresh-DB gate
+  **1555 collected / 1544 passed / 11 skipped / 0 failed / exit 0**;
+  ruff/format **571 files**, mypy **417**, Django check
+  and `makemigrations --check` clean; isolated browser E2E **5 passed**. PR #3
+  overlay migration checks and both-order merge-tree are clean.
+- Independent reviews: `code-reviewer` **accept** (two minors fixed in
+  `5f2986c`); `security-auditor` first round **incomplete** — its one claimed
+  syntax blocker is a false positive (valid Python 3.14 PEP 758 `except A,
+  B:` syntax), and the lineage/gate points were answered or fixed. Re-review:
+  `code-reviewer` **accept** (no remaining findings); `security-auditor`
+  **accept** (blocker retracted; only non-blocking residuals recorded).
+- **Draft PR/CI blocker:** `gh`/GitHub token absent; the branch is pushed; no
+  Draft PR was created and no CI ran on the final SHA. The compare URL is not
+  a PR:
+  `https://github.com/ElkinVA/breaktime-arcade/compare/feature/ARCADE-HOME-DISCOVERY-001...fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`.
+- Models: plan — architect (Pro); implementation — deepseek-flash[1m];
+  independent review — code-reviewer and security-auditor (Pro, text-only).
+- Next: owner/ChatGPT review; open the Draft PR and run CI on the exact final
+  SHA; no merge.
+
 ## Legal consent foundation — implemented 2026-12-01
 
 - **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
