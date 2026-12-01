@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import pyotp
 import pytest
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.core import mail
 from django.core.cache import cache, caches
@@ -79,6 +80,8 @@ def payload(**overrides: object) -> dict[str, object]:
         "age_confirmed": "on",
         "terms_accepted": "on",
         "privacy_accepted": "on",
+        "terms_version": settings.TERMS_VERSION,
+        "privacy_version": settings.PRIVACY_VERSION,
     }
     data.update(overrides)
     return data

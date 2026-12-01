@@ -7,17 +7,24 @@
         Login, nickname and password are required. Email is optional and is the
         only way to recover a password.
     </p>
-    <form method="post" class="space-y-2">
-        {% csrf_token %}
-        {% include "accounts/_form.html" with form=form %}
-        <p class="text-xs text-muted mb-4">
-            By registering you accept the
-            <a class="text-accent" href="{{ terms_url }}">Terms</a> and
-            <a class="text-accent" href="{{ privacy_url }}">Privacy Policy</a>.
-            Without a confirmed email, password recovery is impossible.
+    {% if legal_docs_available %}
+        <form method="post" class="space-y-2">
+            {% csrf_token %}
+            {% include "accounts/_form.html" with form=form %}
+            <button type="submit" class="btn btn-primary px-6 py-2">Create account</button>
+        </form>
+    {% else %}
+        <p class="mb-4 rounded border border-text/10 bg-surface px-4 py-3 text-sm"
+           data-testid="registration-unavailable">
+            {{ legal_unavailable_message }}
         </p>
-        <button type="submit" class="btn btn-primary px-6 py-2">Create account</button>
-    </form>
+    {% endif %}
+    <p class="text-xs text-muted mt-4 mb-4">
+        By registering you accept the
+        <a class="text-accent" href="{{ terms_url }}">Terms</a> and
+        <a class="text-accent" href="{{ privacy_url }}">Privacy Policy</a>.
+        Without a confirmed email, password recovery is impossible.
+    </p>
     <p class="mt-4 text-sm">
         Already registered?
         <a class="text-accent" href="{% url 'accounts:login' %}">Log in</a>.

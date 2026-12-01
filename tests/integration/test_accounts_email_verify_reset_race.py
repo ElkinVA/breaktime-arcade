@@ -24,6 +24,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from django.conf import settings
 from django.core import mail
 from django.db import connections
 from django.test import Client, override_settings
@@ -54,6 +55,8 @@ def _make_user(login: str, *, verified: bool) -> User:
         age_confirmed=True,
         terms_accepted=True,
         privacy_accepted=True,
+        shown_terms_version=settings.TERMS_VERSION,
+        shown_privacy_version=settings.PRIVACY_VERSION,
     )
     if verified:
         EmailAddress.objects.filter(user=user).update(verified_at=timezone.now())

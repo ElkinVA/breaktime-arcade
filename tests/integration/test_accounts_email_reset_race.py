@@ -20,6 +20,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from django.conf import settings
 from django.db import connections
 from django.test import Client, override_settings
 from django.utils import timezone
@@ -47,6 +48,8 @@ def _make_user(login: str) -> User:
         age_confirmed=True,
         terms_accepted=True,
         privacy_accepted=True,
+        shown_terms_version=settings.TERMS_VERSION,
+        shown_privacy_version=settings.PRIVACY_VERSION,
     )
     EmailAddress.objects.filter(user=user).update(verified_at=timezone.now())
     return user

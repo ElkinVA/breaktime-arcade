@@ -92,6 +92,7 @@ def _ensure_staff_user(login: str, password: str) -> None:
     sandbox. The normal account scenarios still use browser registration.
     """
     shell_code = (
+        "from django.conf import settings\n"
         "from apps.accounts.models import User\n"
         "from apps.accounts.services.registration import ensure_profile, register_user\n"
         f"login = {login!r}\n"
@@ -105,6 +106,8 @@ def _ensure_staff_user(login: str, password: str) -> None:
         "        age_confirmed=True,\n"
         "        terms_accepted=True,\n"
         "        privacy_accepted=True,\n"
+        "        shown_terms_version=settings.TERMS_VERSION,\n"
+        "        shown_privacy_version=settings.PRIVACY_VERSION,\n"
         "    )\n"
         "user.is_staff = True\n"
         "user.is_active = True\n"

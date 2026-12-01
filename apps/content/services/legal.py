@@ -147,29 +147,57 @@ def _has_usable_translation(version: LegalDocumentVersion) -> bool:
     )
 
 
-def resolve_registration_versions() -> RegistrationLegalVersions:
+def _registration_documents(*, for_update: bool) -> dict[str, LegalDocument]:
+    """Load both documents, optionally locking each row in a fixed code order.
+
+    Registration and publication both serialize on ``LegalDocument`` rows. The
+    code order (``privacy`` then ``terms``) is stable and compatible with
+    ``publish_legal_version``, which locks one document and then its version.
+    Explicit per-row locks keep the acquisition order independent of the query
+    plan.
+    """
+    documents: dict[str, LegalDocument] = {}
+    if for_update:
+        for code in sorted(LEGAL_CODES):
+            document = LegalDocument.objects.select_for_update().filter(code=code).first()
+            if document is not None:
+                documents[str(document.code).lower()] = document
+        return documents
+    for document in LegalDocument.objects.filter(code__in=LEGAL_CODES):
+        documents[str(document.code).lower()] = document
+    return documents
+
+
+def resolve_registration_versions(*, for_update: bool = False) -> RegistrationLegalVersions:
     """Resolve the exact published versions pinned by settings.
 
     Any missing document, missing published version, ``draft`` setting,
     version mismatch or empty published text fails closed. No write happens
     here, so a failure cannot create a user or acceptance row.
+
+    ``for_update=True`` is for the registration transaction: it locks both
+    document rows before reading their published versions, so a concurrent
+    publication cannot slip between validation and the acceptance write.
     """
+    documents = _registration_documents(for_update=for_update)
     try:
-        terms = _resolve_one(LegalDocument.CODE_TERMS)
-        privacy = _resolve_one(LegalDocument.CODE_PRIVACY)
+        terms = _resolve_one(LegalDocument.CODE_TERMS, documents.get(LegalDocument.CODE_TERMS))
+        privacy = _resolve_one(
+            LegalDocument.CODE_PRIVACY,
+            documents.get(LegalDocument.CODE_PRIVACY),
+        )
     except LegalConfigurationError as exc:
         logger.warning("accounts.registration.legal_unavailable", extra={"reason": exc.reason})
         raise
     return RegistrationLegalVersions(terms=terms, privacy=privacy)
 
 
-def _resolve_one(code: str) -> LegalDocumentVersion:
+def _resolve_one(code: str, document: LegalDocument | None) -> LegalDocumentVersion:
     expected = configured_version(code)
     if not expected or expected.lower() == "draft":
         raise LegalConfigurationError("draft_setting")
 
-    document = LegalDocument.objects.filter(code=code, is_active=True).first()
-    if document is None:
+    if document is None or not document.is_active:
         raise LegalConfigurationError("missing_document")
 
     published = (

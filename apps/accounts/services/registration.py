@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 from datetime import UTC, datetime
 
 from django.core.exceptions import ValidationError
@@ -18,6 +19,23 @@ from apps.accounts.models import (
 from apps.accounts.services.nickname import nickname_skeleton, normalize_nickname
 from apps.content.services.legal import resolve_registration_versions
 from apps.i18n.models import Language
+
+logger = logging.getLogger(__name__)
+
+STALE_REGISTRATION_FORM_MESSAGE = (
+    "Страница регистрации устарела: условия изменились. "
+    "Обновите страницу, ознакомьтесь с актуальными документами и отправьте форму ещё раз."
+)
+
+
+class RegistrationStaleFormError(ValidationError):
+    """The submitted form was rendered for a different legal version."""
+
+    def __init__(self) -> None:
+        super().__init__(STALE_REGISTRATION_FORM_MESSAGE)
+
+    def __str__(self) -> str:
+        return STALE_REGISTRATION_FORM_MESSAGE
 
 
 def _ip_hash(ip: str | None) -> str:
@@ -37,6 +55,8 @@ def register_user(
     age_confirmed: bool,
     terms_accepted: bool,
     privacy_accepted: bool,
+    shown_terms_version: str,
+    shown_privacy_version: str,
     marketing_consent: bool = False,
     ip: str | None = None,
 ) -> User:
@@ -45,9 +65,20 @@ def register_user(
     if not terms_accepted or not privacy_accepted:
         raise ValidationError("Требуется принять условия и политику.")
 
-    # Fail closed before any write: the user may accept only an actually
-    # published version whose label is pinned by the owner-controlled settings.
-    legal_versions = resolve_registration_versions()
+    # Lock both document rows before resolving. The lock is held through the
+    # acceptance write, so a concurrent publication cannot move the user to a
+    # version that was not shown when the form was rendered.
+    legal_versions = resolve_registration_versions(for_update=True)
+    shown_terms = str(shown_terms_version or "").strip()
+    shown_privacy = str(shown_privacy_version or "").strip()
+    if (
+        not shown_terms
+        or not shown_privacy
+        or shown_terms != legal_versions.terms_version
+        or shown_privacy != legal_versions.privacy_version
+    ):
+        logger.warning("accounts.registration.stale_form")
+        raise RegistrationStaleFormError()
 
     normalized = normalize_nickname(nickname)
     skeleton = nickname_skeleton(normalized)
