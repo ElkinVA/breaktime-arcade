@@ -4,7 +4,10 @@
 CI и owner gates. Обновляется после каждой задачи. Не заменяет
 [PROJECT_MEMORY_GUIDE](PROJECT_MEMORY_GUIDE.md), mandate или GitHub.
 
-**Последняя сверка:** 2026-12-01 (UTC+3).
+**Последняя сверка:** 2026-12-01 (UTC+3), GitHub API.
+**Проверенный PR #2 HEAD:** `576f838061ff25d2418fb781eff6fafbe823d2e0`
+(7 commits / 14 files vs base; this ACTIVE_WORK revision is a subsequent
+documentation commit, exact final head — в финальном отчёте).
 **Canonical published base:** `origin/main` @
 `b59cc120dc6abb8978a478535362571d502773f6`.
 **Правило:** перед работой перечитать этот файл и сверить с GitHub API;
@@ -18,9 +21,8 @@ CI и owner gates. Обновляется после каждой задачи. 
 | PR | Назначение | Base | Head branch / SHA | State | Последнее evidence |
 |---|---|---|---|---|---|
 | #1 | Platform Integration Baseline follow-up | `main` @ `b59cc12` | `review/platform-integration-baseline-20261128` @ `fb2b45fd` | OPEN / DRAFT | PR body содержит более старый head; локальные проверки в описании, remote CI требует повторной сверки |
-| #2 | Manual handoff governance + project memory | `main` @ `b59cc12` | `docs/BA-GOVERNANCE-CLEAN-PORT-001`; head до memory-коммитов `b212b94` | OPEN / DRAFT | Этот memory-пакет добавляет коммиты поверх `b212b94`; точный head — в GitHub/финальном отчёте. PR description всё ещё описывает 8 файлов/1 коммит и требует owner update (agent не имеет gh/token) |
-| #3 | Publication gate hardening | `feature/ARCADE-HOME-DISCOVERY-001` @ `662e513` | `fix/ARCADE-PUBLISH-GATE-HARDENING-001` @ `db6d3a5` | OPEN / DRAFT | CI run #178 success (5/5), по PR body; перепроверить перед merge |
-| #4 | Encrypted backup / off-site readiness | `main` @ `b59cc12` | `infra/ARCADE-BACKUP-OFFSITE-001-main` @ `1993b1d6` | OPEN / DRAFT | CI run `46604334113` on `1993b1d`: **quality/frontend/e2e/image/django-next success** (docs closeout + retrigger); prior code head `7f3b512` run `46601149621` also 5/5 success. Closeout `44e9807` had transient e2e `make build` failure; retrigger fixed it |
+| #2 | Manual handoff governance + project memory | `main` @ `b59cc12` | `docs/BA-GOVERNANCE-CLEAN-PORT-001` @ `576f838061ff25d2418fb781eff6fafbe823d2e0` (verified via GitHub API 2026-12-01) | OPEN / DRAFT | 7 commits, 14 changed files vs base. Latest run `46608018910`: e2e success, quality **failure**, frontend success, image success, django-next success. Quality failure is exactly `ruff format --check` on pre-existing `autonomy/orchestrator.py:593` (SHA `f16590c…f907`, unchanged in PR); protected path, no owner fix applied. PR description still describes 8 files/1 commit and needs owner update |
+| #4 | Encrypted backup / off-site readiness | `main` @ `b59cc12` | `infra/ARCADE-BACKUP-OFFSITE-001-main` @ `1d304acc9ca1d0e697705848425fa4b4c5aad307` | OPEN / DRAFT | Verified implementation closeout head `1993b1d` run `46604334113`: quality/frontend/e2e/image/django-next **5/5 success**. New docs-only report commit `1d304ac`; its CI run `46609963697` is in progress/see final report. Prior run `46601149621` on `7f3b512` also 5/5 success |
 | — | `main` | — | `b59cc12` | unchanged | Не merged ни один из перечисленных PR |
 
 **Нельзя** считать PR merged/принятым по этому файлу. Merge — только явное
@@ -59,6 +61,43 @@ CI и owner gates. Обновляется после каждой задачи. 
   custody/rotation, immutable retention, RPO/RTO, restore-drill window.
 - Draft isolation §4.1, PB `is_public`, retention/сроки, спорные контракты.
 - Продуктовая приёмка игр/App F; production off-site readiness.
+
+## 4.1. Owner decision needed: canonical mandate
+
+Проверено 2026-12-01; ни одну редакцию нельзя объявлять канонической без
+решения владельца.
+
+| Редакция | SHA-256 | Commit/ветка | Структура | Особенности |
+|---|---|---|---|---|
+| `docs/governance/PROJECT_EXECUTION_MANDATE.md` (port, PR #2) | `993683faeb14aec00e601a18c6ab2112fe29f1f3fd6975f4decb4b4bd8877464` | `b212b94`, branch `docs/BA-GOVERNANCE-CLEAN-PORT-001` | 112 строк, A–F | base `b59cc12`; явный ручной цикл, evidence format, owner gates, broad protected list (`.claude/**`, devcontrol, autonomy), нет каталога proposed patches |
+| `docs/working-agreement/PROJECT_EXECUTION_MANDATE.md` (local main tree) | `71ba1879eeaae459faa62e60995459c64b6ff5a28d2c9d624313c58271ad4722` | `e078607`, branch `docs/BA-GOVERNANCE-RESET-001` | 107 строк, 1–7 | manual handoff; уже указывает `docs/working-agreement/proposed-instruction-patches/`; protected list уже; нет base SHA в шапке |
+
+Обе редакции требуют manual handoff и запрещают autonomous timer/orchestrator.
+Различия — структура, provenance/base, широта protected list и путь
+proposed-patch workflow. Выбор canonical влияет на:
+- какой файл читает новый агент/ChatGPT;
+- где хранить owner-approved patches для `CLAUDE.md`/`.claude/**`;
+- какой перечень protected-файлов считается действующим.
+
+До решения: агент использует mandate с проверяемой ветки и указывает путь/SHA
+в отчёте; cross-reference между редакциями не создавать самовольно.
+
+## 4.2. Protected instructions: минимальный owner-approval set
+
+Чтобы новая сессия гарантированно получала mandate/guide/ACTIVE_WORK:
+
+1. `CLAUDE.md` — добавить mandate + guide + ACTIVE_WORK в первый экран,
+   manual handoff, branch/PR вместо «push only main».
+2. `.claude/README.md` — убрать present-tense autonomy/push-main, добавить
+   guide/ACTIVE_WORK, пометить autonomy DISABLED.
+3. `.claude/skills/ba-development` — одна выданная задача, branch/PR, stop
+   после отчёта; не auto-next/READY/main push.
+4. При необходимости — `ba-plan`/`ba-testing` stale text и
+   `create_report.py`; `autonomy-*` agents пометить INACTIVE/архивировать.
+5. `.claude/settings.json`/hooks — только fail-closed/защита, без ослабления.
+
+Полный список — guide §11. Никакие protected-файлы в этом пакете не
+изменены; требуется отдельное письменное разрешение владельца.
 
 ## 5. Известные operational residuals
 
