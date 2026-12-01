@@ -824,7 +824,12 @@ def _run_restore_locked(
             "backup_run_id": str(backup_run.id),
             "sha256": actual_sha,
             "target_db": target_db,
-            **({"remote_key": remote_key} if remote_key else {}),
+            "restore_source": "remote" if remote_key else "local",
+            **(
+                {"remote_key": remote_key, "remote_uri": backup_run.remote_uri}
+                if remote_key
+                else {}
+            ),
         }
 
         restore_path = backup_path
@@ -1001,15 +1006,20 @@ def latest_backup_age_hours() -> float | None:
     return _artifact_age_hours(last)
 
 
-def _latest_restore_check(backup_run_id: str | None = None) -> BackupRun | None:
+def _latest_restore_check(
+    backup_run_id: str | None = None, *, source: str | None = None
+) -> BackupRun | None:
     queryset = BackupRun.objects.filter(
         type=BackupRun.TYPE_RESTORE_CHECK,
         status=BackupRun.STATUS_SUCCESS,
         verified_at__isnull=False,
     ).order_by("-verified_at")
     for candidate in queryset:
-        if backup_run_id is None or candidate.meta.get("backup_run_id") == backup_run_id:
-            return candidate
+        if backup_run_id is not None and candidate.meta.get("backup_run_id") != backup_run_id:
+            continue
+        if source is not None and candidate.meta.get("restore_source") != source:
+            continue
+        return candidate
     return None
 
 
@@ -1083,12 +1093,40 @@ def backup_readiness_status() -> dict[str, object]:
                 status["remote"] = "ok"
 
     restore_required = bool(getattr(settings, "BACKUP_REQUIRE_RESTORE_VERIFICATION", False))
+    remote_restore_required = remote_required and restore_required
     if restore_required:
-        restore = _latest_restore_check(str(last.id))
-        if restore is None or restore.verified_at is None:
+        restore = (
+            _latest_restore_check(str(last.id), source="remote")
+            if remote_restore_required
+            else _latest_restore_check(str(last.id))
+        )
+        if restore is None:
+            if remote_restore_required and _latest_restore_check(str(last.id), source="local"):
+                # A local restore-check is not off-site DR evidence.
+                status["restore"] = "local_only"
+            else:
+                status["restore"] = "missing"
+        elif restore.verified_at is None:
             status["restore"] = "missing"
         elif (timezone.now() - restore.verified_at).total_seconds() > verify_hours * 3600:
             status["restore"] = "stale"
+        elif remote_restore_required:
+            remote = last.meta.get("remote")
+            expected_key = remote.get("key") if isinstance(remote, dict) else None
+            restore_uri = restore.meta.get("remote_uri")
+            if not (getattr(settings, "BACKUP_TARGET_URI", "") or "").strip():
+                status["restore"] = "unconfigured"
+            elif not expected_key or not last.remote_uri:
+                status["restore"] = "missing"
+            elif (
+                restore.meta.get("remote_key") != expected_key
+                or restore_uri is not None
+                and last.remote_uri
+                and restore_uri != last.remote_uri
+            ):
+                status["restore"] = "wrong_copy"
+            else:
+                status["restore"] = "ok"
         else:
             status["restore"] = "ok"
 

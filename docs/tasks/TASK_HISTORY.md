@@ -20,12 +20,14 @@ player start-error i18n, email reset race, trusted sandbox).
   `pg_restore --list` validation; private partial → atomic final; stale
   RUNNING failed; conditional S3 put + `head_object(ChecksumMode="ENABLED")`/
   verify/download with mandatory checksum in off-site mode; full-`BackupRun`-
-  UUID object names; layered fail-closed readiness; production startup
-  validation; `restore_backup`/`restore.sh` to an explicit non-primary DB with
-  remote fetch; explicit legacy raw-GPG local restore; secret redaction.
-- **Проверки:** **83 targeted backup/core tests passed**; real disposable-
+  UUID object names; layered fail-closed readiness with a remote-restore
+  evidence gate (local restore-check does not satisfy production); production
+  startup validation; `restore_backup`/`restore.sh` to an explicit non-primary
+  DB with remote fetch; explicit legacy raw-GPG local restore; secret
+  redaction.
+- **Проверки:** **88 targeted backup/core tests passed**; real disposable-
   PostgreSQL roundtrip with known `Genre`/`User` data through a test-fake
-  target; full fresh-DB gate **1415 passed, 18 skipped, 0 failed**;
+  target; full fresh-DB gate **1420 passed, 18 skipped, 0 failed**;
   ruff/format/mypy clean; Docker build passes.
 - **Статус:** **IMPLEMENTED (technical continuation); not production-ready;
   not owner-accepted.** Real target/credentials/custody/immutable storage/

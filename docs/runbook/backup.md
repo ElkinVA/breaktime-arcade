@@ -96,8 +96,15 @@ provider/bucket/region/credentials не подключены — это
   перепроверяется не чаще `BACKUP_READINESS_HASH_TTL_SECONDS`);
 - `backup_remote` — target настроен, объект подтверждён и проверен не позднее
   `BACKUP_VERIFY_MAX_AGE_HOURS`;
-- `backup_restore` — есть успешный restore-check для этого бэкапа не старше
-  `BACKUP_VERIFY_MAX_AGE_HOURS`;
+- `backup_restore` — есть успешный restore для этого бэкапа не старше
+  `BACKUP_VERIFY_MAX_AGE_HOURS`. При одновременных
+  `BACKUP_UPLOAD_REQUIRED=True` и `BACKUP_REQUIRE_RESTORE_VERIFICATION=True`
+  засчитывается только restore **из off-site объекта**: запись должна иметь
+  `restore_source="remote"`, `backup_run_id` текущего backup,
+  `remote_key`, совпадающий с `meta.remote.key`, и `verified_at`
+  допустимого возраста. Локальный restore-check не закрывает production
+  remote-restore gate (статус `local_only`/`missing`); в local-only
+  dev/staging режиме локальный restore-check по-прежнему допустим.
 - `backup` — общий статус (`ok`/`degraded`).
 
 Production жёстко требует encryption, off-site target и restore verification;

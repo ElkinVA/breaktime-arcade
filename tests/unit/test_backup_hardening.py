@@ -339,7 +339,12 @@ def test_readiness_requires_verified_remote_and_restore(tmp_path: Path) -> None:
         type=BackupRun.TYPE_RESTORE_CHECK,
         status=BackupRun.STATUS_SUCCESS,
         verified_at=timezone.now(),
-        meta={"backup_run_id": str(full.id)},
+        meta={
+            "backup_run_id": str(full.id),
+            "restore_source": "remote",
+            "remote_key": "prefix/ba.dump",
+            "remote_uri": "s3://bucket/prefix/ba.dump",
+        },
     )
     settings = {
         "BACKUP_UPLOAD_REQUIRED": True,
@@ -369,6 +374,174 @@ def test_readiness_requires_verified_remote_and_restore(tmp_path: Path) -> None:
 
     with override_settings(**{**settings, "BACKUP_TARGET_URI": ""}):
         assert backup_readiness_status()["remote"] == "unconfigured"
+
+
+def _remote_full_backup(tmp_path: Path, *, key: str = "prefix/ba.dump") -> BackupRun:
+    artifact = tmp_path / "ba.dump"
+    artifact.write_bytes(b"local-artifact")
+    now = timezone.now().isoformat()
+    return BackupRun.objects.create(
+        type=BackupRun.TYPE_FULL,
+        status=BackupRun.STATUS_SUCCESS,
+        file_path=str(artifact),
+        size_bytes=artifact.stat().st_size,
+        sha256=_sha256(artifact),
+        remote_uri=f"s3://bucket/{key}",
+        meta={
+            "encrypted": False,
+            "remote": {
+                "uri": f"s3://bucket/{key}",
+                "key": key,
+                "size_bytes": artifact.stat().st_size,
+                "sha256": _sha256(artifact),
+                "checksum_verified": True,
+                "verified_at": now,
+            },
+        },
+    )
+
+
+def _remote_readiness_settings() -> dict[str, object]:
+    return {
+        "BACKUP_UPLOAD_REQUIRED": True,
+        "BACKUP_ENCRYPTION_REQUIRED": False,
+        "BACKUP_TARGET_URI": "s3://bucket/prefix",
+        "BACKUP_REQUIRE_RESTORE_VERIFICATION": True,
+        "BACKUP_VERIFY_MAX_AGE_HOURS": 48,
+    }
+
+
+def _remote_restore(full: BackupRun, key: str, *, verified_at=None) -> BackupRun:
+    return BackupRun.objects.create(
+        type=BackupRun.TYPE_RESTORE_CHECK,
+        status=BackupRun.STATUS_SUCCESS,
+        verified_at=verified_at or timezone.now(),
+        meta={
+            "backup_run_id": str(full.id),
+            "restore_source": "remote",
+            "remote_key": key,
+            "remote_uri": f"s3://bucket/{key}",
+        },
+    )
+
+
+@pytest.mark.django_db
+def test_local_restore_does_not_satisfy_remote_restore_gate(tmp_path: Path) -> None:
+    full = _remote_full_backup(tmp_path)
+    BackupRun.objects.create(
+        type=BackupRun.TYPE_RESTORE_CHECK,
+        status=BackupRun.STATUS_SUCCESS,
+        verified_at=timezone.now(),
+        meta={"backup_run_id": str(full.id), "restore_source": "local"},
+    )
+
+    with override_settings(**_remote_readiness_settings()):
+        status = backup_readiness_status()
+
+    assert status["restore"] == "local_only"
+    assert status["overall"] == "degraded"
+
+
+@pytest.mark.django_db
+def test_remote_restore_with_matching_key_satisfies_restore_gate(tmp_path: Path) -> None:
+    full = _remote_full_backup(tmp_path)
+    _remote_restore(full, "prefix/ba.dump")
+
+    with override_settings(**_remote_readiness_settings()):
+        status = backup_readiness_status()
+
+    assert status["restore"] == "ok"
+    assert status["overall"] == "ok"
+
+    with override_settings(**{**_remote_readiness_settings(), "BACKUP_TARGET_URI": ""}):
+        status = backup_readiness_status()
+    assert status["restore"] == "unconfigured"
+    assert status["overall"] == "degraded"
+
+
+@pytest.mark.django_db
+def test_remote_restore_for_another_key_is_rejected(tmp_path: Path) -> None:
+    full = _remote_full_backup(tmp_path)
+    _remote_restore(full, "prefix/other.dump")
+
+    with override_settings(**_remote_readiness_settings()):
+        status = backup_readiness_status()
+
+    assert status["restore"] == "wrong_copy"
+    assert status["overall"] == "degraded"
+
+
+@pytest.mark.django_db
+def test_missing_or_stale_remote_restore_evidence_is_degraded(tmp_path: Path) -> None:
+    full = _remote_full_backup(tmp_path)
+    settings = _remote_readiness_settings()
+
+    with override_settings(**settings):
+        assert backup_readiness_status()["restore"] == "missing"
+
+    BackupRun.objects.create(
+        type=BackupRun.TYPE_RESTORE_CHECK,
+        status=BackupRun.STATUS_SUCCESS,
+        verified_at=timezone.now(),
+        meta={
+            "backup_run_id": "another-backup",
+            "restore_source": "remote",
+            "remote_key": "prefix/ba.dump",
+            "remote_uri": "s3://bucket/prefix/ba.dump",
+        },
+    )
+    with override_settings(**settings):
+        status = backup_readiness_status()
+    assert status["restore"] == "missing"
+    assert status["overall"] == "degraded"
+
+    stale = _remote_restore(
+        full,
+        "prefix/ba.dump",
+        verified_at=timezone.now() - timedelta(hours=49),
+    )
+    with override_settings(**settings):
+        status = backup_readiness_status()
+    assert status["restore"] == "stale"
+    assert status["overall"] == "degraded"
+
+    BackupRun.objects.filter(pk=stale.pk).update(verified_at=None)
+    with override_settings(**settings):
+        status = backup_readiness_status()
+    assert status["restore"] == "missing"
+    assert status["overall"] == "degraded"
+
+
+@pytest.mark.django_db
+def test_local_only_restore_verification_remains_accepted(tmp_path: Path) -> None:
+    artifact = tmp_path / "ba.dump"
+    artifact.write_bytes(b"local-artifact")
+    full = BackupRun.objects.create(
+        type=BackupRun.TYPE_FULL,
+        status=BackupRun.STATUS_SUCCESS,
+        file_path=str(artifact),
+        size_bytes=artifact.stat().st_size,
+        sha256=_sha256(artifact),
+        meta={"encrypted": False},
+    )
+    BackupRun.objects.create(
+        type=BackupRun.TYPE_RESTORE_CHECK,
+        status=BackupRun.STATUS_SUCCESS,
+        verified_at=timezone.now(),
+        meta={"backup_run_id": str(full.id), "restore_source": "local"},
+    )
+
+    with override_settings(
+        BACKUP_UPLOAD_REQUIRED=False,
+        BACKUP_ENCRYPTION_REQUIRED=False,
+        BACKUP_TARGET_URI="",
+        BACKUP_REQUIRE_RESTORE_VERIFICATION=True,
+        BACKUP_VERIFY_MAX_AGE_HOURS=48,
+    ):
+        status = backup_readiness_status()
+
+    assert status["restore"] == "ok"
+    assert status["overall"] == "ok"
 
 
 def test_remote_download_missing_object_fails(tmp_path: Path) -> None:

@@ -19,7 +19,7 @@ from django.test import override_settings
 from apps.accounts.models import User
 from apps.catalog.models import Genre
 from apps.crm.models.backup import BackupRun
-from apps.crm.services.backup import _pg_env, run_full_backup, run_restore
+from apps.crm.services.backup import _pg_env, backup_readiness_status, run_full_backup, run_restore
 from apps.crm.services.backup_crypto import read_header, sha256_file
 from apps.crm.services.backup_remote import RemoteObject
 
@@ -201,6 +201,14 @@ def test_real_encrypted_roundtrip_through_fake_remote(monkeypatch, tmp_path: Pat
             assert restored.meta["key_id"] == "roundtrip1"
             assert restored.meta["encrypted"] is True
             assert restored.meta["backup_run_id"] == str(full.id)
+            assert restored.meta["restore_source"] == "remote"
+            assert restored.meta["remote_key"] == remote_key
+            assert restored.meta["remote_uri"] == full.remote_uri
+
+            with override_settings(BACKUP_REQUIRE_RESTORE_VERIFICATION=True):
+                readiness = backup_readiness_status()
+            assert readiness["restore"] == "ok"
+            assert readiness["overall"] == "ok"
 
             assert (
                 _psql(

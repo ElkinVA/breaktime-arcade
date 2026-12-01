@@ -42,6 +42,10 @@ owner-accepted.** Production off-site delivery and DR remain BLOCKED on
     шифрования, upload failure, size/hash mismatch → `BackupRun(status=failed)`;
   - `/readyz` учитывает только завершённый бэкап с существующим непустым
     артефактом и обязательными encryption/upload-шагами;
+  - при обязательных off-site и restore-verification флагах restore-слой
+    засчитывает только restore из удалённого объекта этого `BackupRun`
+    (`restore_source="remote"`, совпадающий `remote_key`, свежий
+    `verified_at`); локальный restore-check не закрывает production gate;
   - stale/missing/incomplete backup → `503`.
 - `run_restore_check`:
   - проверяет ciphertext SHA-256 до и после restore;
@@ -87,14 +91,17 @@ pytest tests/unit/test_backup_offsite.py tests/unit/test_backup_hardening.py \
   tests/unit/test_quality_002_backup.py tests/integration/test_backup_roundtrip.py -q
 ```
 
-**83 passed, 0 failed, exit 0** (web container, source-mounted clean worktree).
+**88 passed, 0 failed, exit 0** (web container, source-mounted clean worktree).
 
 Покрыто: encryption roundtrip, plaintext absent, missing passphrase,
 missing required target, upload success/failure, S3 `head_object` checksum
 mode pass-through, absent checksum and checksum mismatch, retries in the same
 second producing distinct object names, corrupted ciphertext, wrong
 passphrase, unknown key ID/tamper, explicit legacy raw-GPG restore, archive
-corruption before database work, real disposable-PostgreSQL roundtrip with
+corruption before database work, remote-restore evidence gate (local-only
+rejected, matching remote accepted, wrong key/backup rejected, missing/stale/
+unconfigured target degraded, local-only dev preserved), real
+disposable-PostgreSQL roundtrip with
 known `Genre`/`User` values, missing artifact readiness, passphrase file mode,
 no secret in logs/argv, `restore.sh` non-empty/executable, existing
 backup/restore regressions.
@@ -106,7 +113,7 @@ rows; the fake is not production off-site storage.
 ### Full fresh-DB gate
 
 `pytest --create-db` (web container, source-mounted clean worktree):
-**1415 passed, 18 skipped, 1 warning, exit 0, 566.08 s**.
+**1420 passed, 18 skipped, 1 warning, exit 0, 783.35 s**.
 
 ### Static gates
 
@@ -122,7 +129,7 @@ rows; the fake is not production off-site storage.
 
 Docker build clean worktree — **успешно, exit 0**, image
 `ba-backup-offsite-clean:test`, manifest
-`sha256:1e97d50f7f1296ec8f094a781a1408dc42c9551b0e7d8738a41202a1106e214b`;
+`sha256:9a778b13d10d9e994bc94db2da0c11e40b7d976f3e5dede0cec5131b8f07c691`;
 build-time `collectstatic` выполнен на `config.settings.base` (production
 startup validation не блокирует сборку образа).
 
@@ -242,7 +249,36 @@ and immutable storage remain separate P0 DR work.
   - имя объекта/partial содержит полный UUID `BackupRun`; retry в ту же
     секунду/миллисекунду не перезаписывает чужой backup;
   - legacy raw-GPG локальные артефакты поддерживаются только явным
-    `restore_backup --file`; readiness/auto-select остаются strict `BAENC` v1.
+    `restore_backup --file`; readiness/auto-select остаются strict `BAENC` v1;
+  - production restore layer принимает только успешный restore из
+    off-site объекта текущего `BackupRun` с совпадающим `remote_key`;
+    локальный restore-check не закрывает remote-restore gate.
 - Итоговые проверки clean-ветки — в §3. Production off-site/DR остаётся
   BLOCKED на `ARCADE-BACKUP-TARGET-001`; успешный fake-target roundtrip не
   является доказательством реального off-site restore.
+
+## 9. Remote restore evidence gate (2026-12-01, review fix)
+
+- `run_restore(..., remote_key=...)` сохраняет в успешной записи
+  `restore_source="remote"`, `remote_key`, `remote_uri` и `backup_run_id`;
+  локальный путь сохраняет `restore_source="local"`. Второй механизм
+  восстановления не вводился — используется существующий
+  `BackupTarget.download`/`run_restore`.
+- Когда одновременно включены `BACKUP_UPLOAD_REQUIRED` и
+  `BACKUP_REQUIRE_RESTORE_VERIFICATION`, readiness выбирает только успешный
+  restore с `restore_source="remote"` для последнего `BackupRun` и проверяет
+  `backup_run_id`, совпадение `remote_key`/`remote_uri` с
+  `meta.remote`, наличие и возраст `verified_at`, настроенность target.
+  Локальный restore-check даёт `local_only` (или `missing`), устаревший —
+  `stale`, чужой ключ — `wrong_copy`, отсутствующий target — `unconfigured`;
+  любой не-`ok` оставляет общий readiness `degraded` → HTTP 503.
+- Local-only dev/staging (`BACKUP_UPLOAD_REQUIRED=False`) по-прежнему
+  принимает локальный restore-check; production-поведение не ослаблено.
+- Регрессионные тесты: локальный restore не закрывает production gate;
+  правильный remote restore закрывает; чужой ключ, чужой `backup_run_id`,
+  отсутствующий/устаревший evidence и ненастроенный target оставляют
+  degraded; local-only режим сохранён. Реальный disposable-PostgreSQL
+  roundtrip проверяет запись `restore_source="remote"` и readiness `ok`.
+- Проверки после исправления: targeted **88 passed**; full fresh-DB
+  **1420 passed, 18 skipped, 0 failed, 783.35 s**; ruff/format, mypy, check,
+  migrations, JS, Docker build — см. §3.

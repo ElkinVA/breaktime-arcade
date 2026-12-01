@@ -47,12 +47,17 @@ TARGET_DB=ba_restore_manual /app/infra/scripts/restore.sh --remote-key s3-prefix
   production DB не выполняется автоматически;
 - `--remote-key` ищет подтверждённый `BackupRun` с таким remote key,
   скачивает объект через storage abstraction и проверяет size/SHA-256;
+  успешная запись сохраняет `restore_source="remote"`, `remote_key`,
+  `remote_uri` и `backup_run_id`. Именно такая запись (а не локальный
+  restore-check) требуется для production readiness при обязательных
+  off-site и restore-verification флагах;
 - passphrase читается только из `BACKUP_PASSPHRASE`/`BACKUP_PASSPHRASE_FILE`
   внутри процесса и не передаётся в argv;
 - явный `--file` с ранним raw-GPG артефактом без заголовка `BAENC`
   поддерживается как legacy: `key_id` не проверяется, но SHA-256 файла,
   GnuPG MDC и `pg_restore --list` обязательны. Автоматический выбор и
-  readiness legacy-копии не учитывают.
+  readiness legacy-копии не учитывают. Локальный restore записывает
+  `restore_source="local"` и не закрывает remote-restore gate.
 
 Успешный restore оставляет целевую БД для ручной проверки; удалить её можно
 `--drop-target` только после проверки. При ошибке команда завершается
