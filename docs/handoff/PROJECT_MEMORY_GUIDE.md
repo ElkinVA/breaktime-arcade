@@ -244,7 +244,7 @@ mandate (2026-11-30) и текущее задание, а не реконстр�
 | «Push только main» в старом `CLAUDE.md` | Текущий PR-based workflow и mandate §E | Запрет force/rewrite и требование проверок |
 | `.claude/README` «autonomous loop» как рабочий режим | Manual mandate | Описание инструментов/моделей как историческая справка |
 | `docs/working-agreement/PROJECT_EXECUTION_MANDATE.md` (локальная редакция) | `OD-GOV-001` 2026-12-01: canonical — `docs/governance/...` | Файл/commit `e078607` сохраняются как historical/superseded |
-| Старые auto-load инструкции (push main/auto-next) | `OD-GOV-001` + owner authorization 2026-12-01 | `CLAUDE.md`, `.claude/README`, `ba-development` обновлены минимально; остальные conflicts — proposals |
+| Старые auto-load инструкции (push main/auto-next) | `OD-GOV-001` + owner authorization 2026-12-01 | `.claude/README`, `ba-development` обновлены; `CLAUDE.md` подготовлен, но не закоммичен (bash-guard); остальные conflicts — proposals |
 
 Новое решение не удаляет старую запись; в реестрах указывается
 `SUPERSEDED BY <ID/date>`.
