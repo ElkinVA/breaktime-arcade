@@ -45,6 +45,7 @@ from apps.crm.services.backup_remote import (
     BackupTarget,
     S3BackupTarget,
 )
+from apps.crm.services.redaction import redact_text
 
 logger = logging.getLogger(__name__)
 
@@ -174,11 +175,7 @@ def _finish(run: BackupRun) -> None:
 
 
 def _redact(text: str, secrets: list[str]) -> str:
-    result = text
-    for secret in secrets:
-        if secret:
-            result = result.replace(secret, "[redacted]")
-    return result[:2000]
+    return redact_text(text, secrets)
 
 
 def _error_secrets(passphrase: str | None = None) -> list[str]:

@@ -31,6 +31,8 @@ from pathlib import Path
 
 from django.conf import settings
 
+from apps.crm.services.redaction import redact_text
+
 MIN_PASSPHRASE_LENGTH = 16
 MAX_PASSPHRASE_LENGTH = 1024
 CIPHER_NAME = "gpg-aes256"
@@ -203,9 +205,7 @@ def read_header_or_legacy(path: Path) -> tuple[EncryptionHeader, int]:
 
 
 def _redact(text: str, secret: str) -> str:
-    if secret:
-        text = text.replace(secret, "[redacted]")
-    return text
+    return redact_text(text, [secret], limit=300)
 
 
 def _run_gpg(

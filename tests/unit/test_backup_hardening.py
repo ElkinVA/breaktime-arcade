@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 import subprocess
 from datetime import timedelta
 from pathlib import Path
@@ -33,6 +34,7 @@ from apps.crm.services.backup_crypto import (
     sha256_file,
 )
 from apps.crm.services.backup_remote import BackupRemoteError, S3BackupTarget
+from apps.crm.services.redaction import redact_text
 
 PASSPHRASE = "hardening-passphrase-001"
 _REAL_RUN = subprocess.run
@@ -222,6 +224,47 @@ def test_error_text_redacts_database_and_s3_secrets(monkeypatch) -> None:
     assert "access-secret-001" not in text
     assert "passphrase-secret-001" not in text
     assert text.count("[redacted]") >= 3
+
+
+def test_short_secret_redaction_preserves_words_and_redacts_tokens() -> None:
+    text = redact_text(
+        "bad archive password=ba postgres://ba:ba@db/ba",
+        ["ba"],
+    )
+
+    assert "bad archive" in text
+    assert "password=[redacted]" in text
+    assert "postgres://[redacted]:[redacted]@db/[redacted]" in text
+
+
+def test_short_database_password_does_not_corrupt_backup_error(monkeypatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgres://ba:ba@db:5432/ba")
+    with override_settings(S3_ACCESS_KEY="", S3_SECRET_KEY="", BACKUP_PASSPHRASE=""):
+        error = subprocess.CalledProcessError(1, ["pg_dump"], stderr="bad archive")
+        text = _safe_error(error, None)
+
+    assert "bad archive" in text
+
+
+def test_pg_dump_and_pg_restore_use_matching_supported_major() -> None:
+    def major(tool: str) -> int:
+        result = subprocess.run(  # noqa: S603 - fixed local client tools
+            [tool, "--version"],  # noqa: S607
+            check=True,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=30,
+        )
+        match = re.search(r"\(PostgreSQL\)\s+(\d+)", result.stdout)
+        assert match, result.stdout
+        return int(match.group(1))
+
+    dump_major = major("pg_dump")
+    restore_major = major("pg_restore")
+
+    assert dump_major == restore_major
+    assert dump_major >= 18
 
 
 @pytest.mark.django_db

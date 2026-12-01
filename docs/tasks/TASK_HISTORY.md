@@ -26,10 +26,15 @@ player start-error i18n, email reset race, trusted sandbox).
   startup validation; `restore_backup`/`restore.sh` to an explicit non-primary
   DB with remote fetch; explicit legacy raw-GPG local restore; secret
   redaction.
-- **Проверки:** **89 targeted backup/core tests passed**; real disposable-
+- **Проверки:** **92 targeted backup/core tests passed**; real disposable-
   PostgreSQL roundtrip with known `Genre`/`User` data through a test-fake
-  target; full fresh-DB gate **1421 passed, 18 skipped, 0 failed**;
+  target; full fresh-DB gate **1424 passed, 18 skipped, 0 failed**;
   ruff/format/mypy clean; Docker build passes.
+- **CI Quality fix (PR #4):** token-boundary redaction for short secrets
+  (short DB password no longer corrupts `bad archive` but credentials are
+  still removed); CI selects `/usr/lib/postgresql/18/bin` and tests matching
+  `pg_dump`/`pg_restore` majors (archive format 1.16). Full and CI-like suites
+  **1424 passed, 18 skipped, 0 failed**.
 - **Статус:** **IMPLEMENTED (technical continuation); not production-ready;
   not owner-accepted.** Real target/credentials/custody/immutable storage/
   WAL/PITR/real external restore and RPO/RTO remain BLOCKED in

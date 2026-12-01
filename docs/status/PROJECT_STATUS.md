@@ -27,11 +27,17 @@ hardening; LR-3; LR-2b; CI restore).
   validation, explicit-DB `restore_backup`/`restore.sh` with remote fetch, and
   explicit legacy raw-GPG local restore. Legacy artifacts are not counted by
   readiness or automatic backup selection.
-- Evidence: **89 targeted backup/core tests passed**, including a real
+- Evidence: **92 targeted backup/core tests passed**, including a real
   disposable-PostgreSQL roundtrip with known `Genre`/`User` values through a
-  test-fake target; full fresh-DB gate **1421 passed, 18 skipped, 0 failed**;
-  ruff/format 543 files, mypy 417 files, JS 47/47, makemigrations no changes,
+  test-fake target; full fresh-DB gate **1424 passed, 18 skipped, 0 failed**;
+  ruff/format 543 files, mypy 418 files, JS 47/47, makemigrations no changes,
   Docker build passes.
+- PR #4 Quality fix (2026-12-01): shared token-boundary redaction prevents a
+  short DB password (`ba`) from corrupting legitimate error text while still
+  removing credentials; CI pins `/usr/lib/postgresql/18/bin` for matching
+  `pg_dump`/`pg_restore`/`psql` and a regression test requires equal major
+  versions ≥18 (custom-archive 1.16). Full and CI-like suites:
+  **1424 passed, 18 skipped, 0 failed**.
 - Remaining BLOCKED (`ARCADE-BACKUP-TARGET-001`): real target/provider/
   credentials/region, passphrase custody/rotation, immutable retention,
   RPO/RTO, WAL/PITR and real external restore drill. Test fake is not

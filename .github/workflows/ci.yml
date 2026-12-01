@@ -70,6 +70,16 @@ jobs:
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends postgresql-client-18
+      - name: Select matching PostgreSQL 18 client binaries
+        run: |
+          PG_BIN=/usr/lib/postgresql/18/bin
+          test -x "$PG_BIN/pg_dump"
+          test -x "$PG_BIN/pg_restore"
+          test -x "$PG_BIN/psql"
+          echo "$PG_BIN" >> "$GITHUB_PATH"
+          "$PG_BIN/pg_dump" --version
+          "$PG_BIN/pg_restore" --version
+          "$PG_BIN/psql" --version
       - run: uv sync --frozen
       - run: uv lock --check
       - run: uv run ruff check apps config tests devcontrol autonomy scripts

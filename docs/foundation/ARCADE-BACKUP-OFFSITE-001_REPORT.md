@@ -91,7 +91,7 @@ pytest tests/unit/test_backup_offsite.py tests/unit/test_backup_hardening.py \
   tests/unit/test_quality_002_backup.py tests/integration/test_backup_roundtrip.py -q
 ```
 
-**89 passed, 0 failed, exit 0** (web container, source-mounted clean worktree).
+**92 passed, 0 failed, exit 0** (web container, source-mounted clean worktree).
 
 Покрыто: encryption roundtrip, plaintext absent, missing passphrase,
 missing required target, upload success/failure, S3 `head_object` checksum
@@ -114,13 +114,13 @@ rows; the fake is not production off-site storage.
 ### Full fresh-DB gate
 
 `pytest --create-db` (web container, source-mounted clean worktree):
-**1421 passed, 18 skipped, 1 warning, exit 0, 623.63 s**.
+**1424 passed, 18 skipped, 1 warning, exit 0, 553.09 s**.
 
 ### Static gates
 
 - `ruff check` on `apps config tests devcontrol autonomy scripts`: **clean**.
 - `ruff format --check` on the same paths: **543 files already formatted**.
-- `mypy`: **417 source files, clean** (boto3/botocore stubs configured as
+- `mypy`: **418 source files, clean** (boto3/botocore stubs configured as
   ignored).
 - `python manage.py check`: no issues.
 - `makemigrations --check --dry-run`: no changes.
@@ -130,7 +130,7 @@ rows; the fake is not production off-site storage.
 
 Docker build clean worktree — **успешно, exit 0**, image
 `ba-backup-offsite-clean:test`, manifest
-`sha256:9574117c0db91b5057a8c903a574b479a9bb9a32ae06f0ffaaead83daf94576a`;
+`sha256:947cd560ef1fd6a8fe230d834b640de14d1866633f74a10220de8561256cd905`;
 build-time `collectstatic` выполнен на `config.settings.base` (production
 startup validation не блокирует сборку образа).
 
@@ -283,6 +283,29 @@ and immutable storage remain separate P0 DR work.
   evidence и ненастроенный target оставляют degraded; local-only режим
   сохранён. Реальный disposable-PostgreSQL roundtrip проверяет запись
   `restore_source="remote"` и readiness `ok`.
-- Проверки после исправления: targeted **89 passed**; full fresh-DB
-  **1421 passed, 18 skipped, 0 failed, 623.63 s**; ruff/format, mypy, check,
+- Проверки после исправления: targeted **92 passed**; full fresh-DB
+  **1424 passed, 18 skipped, 0 failed, 553.09 s**; ruff/format, mypy, check,
   migrations, JS, Docker build — см. §3.
+
+## 10. CI Quality fixes (2026-12-01, PR #4)
+
+- **Redaction root cause.** The CI quality job uses database password `ba`.
+  `_redact()` replaced every substring, so a legitimate PostgreSQL error
+  `bad archive` became `[redacted]d archive` and the archive-validation test
+  failed. The same helper also served gpg stderr. Fix: shared
+  `apps/crm/services/redaction.py` keeps exact replacement for long secrets
+  and uses token boundaries for secrets shorter than 8 characters, so
+  `password=ba`/URL credentials are still removed while ordinary words such as
+  `bad archive` survive. Regression tests cover the shared helper, the backup
+  error path with a short DB password, and the existing long-secret cases.
+- **PostgreSQL client compatibility.** The CI runner can expose an older
+  `pg_restore` through `/usr/bin` even after installing
+  `postgresql-client-18`, while `pg_dump` writes custom-archive format 1.16.
+  CI now prepends `/usr/lib/postgresql/18/bin` to `GITHUB_PATH` and verifies
+  `pg_dump`/`pg_restore`/`psql` binaries before tests. A regression test runs
+  both `--version` commands and requires the same major version, at least 18.
+- Verification: targeted **92 passed**; full fresh-DB **1424 passed,
+  18 skipped, 0 failed**; CI-like full suite with short DB password `ba`
+  **1424 passed, 18 skipped, 0 failed**; ruff/format/mypy/check/migrations/JS/
+  Docker build green. Remote GitHub CI for the new HEAD remains the final
+  acceptance gate.
