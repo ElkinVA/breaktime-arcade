@@ -69,7 +69,7 @@ test-fresh:
 > $(PYU) -m pytest --create-db
 
 e2e-legal-seed:
-> $(PY) tests/e2e/legal_fixture.py
+> $(PY) manage.py seed_legal_dev
 
 e2e:
 > $(MAKE) e2e-legal-seed

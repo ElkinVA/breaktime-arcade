@@ -288,8 +288,9 @@
   step-up, CSRF, audit, published immutability, language coverage,
   settings mismatch indicator.
 - `tests/integration/test_seo_sitemap.py` — legal entries; draft excluded.
-- `tests/e2e/test_legal_e2e.py` — браузерное открытие EN/RU legal и
-  регистрация при наличии test-only seed.
+- `tests/e2e/test_accounts_e2e.py` — браузерное открытие EN/RU legal и
+  регистрация при наличии test-only seed (отдельный файл не создавался;
+  покрытие реализовано в существующем accounts-E2E).
 - `tests/conftest.py` — фикстура `legal_versions` для существующих
   registration-тестов: `override_settings` версий, публикация документов
   на всех активных языках с явно тестовым текстом; module-level
@@ -300,9 +301,11 @@
 
 ## 10. E2E / CI
 
-- `tests/e2e/legal_fixture.py` — test-only seed (не management command),
-  отказывается работать при `draft`, создаёт явно тестовые переводы на всех
-  активных языках и публикует версии из настроек.
+- `apps/content/management/commands/seed_legal_dev.py` — test-only seed,
+  отказывается работать при `draft` и вне `DEBUG`, создаёт явно тестовые
+  переводы на всех активных языках и публикует версии из настроек. Команда
+  доступна в runtime-образе, поэтому CI-E2E может её вызвать; production
+  `DEBUG=False` блокирует запуск.
 - `Makefile`: `e2e-legal-seed`; `e2e` вызывает seed перед браузерными
   тестами.
 - `.github/workflows/ci.yml`: после `make env` добавляет в сгенерированный
@@ -327,8 +330,9 @@
   `apps/crm/urls.py`, templates `apps/crm/templates/crm/content_legal*.html`
 - `apps/core/sitemap.py`, `templates/partials/footer.html`
 - `config/urls.py`
-- tests/fixtures/conftest/tests; `tests/e2e/legal_fixture.py`,
-  `tests/e2e/test_legal_e2e.py`
+- tests/fixtures/conftest/tests;
+  `apps/content/management/commands/seed_legal_dev.py`,
+  `tests/e2e/test_accounts_e2e.py`
 - `Makefile`, `.github/workflows/ci.yml`, `compose.e2e.yml`,
   `scripts/e2e_isolated.sh`
 - этот план; в конце — статусные документы (NOW/PROJECT_STATUS/BACKLOG).
@@ -425,8 +429,9 @@
   tested); browser legal E2E is placed in `tests/e2e/test_accounts_e2e.py`
   rather than a separate file.
 - Browser E2E and CI on the exact final SHA are reported in the hand-off; CI
-  e2e uses test-only fixture labels and `tests/e2e/legal_fixture.py`, never
-  production legal text.
+  e2e uses test-only fixture labels and
+  `apps/content/management/commands/seed_legal_dev.py`, never production legal
+  text.
 
 **Plan deviations:** actual content migration depends on `i18n.0021` and the
 swappable auth dependency (not `accounts.0005`); E2E legal checks live in

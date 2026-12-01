@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import pytest
 from django.test import override_settings
-from tests.e2e.legal_fixture import seed
+
+from apps.content.management.commands.seed_legal_dev import seed_legal_documents
 
 
 @pytest.mark.django_db
@@ -11,8 +12,8 @@ from tests.e2e.legal_fixture import seed
     PRIVACY_VERSION="e2e-fixture-privacy-v1",
 )
 def test_e2e_legal_fixture_is_idempotent() -> None:
-    seed()
-    seed()
+    seed_legal_documents()
+    seed_legal_documents()
 
     from apps.content.models import LegalDocumentVersion
 

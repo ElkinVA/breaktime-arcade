@@ -1,25 +1,19 @@
-"""Seed test-only legal documents for browser E2E runs.
+"""Publish explicitly test-only legal fixtures in a development stack.
 
-This script is never a production migration or management command. It refuses
-to run when the owner-controlled settings still contain the reserved ``draft``
-value, and its text is explicitly labelled as fixture data.
+The command is used by browser E2E setup. It refuses to run outside DEBUG and
+refuses the reserved ``draft`` settings value, so it cannot silently create
+legal content in staging or production.
 """
 
 from __future__ import annotations
 
-import os
-import sys
+from typing import Any
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.dev")
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 
-import django  # noqa: E402
-
-django.setup()
-
-from django.conf import settings  # noqa: E402
-
-from apps.content.models import LegalDocument  # noqa: E402
-from apps.content.services.legal import (  # noqa: E402
+from apps.content.models import LegalDocument, LegalDocumentVersion
+from apps.content.services.legal import (
     active_languages,
     create_legal_draft,
     publish_legal_version,
@@ -27,20 +21,17 @@ from apps.content.services.legal import (  # noqa: E402
 )
 
 
-def seed() -> None:
+def seed_legal_documents() -> None:
     versions = {
         "terms": str(settings.TERMS_VERSION or "").strip(),
         "privacy": str(settings.PRIVACY_VERSION or "").strip(),
     }
     if any(not value or value.lower() == "draft" for value in versions.values()):
-        raise SystemExit(
-            "Set TERMS_VERSION and PRIVACY_VERSION to non-draft E2E fixture values "
-            "before running the browser suite."
-        )
+        raise CommandError("Set TERMS_VERSION and PRIVACY_VERSION to non-draft E2E fixture values.")
 
     languages = active_languages()
     if not languages:
-        raise SystemExit("No active languages are seeded.")
+        raise CommandError("No active languages are seeded.")
 
     for code, label in versions.items():
         document, _created = LegalDocument.objects.get_or_create(
@@ -52,7 +43,7 @@ def seed() -> None:
             document.save(update_fields=["is_active", "updated_at"])
 
         existing = document.versions.filter(version=label).first()
-        if existing is not None and existing.status == "published":
+        if existing is not None and existing.status == LegalDocumentVersion.STATUS_PUBLISHED:
             translated = {
                 str(translation.language.code).lower()
                 for translation in existing.translations.all()
@@ -63,12 +54,12 @@ def seed() -> None:
                 if str(language.code).lower() not in translated
             ]
             if missing:
-                raise SystemExit(
+                raise CommandError(
                     f"Published E2E fixture {code} {label} is missing languages: {missing}"
                 )
             continue
         if existing is not None:
-            raise SystemExit(
+            raise CommandError(
                 f"Version {label} already exists for {code} with status {existing.status}."
             )
 
@@ -83,9 +74,13 @@ def seed() -> None:
                 ),
             )
         publish_legal_version(draft)
-        sys.stdout.write(f"Published test-only legal fixture: {code} {label}\n")
 
 
-if __name__ == "__main__":
-    seed()
-    sys.exit(0)
+class Command(BaseCommand):
+    help = "Seed explicitly test-only published Terms/Privacy fixtures (development only)."
+
+    def handle(self, *args: Any, **options: Any) -> None:
+        if not settings.DEBUG:
+            raise CommandError("Refusing to seed test legal content outside DEBUG.")
+        seed_legal_documents()
+        self.stdout.write(self.style.SUCCESS("Test-only legal fixtures published."))
