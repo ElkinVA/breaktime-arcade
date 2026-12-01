@@ -94,6 +94,7 @@ def _ensure_staff_user(login: str, password: str) -> None:
     shell_code = (
         "from apps.accounts.models import User\n"
         "from apps.accounts.services.registration import ensure_profile, register_user\n"
+        "from apps.content.services.legal import issue_registration_snapshot\n"
         f"login = {login!r}\n"
         f"password = {password!r}\n"
         "user = User.objects.filter(login=login).first()\n"
@@ -105,6 +106,7 @@ def _ensure_staff_user(login: str, password: str) -> None:
         "        age_confirmed=True,\n"
         "        terms_accepted=True,\n"
         "        privacy_accepted=True,\n"
+        "        legal_snapshot=issue_registration_snapshot(),\n"
         "    )\n"
         "user.is_staff = True\n"
         "user.is_active = True\n"
@@ -136,6 +138,21 @@ def _ensure_staff_user(login: str, password: str) -> None:
         capture_output=True,
         text=True,
     )
+
+
+def test_legal_pages_open_and_registration_links(page: Page) -> None:
+    page.goto(f"{BASE_URL}/en/legal/terms/", wait_until="domcontentloaded")
+    assert page.locator('[data-testid="legal-page"]').count() == 1
+    assert "Test terms fixture" in page.content()
+    assert "Test-only legal fixture" in page.content()
+
+    page.goto(f"{BASE_URL}/ru/legal/terms/", wait_until="domcontentloaded")
+    assert page.locator('[data-testid="legal-page"]').count() == 1
+    assert "Test terms fixture (ru)" in page.content()
+
+    page.goto(f"{BASE_URL}/en/auth/register/", wait_until="domcontentloaded")
+    assert page.locator('a[href="/en/legal/terms/"]').count() >= 1
+    assert page.locator('a[href="/en/legal/privacy/"]').count() >= 1
 
 
 def test_registration_profile_password_and_deletion_window(page: Page) -> None:

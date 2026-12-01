@@ -13,7 +13,10 @@ from apps.accounts.models.user import login_validator
 from apps.accounts.services.hibp import HIBPUnavailable, password_is_pwned
 from apps.accounts.services.nickname import nickname_available, normalize_nickname
 from apps.accounts.services.profile import can_change_nickname
-from apps.accounts.services.registration import register_user
+from apps.accounts.services.registration import (
+    STALE_REGISTRATION_FORM_MESSAGE,
+    register_user,
+)
 from apps.i18n.models import Language
 
 
@@ -28,6 +31,11 @@ class RegistrationForm(forms.Form):
     terms_accepted = forms.BooleanField(label="Я принимаю условия")
     privacy_accepted = forms.BooleanField(label="Я принимаю политику конфиденциальности")
     marketing_consent = forms.BooleanField(required=False, label="Хочу получать новости")
+    legal_snapshot = forms.CharField(
+        required=False,
+        max_length=1024,
+        widget=forms.HiddenInput,
+    )
 
     def clean_login(self) -> str:
         value = str(self.cleaned_data["login"]).strip().lower()
@@ -55,6 +63,8 @@ class RegistrationForm(forms.Form):
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean() or {}
+        if not str(cleaned.get("legal_snapshot") or "").strip():
+            self.add_error(None, STALE_REGISTRATION_FORM_MESSAGE)
         password = cleaned.get("password1")
         password2 = cleaned.get("password2")
         login = cleaned.get("login", "")
@@ -94,6 +104,7 @@ class RegistrationForm(forms.Form):
             age_confirmed=bool(self.cleaned_data["age_confirmed"]),
             terms_accepted=bool(self.cleaned_data["terms_accepted"]),
             privacy_accepted=bool(self.cleaned_data["privacy_accepted"]),
+            legal_snapshot=str(self.cleaned_data.get("legal_snapshot") or ""),
             marketing_consent=bool(self.cleaned_data.get("marketing_consent")),
             ip=ip,
         )

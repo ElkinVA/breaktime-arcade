@@ -62,6 +62,7 @@ case "$action" in
             'python games-src/whos_undercover_live/pack.py --output /tmp/whos_undercover_live.zip'
         compose exec -T web python manage.py seed_dev_game /tmp/whos_undercover_live.zip \
             --genre casual --genre-name-en Casual --genre-name-ru Казуальные
+        compose exec -T web python manage.py seed_legal_dev
         ;;
     run)
         COMPOSE_PROJECT_NAME="$PROJECT" \

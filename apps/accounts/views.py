@@ -69,6 +69,7 @@ from apps.accounts.services.rate_limit import (
     release_registration,
     two_factor_attempt,
 )
+from apps.accounts.services.registration import RegistrationStaleFormError
 from apps.accounts.services.tokens import consume_token, invalidate_tokens
 from apps.accounts.services.two_factor import (
     disable_totp,
@@ -80,6 +81,11 @@ from apps.accounts.services.two_factor import (
     verify_owner_recovery_code,
     verify_recovery_code,
     verify_totp,
+)
+from apps.content.services.legal import (
+    LEGAL_GATE_MESSAGE,
+    LegalConfigurationError,
+    issue_registration_snapshot,
 )
 
 logger = logging.getLogger(__name__)
@@ -132,6 +138,17 @@ def register(request: HttpRequest) -> HttpResponse:
     if request.user.is_authenticated:
         return redirect("account:profile")
     form = RegistrationForm(request.POST or None)
+    legal_docs_available = True
+    legal_unavailable_message = ""
+    if request.method != "POST":
+        try:
+            legal_snapshot = issue_registration_snapshot()
+        except LegalConfigurationError:
+            legal_docs_available = False
+            legal_unavailable_message = LEGAL_GATE_MESSAGE
+            form = RegistrationForm()
+        else:
+            form = RegistrationForm(initial={"legal_snapshot": legal_snapshot})
     unavailable = False
     if request.method == "POST":
         device = registration_device(
@@ -148,6 +165,14 @@ def register(request: HttpRequest) -> HttpResponse:
             form.language_code = getattr(request, "LANGUAGE_CODE", "en")
             try:
                 user = form.save(ip=_ip(request))
+            except RegistrationStaleFormError as exc:
+                release_registration(device, _ip(request))
+                form.add_error(None, str(exc))
+            except LegalConfigurationError as exc:
+                release_registration(device, _ip(request))
+                legal_docs_available = False
+                legal_unavailable_message = LEGAL_GATE_MESSAGE
+                form.add_error(None, str(exc))
             except (ValidationError, IntegrityError) as exc:
                 release_registration(device, _ip(request))
                 error = str(exc) if isinstance(exc, ValidationError) else "Аккаунт уже существует."
@@ -172,8 +197,10 @@ def register(request: HttpRequest) -> HttpResponse:
         "accounts/register.html",
         {
             "form": form,
-            "terms_url": settings.LEGAL_TERMS_URL,
-            "privacy_url": settings.LEGAL_PRIVACY_URL,
+            "terms_url": reverse("content:legal", args=["terms"]),
+            "privacy_url": reverse("content:legal", args=["privacy"]),
+            "legal_docs_available": legal_docs_available,
+            "legal_unavailable_message": legal_unavailable_message,
         },
         status=503 if unavailable else 200,
     )

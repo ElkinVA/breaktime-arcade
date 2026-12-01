@@ -13,7 +13,7 @@ from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse
 
 from apps.catalog.models import Game, Genre
-from apps.content.models import ContentPage
+from apps.content.models import ContentPage, LegalDocument
 from apps.i18n.models import Language
 
 FALLBACK_LANGUAGE_CODE = "en"
@@ -103,6 +103,26 @@ def sitemap_language(request: HttpRequest) -> HttpResponse:
         translated_codes = {str(tr.language.code).lower() for tr in page.translations.all()}
         if language_code in translated_codes:
             locations.append(_absolute(f"/{language_code}/pages/{page.slug}/"))
+
+    # Legal documents are indexed only when the current published version has
+    # a translation in this language. Drafts and unpublished notices stay out.
+    legal_documents = (
+        LegalDocument.objects.filter(is_active=True)
+        .prefetch_related("versions__translations__language")
+        .order_by("code")
+    )
+    for document in legal_documents:
+        published = [
+            version for version in document.versions.all() if version.status == "published"
+        ]
+        if not published:
+            continue
+        translated_codes = {
+            str(translation.language.code).lower()
+            for translation in published[0].translations.all()
+        }
+        if language_code in translated_codes:
+            locations.append(_absolute(f"/{language_code}/legal/{document.code}/"))
 
     entries = "".join(f"<url><loc>{escape(location)}</loc></url>" for location in locations)
     body = (

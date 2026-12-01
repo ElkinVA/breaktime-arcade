@@ -332,8 +332,6 @@ def test_missing_translation_key_is_not_rendered() -> None:
     "path",
     [
         "/de/genres/",
-        "/de/legal/terms/",
-        "/de/legal/privacy/",
         "/de/legal/cookies/",
         "/de/account/",
     ],
@@ -343,6 +341,14 @@ def test_portal_does_not_link_to_unimplemented_sections(anon_client: Client, pat
 
     assert response.status_code == 200
     assert f'href="{path}' not in _content(response)
+
+
+@pytest.mark.django_db
+def test_public_footer_links_to_implemented_legal_documents(anon_client: Client) -> None:
+    content = _content(anon_client.get("/de/"))
+
+    assert 'href="/de/legal/terms/"' in content
+    assert 'href="/de/legal/privacy/"' in content
 
 
 @pytest.mark.django_db

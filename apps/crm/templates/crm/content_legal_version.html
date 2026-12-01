@@ -1,0 +1,90 @@
+{% extends "crm/base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block crm_content %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div>
+        <h1 class="text-3xl font-display font-bold font-mono">{{ document.code }} · {{ version.version }}</h1>
+        <p class="text-sm text-muted mt-1" data-testid="crm-legal-version-detail-status">
+            {{ version.get_status_display }}
+            {% if version.effective_date %}· вступает {{ version.effective_date|date:"Y-m-d" }}{% endif %}
+            {% if version.published_at %}· опубликована {{ version.published_at|date:"Y-m-d H:i" }}{% endif %}
+        </p>
+    </div>
+    <div class="flex items-center gap-3">
+        <a href="{% url 'crm:legal_document' document.id %}" class="text-sm text-muted">К документу</a>
+        {% if version.status == "draft" and can_publish %}
+            <form method="post" action="{% url 'crm:legal_version_publish' version.id %}" data-testid="crm-legal-publish-form">
+                {% csrf_token %}
+                <button type="submit" class="px-4 py-2 rounded bg-accent text-bg font-semibold"
+                        data-testid="crm-legal-publish-button">Опубликовать</button>
+            </form>
+        {% endif %}
+    </div>
+</div>
+
+{% if error %}
+    <p class="mb-4 px-4 py-3 rounded border border-text/10 bg-surface text-sm" data-testid="crm-legal-error">{{ error }}</p>
+{% endif %}
+
+{% if version.status == "draft" %}
+    {% if missing_languages %}
+        <p class="mb-4 px-4 py-3 rounded border border-text/10 bg-surface text-sm" data-testid="crm-legal-missing-languages">
+            Для публикации не хватает непустых переводов: {{ missing_languages|join:", " }}.
+        </p>
+    {% else %}
+        <p class="mb-4 px-4 py-3 rounded border border-text/10 bg-surface text-sm" data-testid="crm-legal-coverage-complete">
+            Все активные языки заполнены. Публикация доступна владельцу после step-up.
+        </p>
+    {% endif %}
+{% endif %}
+
+<section class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+    <div class="p-5 bg-surface rounded-card border border-text/10">
+        <h2 class="text-lg font-display font-bold mb-2">Языки версии</h2>
+        <ul class="space-y-2 text-sm">
+            {% for item in coverage %}
+                <li class="flex justify-between gap-3" data-testid="crm-legal-coverage-row">
+                    <a class="text-accent" href="{% url 'crm:legal_version' version.id %}?language={{ item.language.code }}">{{ item.language.code }}</a>
+                    <span class="{% if item.present %}text-accent{% else %}text-muted{% endif %}">
+                        {% if item.present %}заполнен{% else %}нет перевода{% endif %}
+                    </span>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+    <div class="p-5 bg-surface rounded-card border border-text/10">
+        <h2 class="text-lg font-display font-bold mb-2">Предпросмотр</h2>
+        {% if translation %}
+            <div class="prose prose-invert max-w-none mb-3" data-testid="crm-legal-preview-rendered">{{ preview_body|safe }}</div>
+            <pre class="text-xs text-muted whitespace-pre-wrap break-words border-t border-text/10 pt-3" data-testid="crm-legal-preview">{{ translation.body }}</pre>
+        {% else %}
+            <p class="text-sm text-muted" data-testid="crm-legal-preview-empty">Для выбранного языка перевода нет.</p>
+        {% endif %}
+    </div>
+</section>
+
+{% if version.status == "draft" %}
+    <form method="post" class="p-5 bg-surface rounded-card border border-text/10 max-w-3xl"
+          data-testid="crm-legal-translation-form">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <p class="text-sm text-muted mt-3">
+            Текст проходит allowlist-санитизацию. Сохранение перевода требует step-up.
+            Опубликованная версия после публикации неизменяема.
+        </p>
+        <button type="submit" class="mt-4 px-4 py-2 rounded bg-accent text-bg font-semibold"
+                data-testid="crm-legal-translation-submit">Сохранить перевод</button>
+    </form>
+{% else %}
+    <section class="p-5 bg-surface rounded-card border border-text/10 max-w-3xl">
+        <h2 class="text-lg font-display font-bold mb-2">Опубликованный текст (экранирован)</h2>
+        {% if translation %}
+            <pre class="text-sm whitespace-pre-wrap break-words" data-testid="crm-legal-published-body">{{ translation.body }}</pre>
+        {% else %}
+            <p class="text-sm text-muted">Для выбранного языка перевода нет.</p>
+        {% endif %}
+    </section>
+{% endif %}
+{% endblock %}

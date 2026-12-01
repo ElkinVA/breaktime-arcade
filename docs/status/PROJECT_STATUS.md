@@ -6,6 +6,95 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0zd. Signed registration legal snapshot 003 — implemented 2026-12-01
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-LEGAL-CONSENT-FOUNDATION-003` — P1 acceptance-integrity remediation
+  of 002 on `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`; related Draft PR #5, no merge.
+- GET issues a Django TimestampSigner snapshot (format v1, dedicated salt,
+  exact document/version UUIDs and labels, nonce) in one hidden
+  `legal_snapshot`; TTL default 3600 s via
+  `REGISTRATION_LEGAL_SNAPSHOT_MAX_AGE_SECONDS`. POST verifies
+  signature/expiry/strict structure, locks both LegalDocument rows in the
+  existing privacy→terms order, compares signed IDs/labels with the live
+  resolver, and writes only on an exact match. Missing/forged/modified/
+  expired/malformed/stale and current-label-only POSTs create zero rows; the
+  closed gate still renders the safe unavailable panel. All 002 behavior
+  remains.
+- Evidence: targeted **88 passed**; full fresh-DB **1572 collected / 1561
+  passed / 11 skipped / 0 failed / exit 0**; isolated browser E2E accounts
+  **6 passed**; ruff/format 573 files, mypy 417, Django check and
+  `makemigrations --check` clean; no model/migration changes. Independent
+  `code-reviewer` and `security-auditor`: **accept**, no blocker/major.
+- **PR #5 / CI.** Commits pushed to the existing branch; PR head moves
+  automatically. `gh`/GitHub token are absent, so the PR description update
+  could not be performed; CI runs/jobs for the exact SHA are observed through
+  the public API and recorded in the final report.
+- Residuals: stateless token reuse within TTL by design; `SECRET_KEY`
+  compromise remains an emergency; clock step-back can transiently expire
+  forms; 002-era forms fail closed after deploy; rate-slot release on
+  validation failure is pre-existing; no Production Ready claim.
+
+## 0.0zc. Legal consent remediation 002 — implemented 2026-12-01
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-LEGAL-CONSENT-FOUNDATION-002` — P1 remediation of 001 on the same
+  branch `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`; Draft PR, no merge.
+- Registration version pin: GET renders the exact Terms/Privacy labels as
+  hidden fields; POST requires both tokens and revalidates them live under
+  deterministic `LegalDocument` locks; missing/forged/stale fail before any
+  write; acceptance stores exactly the shown labels; a closed gate renders
+  the safe unavailable panel on GET and POST. Marketing/age unchanged.
+- CRM lineage: canonical `crm.0007` equals the PR #3 blob
+  `4fbd33994be6f6ba22f21fd842852d3de8bb976a`; new `crm.0008` adds
+  `content.legal_version_published`; model choices synced; single CRM leaf;
+  PR #3 `e8c88ddc` untouched.
+- Evidence: targeted **44 passed**; full fresh-DB **1555 collected / 1544
+  passed / 11 skipped / 0 failed / exit 0**;
+  ruff/format 571 files, mypy 417, Django check and migrations clean;
+  isolated browser E2E **5 passed**; PR #3 overlay and both-order merge-tree
+  checks clean. Reviews: `code-reviewer` **accept**; `security-auditor`
+  first round **incomplete** (false Python 3.14 PEP 758 syntax blocker plus
+  lineage/gate points answered or fixed), then **accept** on re-review
+  (blocker retracted; only non-blocking residuals).
+- **Draft PR/CI blocker:** no `gh`/GitHub token; branch pushed, no Draft PR
+  and no CI on the final SHA. Owner must open the Draft PR from the compare
+  URL; no merge.
+- Owner inputs still required: Terms/Privacy texts and versions, effective
+  dates, legal reviewer, controller/contact details; no legal text/entity
+  invented; no CookieConsent until non-essential processing exists.
+
+## 0.0zb. Legal consent foundation — implemented 2026-12-01
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-LEGAL-CONSENT-FOUNDATION-001`; branch
+  `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`; Draft PR, no merge.
+- Versioned legal documents with draft/published/archived state, one
+  published version per document, immutable published text (model + PG
+  triggers), owner-only CRM publish (`legal.publish`) with step-up/CSRF and
+  `content.legal_version_published` audit; public pages, legacy redirects,
+  sitemap/footer, fallback badge, explicit unpublished notice.
+- Registration fail-closed on missing/unpublished/draft/mismatched/empty
+  legal documents; exact `UserLegalAcceptance` labels; no rows on failure;
+  marketing consent separate.
+- Evidence: **1548 collected / 1537 passed / 11 skipped / 0 failed / exit 0**
+  full fresh DB; targeted legal/portal 120 passed; ruff/format 535 files;
+  mypy 414; JS 47/47; migrations no changes. Independent code/security
+  reviews **accept**; residual pre-existing step-up throttling and IP-hash
+  items are separate hardening tasks.
+- Browser E2E on isolated `ba-e2e`: **BROWSER_E2E_OK** (EN/RU pages,
+  registration links, real registration) with test-only fixture labels.
+- **Draft PR/CI blocker:** branch pushed, but no `gh`/GitHub token in this
+  environment; owner must open the Draft PR from the compare URL in the
+  final report before CI can run on this SHA. No merge.
+- Owner inputs still required: approved Terms/Privacy (and future
+  Cookie/Rules) texts, versions matching the settings, effective dates,
+  legal reviewer, controller/contact details. No legal text/entity invented;
+  no CookieConsent model until non-essential processing exists.
+
 ## 0.0za. CRM publish integration — completed 2026-11-29
 
 - **Status: COMPLETED (technical); not owner-accepted.**

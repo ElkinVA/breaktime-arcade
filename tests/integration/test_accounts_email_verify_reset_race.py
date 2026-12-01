@@ -35,6 +35,9 @@ from apps.accounts.services.email import password_reset_token_valid
 from apps.accounts.services.rate_limit import ALLOWED
 from apps.accounts.services.registration import register_user
 from apps.accounts.services.tokens import find_token, issue_token
+from apps.content.services.legal import issue_registration_snapshot
+
+pytestmark = pytest.mark.usefixtures("legal_versions")
 
 OLD_PASSWORD = "correct horse battery staple"
 OLD_EMAIL = "race-old@example.com"
@@ -52,6 +55,7 @@ def _make_user(login: str, *, verified: bool) -> User:
         age_confirmed=True,
         terms_accepted=True,
         privacy_accepted=True,
+        legal_snapshot=issue_registration_snapshot(),
     )
     if verified:
         EmailAddress.objects.filter(user=user).update(verified_at=timezone.now())

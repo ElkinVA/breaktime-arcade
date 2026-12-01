@@ -39,6 +39,18 @@ urlpatterns = [
     path("content/pages/", views.content_pages, name="content_pages"),
     path("content/pages/new/", views.content_page_new, name="content_page_new"),
     path("content/pages/<uuid:page_id>/", views.content_page, name="content_page"),
+    path("content/legal/", views.legal_documents, name="legal_documents"),
+    path("content/legal/<uuid:document_id>/", views.legal_document, name="legal_document"),
+    path(
+        "content/legal/versions/<uuid:version_id>/",
+        views.legal_version,
+        name="legal_version",
+    ),
+    path(
+        "content/legal/versions/<uuid:version_id>/publish/",
+        views.legal_version_publish,
+        name="legal_version_publish",
+    ),
     # Жанры и теги (§2.16.2): CRUD, переводы, очередь «требует перевода».
     path("genres/", views.genres_list, name="genres"),
     path("genres/new/", views.genre_new, name="genre_new"),

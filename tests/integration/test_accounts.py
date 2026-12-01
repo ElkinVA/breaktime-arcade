@@ -35,6 +35,9 @@ from apps.accounts.services.two_factor import (
     verify_totp,
 )
 from apps.accounts.tasks import anonymize_due_accounts
+from apps.content.services.legal import issue_registration_snapshot
+
+pytestmark = pytest.mark.usefixtures("legal_versions")
 
 LOCMEM_CACHES = {
     "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
@@ -77,6 +80,7 @@ def payload(**overrides: object) -> dict[str, object]:
         "age_confirmed": "on",
         "terms_accepted": "on",
         "privacy_accepted": "on",
+        "legal_snapshot": issue_registration_snapshot(),
     }
     data.update(overrides)
     return data

@@ -3212,3 +3212,49 @@ tests: 1056 passed, 8 skipped, exit 0**.
 - **Модели:** реализация — `deepseek-flash[1m]`; review — `code-reviewer`
   (text-only); QA — `qa-engineer`.
 - **Commit:** `b2309a7`; docs-only record follows.
+
+### ARCADE-LEGAL-CONSENT-FOUNDATION-002 — acceptance version pin & CRM 0008 lineage
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** GET регистрации фиксирует точные Terms/Privacy labels в
+  hidden-полях; POST требует оба токена, перепроверяет их live под
+  детерминированными `LegalDocument` locks и отклоняет missing/forged/stale
+  до записи; acceptance хранит показанные и проверенные метки. Закрытый gate
+  показывает safe unavailable panel и на GET, и на POST. `crm.0007`
+  байт-идентичен PR #3 (blob `4fbd33994be6f6ba22f21fd842852d3de8bb976a`),
+  `crm.0008` добавляет `content.legal_version_published`, model choices
+  синхронизированы; PR #3 не изменён.
+- **Проверки:** targeted registration/legal/CRM **44 passed**; full fresh-DB
+  **1555 collected / 1544 passed / 11 skipped / 0 failed / exit 0**;
+  ruff/format 571 files, mypy 417, Django check и
+  makemigrations/migrate-plan clean; isolated browser E2E **5 passed**;
+  PR #3 overlay и merge-tree both orders clean. Reviews: `code-reviewer`
+  **accept**; `security-auditor` **accept** (первый false blocker отозван;
+  остаточные пункты non-blocking).
+- **Остаток:** Draft PR/CI blocked (no gh/token); dev scratch DB retains the
+  old legal 0007 name; owner legal inputs remain.
+- **Модели:** plan — `architect` (Pro); implementation — `deepseek-flash[1m]`;
+  review — `code-reviewer`, `security-auditor` (Pro, text-only).
+- **Commit:** `5f2986c`; docs-only record follows.
+
+### ARCADE-LEGAL-CONSENT-FOUNDATION-003 — signed registration legal snapshot
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** GET выдаёт Django TimestampSigner snapshot v1 (выделенная
+  salt, точные document/version UUID и labels, nonce) в одном hidden
+  `legal_snapshot`; TTL 3600 s. POST проверяет подпись/срок/строгую структуру,
+  блокирует LegalDocument в порядке privacy→terms, повторно резолвит live
+  published versions + settings, сравнивает IDs/labels и пишет только при
+  точном совпадении. Missing/forged/modified/expired/malformed/stale и POST
+  только с текущими labels отклоняются до записи; 002-поведение сохранено.
+- **Проверки:** targeted **88 passed**; full fresh-DB **1572 collected /
+  1561 passed / 11 skipped / 0 failed / exit 0**; isolated browser E2E
+  accounts **6 passed**; ruff/format 573 files, mypy 417, Django check и
+  makemigrations clean; миграций/моделей нет. Reviews: `code-reviewer`
+  **accept**; `security-auditor` **accept** (no blocker/major).
+- **Остаток:** PR #5 description update blocked (no gh/token); CI observed
+  via public API; stateless token reuse within TTL by design; owner legal
+  inputs remain.
+- **Модели:** plan — `architect` (Pro); implementation — `deepseek-flash[1m]`;
+  review — `code-reviewer`, `security-auditor` (Pro, text-only).
+- **Commit:** `7eae488`; docs-only record follows.

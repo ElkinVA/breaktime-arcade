@@ -15,6 +15,9 @@ services:
       CSRF_TRUSTED_ORIGINS: https://portal.test:8543
       BA_GAMES_FRAME_SRC: https://*.games.test:8543
       DJANGO_ALLOWED_HOSTS: portal.test,localhost,127.0.0.1,web
+      # Test-only fixture versions; legal_fixture.py publishes matching text.
+      TERMS_VERSION: e2e-fixture-terms-v1
+      PRIVACY_VERSION: e2e-fixture-privacy-v1
     ports: !override
       - "127.0.0.1:8001:8000"
 

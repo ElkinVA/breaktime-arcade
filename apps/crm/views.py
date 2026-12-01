@@ -19,7 +19,7 @@ from django.contrib import messages
 from django.contrib.auth import logout as auth_logout
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Q
 from django.http import (
     Http404,
@@ -44,7 +44,20 @@ from apps.analytics.services.aggregates import (
 )
 from apps.analytics.services.exports import AnalyticsExportError, render_export
 from apps.catalog.models import Game, GameVersion, Genre, Tag
-from apps.content.models import ContentPage
+from apps.content.models import (
+    ContentPage,
+    LegalDocument,
+    LegalDocumentVersion,
+)
+from apps.content.services.legal import (
+    LegalValidationError,
+    active_languages,
+    configured_version,
+    create_legal_draft,
+    missing_translation_languages,
+    publish_legal_version,
+    save_legal_translation,
+)
 from apps.content.services.localization import create_translation, update_translation
 from apps.content.services.pages import (
     PageValidationError,
@@ -53,12 +66,15 @@ from apps.content.services.pages import (
     save_page_translation,
     unpublish_page,
 )
+from apps.content.services.sanitize import sanitize_html
 from apps.crm.decorators import role_required, staff_required
 from apps.crm.forms import (
     ContentPageForm,
     ContentPageTranslationForm,
     GenreForm,
     GenreTranslationForm,
+    LegalVersionForm,
+    LegalVersionTranslationForm,
     StepUpForm,
     TagForm,
     TagTranslationForm,
@@ -74,8 +90,10 @@ from apps.crm.permissions import (
     GAMES_IMPORT,
     GAMES_PUBLISH,
     GAMES_VIEW,
+    LEGAL_PUBLISH,
     MODERATION_MANAGE,
     USERS_MANAGE,
+    has_capability,
     role_home_name,
 )
 from apps.crm.services.access import safe_next_path
@@ -1362,6 +1380,262 @@ def content_page(request: HttpRequest, page_id: UUID) -> TemplateResponse | Http
             "is_new": False,
         },
     )
+
+
+# --- Юридические документы (§2.21) ---------------------------------------
+
+
+def _legal_published_version(document: LegalDocument) -> LegalDocumentVersion | None:
+    for version in document.versions.all():
+        if version.status == LegalDocumentVersion.STATUS_PUBLISHED:
+            return version
+    return None
+
+
+def _legal_expected_version(document: LegalDocument) -> str:
+    try:
+        return configured_version(document.code)
+    except LegalValidationError:
+        return ""
+
+
+@role_required(CONTENT_MANAGE)
+@require_GET
+def legal_documents(request: HttpRequest) -> TemplateResponse:
+    """List the seeded legal documents and their current publication state."""
+    documents = list(
+        LegalDocument.objects.prefetch_related("versions__translations__language").order_by("code")
+    )
+    rows: list[dict[str, Any]] = []
+    for document in documents:
+        published = _legal_published_version(document)
+        expected = _legal_expected_version(document)
+        rows.append(
+            {
+                "document": document,
+                "published": published,
+                "expected_version": expected,
+                "settings_match": bool(
+                    published is not None
+                    and expected
+                    and expected.lower() != "draft"
+                    and published.version == expected
+                ),
+                "missing_languages": (
+                    missing_translation_languages(published)
+                    if published is not None
+                    else [language.code for language in active_languages()]
+                ),
+            }
+        )
+    return TemplateResponse(
+        request,
+        "crm/content_legal.html",
+        {
+            "title": "Юридические документы · CRM",
+            "rows": rows,
+        },
+    )
+
+
+@role_required(CONTENT_MANAGE)
+@require_http_methods(["GET", "POST"])
+def legal_document(
+    request: HttpRequest, document_id: UUID
+) -> TemplateResponse | HttpResponseRedirect:
+    """Show one document and create a new draft version."""
+    document = get_object_or_404(LegalDocument, pk=document_id)
+    expected = _legal_expected_version(document)
+    form = LegalVersionForm(
+        request.POST if request.method == "POST" else None,
+        initial={"version": expected if expected.lower() != "draft" else ""},
+    )
+    versions = list(
+        document.versions.select_related("published_by", "created_by")
+        .prefetch_related("translations__language")
+        .order_by("-created_at", "version")
+    )
+    error = ""
+    if request.method == "POST":
+        refused = _content_write_guard(request)
+        if refused is not None:
+            return refused
+        if form.is_valid():
+            try:
+                version = create_legal_draft(
+                    document,
+                    version=str(form.cleaned_data["version"]),
+                    effective_date=form.cleaned_data.get("effective_date"),
+                    actor=_staff_user(request),
+                )
+            except (LegalValidationError, IntegrityError) as exc:
+                error = (
+                    exc.message
+                    if isinstance(exc, LegalValidationError)
+                    else "Такая версия уже существует."
+                )
+                messages.error(request, error)
+            else:
+                messages.success(request, "Черновик версии создан.")
+                return redirect("crm:legal_version", version_id=version.id)
+        else:
+            error = "Проверьте номер версии и дату."
+            messages.error(request, error)
+
+    return TemplateResponse(
+        request,
+        "crm/content_legal_document.html",
+        {
+            "title": f"{document.code} · Юридический документ · CRM",
+            "document": document,
+            "versions": versions,
+            "published": _legal_published_version(document),
+            "expected_version": expected,
+            "form": form,
+            "error": error,
+            "can_publish": has_capability(request.user, LEGAL_PUBLISH),
+        },
+    )
+
+
+@role_required(CONTENT_MANAGE)
+@require_http_methods(["GET", "POST"])
+def legal_version(
+    request: HttpRequest, version_id: UUID
+) -> TemplateResponse | HttpResponseRedirect:
+    """Edit one language translation of a draft legal version."""
+    version = get_object_or_404(
+        LegalDocumentVersion.objects.select_related("document").prefetch_related(
+            "translations__language"
+        ),
+        pk=version_id,
+    )
+    languages = active_languages()
+    translations = list(version.translations.select_related("language"))
+    selected_code = str(request.POST.get("language") or request.GET.get("language") or "").lower()
+    translation = next(
+        (item for item in translations if str(item.language.code).lower() == selected_code),
+        None,
+    )
+    if translation is None and translations:
+        translation = translations[0]
+        selected_code = str(translation.language.code).lower()
+
+    form = LegalVersionTranslationForm(
+        request.POST if request.method == "POST" else None,
+        initial={
+            "language": translation.language_id if translation else None,
+            "title": translation.title if translation else "",
+            "body": translation.body if translation else "",
+        },
+    )
+    error = ""
+    if request.method == "POST":
+        if version.status != LegalDocumentVersion.STATUS_DRAFT:
+            messages.error(request, "Опубликованную версию нельзя изменять.")
+            return redirect("crm:legal_version", version_id=version.id)
+        refused = _content_write_guard(request)
+        if refused is not None:
+            return refused
+        if form.is_valid():
+            try:
+                saved = save_legal_translation(
+                    version,
+                    language=form.cleaned_data["language"],
+                    title=str(form.cleaned_data.get("title") or ""),
+                    body=str(form.cleaned_data.get("body") or ""),
+                )
+            except LegalValidationError as exc:
+                error = exc.message
+                messages.error(request, error)
+            else:
+                messages.success(request, "Перевод версии сохранён.")
+                return redirect(
+                    f"{reverse('crm:legal_version', args=[version.id])}"
+                    f"?language={saved.language.code}"
+                )
+        else:
+            error = "Проверьте поля перевода."
+            messages.error(request, error)
+
+    missing = (
+        missing_translation_languages(version)
+        if version.status == LegalDocumentVersion.STATUS_DRAFT
+        else []
+    )
+    coverage = [
+        {
+            "language": language,
+            "present": any(
+                str(item.language.code).lower() == str(language.code).lower()
+                and bool(item.title.strip())
+                and bool(item.body.strip())
+                for item in translations
+            ),
+        }
+        for language in languages
+    ]
+    return TemplateResponse(
+        request,
+        "crm/content_legal_version.html",
+        {
+            "title": f"{version.document.code} {version.version} · CRM",
+            "version": version,
+            "document": version.document,
+            "form": form,
+            "translation": translation,
+            "preview_body": sanitize_html(translation.body) if translation else "",
+            "translations": translations,
+            "languages": languages,
+            "coverage": coverage,
+            "selected_language": selected_code,
+            "missing_languages": missing,
+            "error": error,
+            "can_publish": has_capability(request.user, LEGAL_PUBLISH),
+        },
+    )
+
+
+@role_required(LEGAL_PUBLISH)
+@require_POST
+def legal_version_publish(request: HttpRequest, version_id: UUID) -> HttpResponseRedirect:
+    """Owner-only publication: step-up, atomic state change and audit."""
+    version = get_object_or_404(
+        LegalDocumentVersion.objects.select_related("document"),
+        pk=version_id,
+    )
+    refused = _content_write_guard(request)
+    if refused is not None:
+        return refused
+
+    try:
+        with transaction.atomic():
+            result = publish_legal_version(version, actor=_staff_user(request))
+            record_audit(
+                actor=_staff_user(request),
+                action=AdminAuditLog.ACTION_LEGAL_VERSION_PUBLISHED,
+                object_type="legal_document_version",
+                object_id=result.version.id,
+                before={
+                    "document_code": result.version.document.code,
+                    "version": result.version.version,
+                    "status": LegalDocumentVersion.STATUS_DRAFT,
+                },
+                after={
+                    "document_code": result.version.document.code,
+                    "version": result.version.version,
+                    "status": LegalDocumentVersion.STATUS_PUBLISHED,
+                    "archived_version": result.archived_version,
+                },
+                ip=request.META.get("REMOTE_ADDR"),
+            )
+    except LegalValidationError as exc:
+        messages.error(request, exc.message)
+    except ValidationError, DatabaseError:
+        messages.error(request, "Не удалось опубликовать версию юридического документа.")
+    else:
+        messages.success(request, f"Версия {result.version.version} опубликована.")
+    return redirect("crm:legal_version", version_id=version.id)
 
 
 # --- Жанры и теги (§2.16.2) ---------------------------------------------

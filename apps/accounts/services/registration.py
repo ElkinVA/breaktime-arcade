@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 from datetime import UTC, datetime
 
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
@@ -17,7 +17,29 @@ from apps.accounts.models import (
     UserProfile,
 )
 from apps.accounts.services.nickname import nickname_skeleton, normalize_nickname
+from apps.content.services.legal import (
+    InvalidRegistrationSnapshot,
+    resolve_registration_versions,
+    verify_registration_snapshot,
+)
 from apps.i18n.models import Language
+
+logger = logging.getLogger(__name__)
+
+STALE_REGISTRATION_FORM_MESSAGE = (
+    "Страница регистрации устарела или форма недействительна. "
+    "Обновите страницу, ознакомьтесь с актуальными документами и отправьте форму ещё раз."
+)
+
+
+class RegistrationStaleFormError(ValidationError):
+    """The submitted form was rendered for a different legal version."""
+
+    def __init__(self) -> None:
+        super().__init__(STALE_REGISTRATION_FORM_MESSAGE)
+
+    def __str__(self) -> str:
+        return STALE_REGISTRATION_FORM_MESSAGE
 
 
 def _ip_hash(ip: str | None) -> str:
@@ -37,6 +59,7 @@ def register_user(
     age_confirmed: bool,
     terms_accepted: bool,
     privacy_accepted: bool,
+    legal_snapshot: str,
     marketing_consent: bool = False,
     ip: str | None = None,
 ) -> User:
@@ -44,6 +67,26 @@ def register_user(
         raise ValidationError("Требуется подтверждение возраста 16+.")
     if not terms_accepted or not privacy_accepted:
         raise ValidationError("Требуется принять условия и политику.")
+
+    # The signed snapshot proves what the server rendered. Verify it before
+    # taking locks; then resolve the live versions under the existing
+    # deterministic document locks and compare the exact entities.
+    try:
+        snapshot = verify_registration_snapshot(legal_snapshot)
+    except InvalidRegistrationSnapshot as exc:
+        logger.warning(
+            "accounts.registration.snapshot_invalid",
+            extra={"reason": exc.reason},
+        )
+        raise RegistrationStaleFormError() from None
+
+    # Lock both document rows before resolving. The lock is held through the
+    # acceptance write, so a concurrent publication cannot move the user to a
+    # version that was not shown when the form was rendered.
+    legal_versions = resolve_registration_versions(for_update=True)
+    if not snapshot.matches(legal_versions):
+        logger.warning("accounts.registration.stale_form")
+        raise RegistrationStaleFormError()
 
     normalized = normalize_nickname(nickname)
     skeleton = nickname_skeleton(normalized)
@@ -75,8 +118,8 @@ def register_user(
         EmailAddress.objects.create(user=user, email=email)
     UserLegalAcceptance.objects.create(
         user=user,
-        terms_version=settings.TERMS_VERSION,
-        privacy_version=settings.PRIVACY_VERSION,
+        terms_version=legal_versions.terms_version,
+        privacy_version=legal_versions.privacy_version,
         ip_hash=_ip_hash(ip),
     )
     return user

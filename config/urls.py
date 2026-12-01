@@ -7,6 +7,7 @@ from django.conf.urls.i18n import i18n_patterns
 from django.conf.urls.static import static
 from django.urls import include, path
 
+from apps.content import views as content_views
 from apps.core import health, sitemap
 from apps.i18n.views import root_redirect
 
@@ -19,6 +20,8 @@ urlpatterns = [
     # SEO: sitemap-index и robots.txt без языкового префикса (§2.19)
     path("sitemap.xml", sitemap.sitemap_index, name="sitemap_index"),
     path("robots.txt", sitemap.robots_txt, name="robots_txt"),
+    # Legacy legal URLs without a language prefix redirect to /<lang>/legal/.
+    path("legal/<slug:slug>/", content_views.legal_legacy_redirect, name="legal_legacy"),
     # Тема
     path("", include("apps.theme.urls")),
     # CRM (без языкового префикса, с защищённым префиксом)

@@ -23,6 +23,8 @@ class AdminAuditLog(models.Model):
     ACTION_STAFF_DEACTIVATED = "staff.deactivated"
     ACTION_GAME_PUBLISHED = "game.published"
     ACTION_GAME_ROLLED_BACK = "game.rolled_back"
+    ACTION_GAME_MANUAL_REVIEWED = "game.manual_reviewed"
+    ACTION_GAME_EPOCH_DECISION = "game.epoch_decision"
     ACTION_RATING_HIDDEN = "rating.hidden"
     ACTION_RATING_RESTORED = "rating.restored"
     ACTION_COMPLAINT_ASSIGNED = "complaint.assigned"
@@ -30,6 +32,7 @@ class AdminAuditLog(models.Model):
     ACTION_COMPLAINT_REJECTED = "complaint.rejected"
     ACTION_TRANSLATION_PUBLISHED = "content.translation_published"
     ACTION_PAGE_PUBLISHED = "content.page_published"
+    ACTION_LEGAL_VERSION_PUBLISHED = "content.legal_version_published"
     ACTION_USER_BLOCKED = "user.blocked"
     ACTION_USER_UNBLOCKED = "user.unblocked"
     ACTION_USER_DELETION_REQUESTED = "user.deletion_requested"
@@ -47,6 +50,8 @@ class AdminAuditLog(models.Model):
         (ACTION_STAFF_DEACTIVATED, "Деактивация сотрудника"),
         (ACTION_GAME_PUBLISHED, "Публикация версии"),
         (ACTION_GAME_ROLLED_BACK, "Откат версии"),
+        (ACTION_GAME_MANUAL_REVIEWED, "Ручная проверка первой версии"),
+        (ACTION_GAME_EPOCH_DECISION, "Решение об эпохе рекордов"),
         (ACTION_RATING_HIDDEN, "Скрытие оценки"),
         (ACTION_RATING_RESTORED, "Восстановление оценки"),
         (ACTION_COMPLAINT_ASSIGNED, "Назначение жалобы"),
@@ -54,6 +59,7 @@ class AdminAuditLog(models.Model):
         (ACTION_COMPLAINT_REJECTED, "Отклонение жалобы"),
         (ACTION_TRANSLATION_PUBLISHED, "Публикация перевода"),
         (ACTION_PAGE_PUBLISHED, "Публикация контентной страницы"),
+        (ACTION_LEGAL_VERSION_PUBLISHED, "Публикация версии юридического документа"),
         (ACTION_USER_BLOCKED, "Блокировка аккаунта"),
         (ACTION_USER_UNBLOCKED, "Разблокировка аккаунта"),
         (ACTION_USER_DELETION_REQUESTED, "Запрос удаления аккаунта"),

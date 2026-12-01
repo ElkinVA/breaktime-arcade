@@ -2,6 +2,111 @@
 
 **Дата:** 2026-11-29
 
+## Signed registration legal snapshot 003 — implemented 2026-12-01
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-LEGAL-CONSENT-FOUNDATION-003` (P1 remediation of 002) on
+  `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`; related Draft PR #5, no merge.
+- Registration no longer trusts client labels. GET issues a Django
+  TimestampSigner snapshot (format v1, salt
+  `ba.registration.legal-snapshot:v1`, exact document/version UUIDs and
+  labels, random nonce, compressed) and renders only the signed token in
+  hidden `legal_snapshot`. TTL is
+  `REGISTRATION_LEGAL_SNAPSHOT_MAX_AGE_SECONDS`, default 3600 s.
+- POST requires the token, verifies signature/expiry/strict structure, then
+  locks both LegalDocument rows in the existing privacy→terms order, resolves
+  the live published versions + owner settings, compares IDs and labels, and
+  writes only on an exact match. Missing/forged/modified/expired/malformed/
+  stale snapshots and current-label-only POSTs fail before any row; the closed
+  gate still renders the safe unavailable panel. Marketing/age/consent and
+  all 002 behavior are unchanged.
+- Evidence: targeted **88 passed**; full fresh-DB **1572 collected / 1561
+  passed / 11 skipped / 0 failed / exit 0** (~20m40s); isolated browser E2E
+  accounts **6 passed**; ruff/format **573 files**, mypy **417**, Django check
+  and `makemigrations --check` clean; no model/migration changes.
+- Reviews: `code-reviewer` **accept** (one PEP 758 style minor, left because
+  `ruff format` enforces it under pinned Python 3.14); `security-auditor`
+  **accept** (no blocker/major; informational minors only).
+- **PR #5 / CI.** Commits are pushed to the existing branch and PR #5 head
+  moves automatically. `gh`/GitHub token are absent, so the PR description
+  could not be updated; CI runs/jobs for the exact SHA are observed via the
+  public API and recorded in the final report.
+- Models: plan — architect (Pro); implementation — deepseek-flash[1m];
+  independent review — code-reviewer and security-auditor (Pro, text-only).
+- Next: owner/ChatGPT review and PR #5 description update; CI evidence is
+  recorded in the 003 report; no merge/base change.
+
+## Legal consent remediation 002 — implemented 2026-12-01
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-LEGAL-CONSENT-FOUNDATION-002` (P1 remediation of 001) on
+  `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001` (base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`); Draft PR, no merge.
+- Registration now pins the exact Terms/Privacy versions rendered by GET into
+  hidden fields, revalidates them against live published documents and owner
+  settings under deterministic `LegalDocument` row locks, rejects
+  missing/forged/stale forms before any write, and stores exactly the shown
+  labels. A closed gate on GET or POST renders the safe unavailable panel;
+  marketing and age behavior are unchanged.
+- CRM lineage: `crm.0007` is byte-identical to PR #3
+  (`4fbd33994be6f6ba22f21fd842852d3de8bb976a`); new `crm.0008` adds
+  `content.legal_version_published`; model choices match; single CRM leaf;
+  PR #3 at `e8c88ddc` is unchanged.
+- Evidence: targeted registration/legal/CRM **44 passed**; full fresh-DB gate
+  **1555 collected / 1544 passed / 11 skipped / 0 failed / exit 0**;
+  ruff/format **571 files**, mypy **417**, Django check
+  and `makemigrations --check` clean; isolated browser E2E **5 passed**. PR #3
+  overlay migration checks and both-order merge-tree are clean.
+- Independent reviews: `code-reviewer` **accept** (two minors fixed in
+  `5f2986c`); `security-auditor` first round **incomplete** — its one claimed
+  syntax blocker is a false positive (valid Python 3.14 PEP 758 `except A,
+  B:` syntax), and the lineage/gate points were answered or fixed. Re-review:
+  `code-reviewer` **accept** (no remaining findings); `security-auditor`
+  **accept** (blocker retracted; only non-blocking residuals recorded).
+- **Draft PR/CI blocker:** `gh`/GitHub token absent; the branch is pushed; no
+  Draft PR was created and no CI ran on the final SHA. The compare URL is not
+  a PR:
+  `https://github.com/ElkinVA/breaktime-arcade/compare/feature/ARCADE-HOME-DISCOVERY-001...fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`.
+- Models: plan — architect (Pro); implementation — deepseek-flash[1m];
+  independent review — code-reviewer and security-auditor (Pro, text-only).
+- Next: owner/ChatGPT review; open the Draft PR and run CI on the exact final
+  SHA; no merge.
+
+## Legal consent foundation — implemented 2026-12-01
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-LEGAL-CONSENT-FOUNDATION-001` on
+  `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001` (base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`), Draft PR to the base branch;
+  no merge.
+- Added versioned Terms/Privacy storage and CRM workflow: draft/published/
+  archived versions, one published per document, immutable published text
+  (model + PostgreSQL triggers), owner-only publish with step-up, CSRF and
+  `content.legal_version_published` audit; public `/<lang>/legal/<slug>/`
+  with canonical/hreflang/sitemap/footer, explicit unpublished notice, and
+  legacy `/legal/terms|privacy/` redirects.
+- Registration now fails closed unless both documents are active and
+  published at the exact non-`draft` versions in `TERMS_VERSION`/
+  `PRIVACY_VERSION` with non-empty text; `UserLegalAcceptance` stores the
+  exact labels and no user/profile/acceptance row is created on failure.
+  Marketing consent remains separate and optional.
+- Targeted legal/portal regression: **120 passed, exit 0**. Full fresh-DB
+  gate: **1548 collected, 1537 passed, 11 skipped, 0 failed, exit 0**.
+  Ruff/format pass (535 files); mypy 414; JS 47/47; migrations no changes.
+  Independent code and security reviews: **accept** (residual pre-existing
+  step-up throttling/IP-hash items and test-only hardening notes).
+- Not created: CookieConsent/Cookie Policy text, legal entity/text/versions.
+  Owner inputs: approved Terms/Privacy texts and versions for all active
+  languages, effective dates/legal reviewer, controller/contact details,
+  Cookie/Rules texts, and the launch coverage decision.
+- Browser E2E on an isolated `ba-e2e` stack: **BROWSER_E2E_OK** (EN/RU legal
+  pages, registration links, real registration through the gate) using
+  test-only fixture labels only.
+- **Draft PR/CI blocker:** the branch is pushed, but `gh`/GitHub token are
+  absent in this environment. Open the Draft PR from the compare URL in the
+  final report so CI can run; no merge.
+
 ## CRM publish integration — completed 2026-11-29
 
 - **Status: COMPLETED (technical); not owner-accepted.** `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001`.

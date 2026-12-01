@@ -185,6 +185,9 @@ LOGOUT_REDIRECT_URL = "catalog:home"
 # В dev допускается draft; production должен задать реальные версии.
 TERMS_VERSION = env("TERMS_VERSION", "draft")
 PRIVACY_VERSION = env("PRIVACY_VERSION", "draft")
+REGISTRATION_LEGAL_SNAPSHOT_MAX_AGE_SECONDS = env_int(
+    "REGISTRATION_LEGAL_SNAPSHOT_MAX_AGE_SECONDS", 3600
+)
 LEGAL_TERMS_URL = env("LEGAL_TERMS_URL", "/legal/terms/")
 LEGAL_PRIVACY_URL = env("LEGAL_PRIVACY_URL", "/legal/privacy/")
 TOTP_ISSUER = env("TOTP_ISSUER", "Breaktime Arcade")
