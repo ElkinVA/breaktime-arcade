@@ -91,6 +91,64 @@ def _isolated_zip_quota_state(tmp_path: Path, settings: Any) -> None:
     settings.ZIP_QUOTA_STATE_ROOT = tmp_path / "zip-quota-state"
 
 
+@pytest.fixture
+def legal_versions(db: Any, settings: Any) -> dict[str, Any]:
+    """Publish test-only legal versions for modules that register users.
+
+    The text is explicitly a fixture and is never used by a production
+    migration or deployment. All active languages are filled so the strict
+    publication coverage rule is satisfied.
+    """
+    from django.utils import timezone
+
+    from apps.content.models import (
+        LegalDocument,
+        LegalDocumentVersion,
+        LegalDocumentVersionTranslation,
+    )
+    from apps.i18n.models import Language
+
+    settings.TERMS_VERSION = "fixture-terms-v1"
+    settings.PRIVACY_VERSION = "fixture-privacy-v1"
+    languages = list(Language.objects.filter(is_active=True).order_by("sort_order", "code"))
+    assert languages, "active languages must be seeded"
+
+    versions: dict[str, Any] = {}
+    for code, label in (
+        ("terms", settings.TERMS_VERSION),
+        ("privacy", settings.PRIVACY_VERSION),
+    ):
+        document, _ = LegalDocument.objects.get_or_create(
+            code=code,
+            defaults={"is_active": True},
+        )
+        version = document.versions.filter(version=label).first()
+        if version is None:
+            version = LegalDocumentVersion.objects.create(
+                document=document,
+                version=label,
+                status=LegalDocumentVersion.STATUS_DRAFT,
+            )
+        if version.status == LegalDocumentVersion.STATUS_DRAFT:
+            for language in languages:
+                LegalDocumentVersionTranslation.objects.update_or_create(
+                    version=version,
+                    language=language,
+                    defaults={
+                        "title": f"Test {code} ({language.code})",
+                        "body": (
+                            f"<p>Test-only legal fixture for {code} "
+                            f"({language.code}). Not a legal document.</p>"
+                        ),
+                    },
+                )
+            version.status = LegalDocumentVersion.STATUS_PUBLISHED
+            version.published_at = timezone.now()
+            version.save(update_fields=["status", "published_at", "updated_at"])
+        versions[code] = version
+    return versions
+
+
 @pytest.hookimpl(hookwrapper=True, trylast=True)
 def pytest_runtest_teardown(
     item: pytest.Item,

@@ -2,6 +2,36 @@
 
 **Дата:** 2026-11-29
 
+## Legal consent foundation — implemented 2026-12-01
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-LEGAL-CONSENT-FOUNDATION-001` on
+  `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001` (base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`), Draft PR to the base branch;
+  no merge.
+- Added versioned Terms/Privacy storage and CRM workflow: draft/published/
+  archived versions, one published per document, immutable published text
+  (model + PostgreSQL triggers), owner-only publish with step-up, CSRF and
+  `content.legal_version_published` audit; public `/<lang>/legal/<slug>/`
+  with canonical/hreflang/sitemap/footer, explicit unpublished notice, and
+  legacy `/legal/terms|privacy/` redirects.
+- Registration now fails closed unless both documents are active and
+  published at the exact non-`draft` versions in `TERMS_VERSION`/
+  `PRIVACY_VERSION` with non-empty text; `UserLegalAcceptance` stores the
+  exact labels and no user/profile/acceptance row is created on failure.
+  Marketing consent remains separate and optional.
+- Targeted legal/portal regression: **120 passed, exit 0**. Full fresh-DB
+  gate: **1548 collected, 1537 passed, 11 skipped, 0 failed, exit 0**.
+  Ruff/format pass (535 files); mypy 414; JS 47/47; migrations no changes.
+  Independent code and security reviews: **accept** (residual pre-existing
+  step-up throttling/IP-hash items and test-only hardening notes).
+- Not created: CookieConsent/Cookie Policy text, legal entity/text/versions.
+  Owner inputs: approved Terms/Privacy texts and versions for all active
+  languages, effective dates/legal reviewer, controller/contact details,
+  Cookie/Rules texts, and the launch coverage decision.
+- Browser E2E/CI on the exact final SHA: pending push; test-only fixture
+  versions are used only in CI/dev, never production legal text.
+
 ## CRM publish integration — completed 2026-11-29
 
 - **Status: COMPLETED (technical); not owner-accepted.** `ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001`.

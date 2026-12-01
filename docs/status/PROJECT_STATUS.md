@@ -6,6 +6,30 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0zb. Legal consent foundation — implemented 2026-12-01
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-LEGAL-CONSENT-FOUNDATION-001`; branch
+  `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`; Draft PR, no merge.
+- Versioned legal documents with draft/published/archived state, one
+  published version per document, immutable published text (model + PG
+  triggers), owner-only CRM publish (`legal.publish`) with step-up/CSRF and
+  `content.legal_version_published` audit; public pages, legacy redirects,
+  sitemap/footer, fallback badge, explicit unpublished notice.
+- Registration fail-closed on missing/unpublished/draft/mismatched/empty
+  legal documents; exact `UserLegalAcceptance` labels; no rows on failure;
+  marketing consent separate.
+- Evidence: **1548 collected / 1537 passed / 11 skipped / 0 failed / exit 0**
+  full fresh DB; targeted legal/portal 120 passed; ruff/format 535 files;
+  mypy 414; JS 47/47; migrations no changes. Independent code/security
+  reviews **accept**; residual pre-existing step-up throttling and IP-hash
+  items are separate hardening tasks.
+- Owner inputs still required: approved Terms/Privacy (and future
+  Cookie/Rules) texts, versions matching the settings, effective dates,
+  legal reviewer, controller/contact details. No legal text/entity invented;
+  no CookieConsent model until non-essential processing exists.
+
 ## 0.0za. CRM publish integration — completed 2026-11-29
 
 - **Status: COMPLETED (technical); not owner-accepted.**

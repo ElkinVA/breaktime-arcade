@@ -36,6 +36,8 @@ from apps.accounts.services.rate_limit import ALLOWED
 from apps.accounts.services.registration import register_user
 from apps.accounts.services.tokens import find_token, issue_token
 
+pytestmark = pytest.mark.usefixtures("legal_versions")
+
 OLD_PASSWORD = "correct horse battery staple"
 OLD_EMAIL = "race-old@example.com"
 NEW_EMAIL = "race-new@example.com"

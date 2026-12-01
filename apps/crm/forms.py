@@ -183,6 +183,45 @@ class ContentPageTranslationForm(forms.Form):
         language.queryset = Language.objects.filter(is_active=True).order_by("sort_order", "code")
 
 
+class LegalVersionForm(forms.Form):
+    """Create a new draft version of a legal document."""
+
+    version = forms.CharField(
+        max_length=32,
+        label="Версия",
+        widget=forms.TextInput(attrs={"class": _INPUT_CLASS}),
+    )
+    effective_date = forms.DateField(
+        required=False,
+        label="Дата вступления в силу",
+        widget=forms.DateInput(attrs={"type": "date", "class": _INPUT_CLASS}),
+    )
+
+
+class LegalVersionTranslationForm(forms.Form):
+    """Edit one language translation of a legal document draft."""
+
+    language = _ActiveLanguageField()
+    title = forms.CharField(
+        max_length=200,
+        required=False,
+        label="Заголовок",
+        widget=forms.TextInput(attrs={"class": _INPUT_CLASS}),
+    )
+    body = forms.CharField(
+        required=False,
+        strip=False,
+        label="Текст (allowlist HTML)",
+        widget=forms.Textarea(attrs={"rows": 16, "class": _INPUT_CLASS}),
+    )
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        language = self.fields["language"]
+        assert isinstance(language, _ActiveLanguageField)
+        language.queryset = Language.objects.filter(is_active=True).order_by("sort_order", "code")
+
+
 def _active_language_queryset() -> QuerySet[Language]:
     return Language.objects.filter(is_active=True).order_by("sort_order", "code")
 

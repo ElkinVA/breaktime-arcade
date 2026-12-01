@@ -1,0 +1,64 @@
+{% extends "crm/base.html" %}
+
+{% block title %}Юридические документы · CRM{% endblock %}
+
+{% block crm_content %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div>
+        <h1 class="text-3xl font-display font-bold">Юридические документы</h1>
+        <p class="text-sm text-muted mt-1">
+            Terms и Privacy версионируются. Публикация — только владелец, с подтверждением паролем и TOTP.
+        </p>
+    </div>
+</div>
+
+<div class="overflow-x-auto">
+    <table class="w-full text-sm" data-testid="crm-legal-table">
+        <thead>
+            <tr class="text-left border-b border-text/10">
+                <th class="py-2 pr-3">Документ</th>
+                <th class="py-2 pr-3">Опубликовано</th>
+                <th class="py-2 pr-3">Версия в настройках</th>
+                <th class="py-2 pr-3">Языки</th>
+                <th class="py-2"></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+                <tr class="border-b border-text/5" data-testid="crm-legal-row">
+                    <td class="py-2 pr-3 font-mono">{{ row.document.code }}</td>
+                    <td class="py-2 pr-3" data-testid="crm-legal-published">
+                        {% if row.published %}
+                            {{ row.published.version }}
+                        {% else %}
+                            <span class="text-muted">не опубликовано</span>
+                        {% endif %}
+                    </td>
+                    <td class="py-2 pr-3">
+                        <span class="font-mono">{{ row.expected_version|default:"—" }}</span>
+                        {% if row.settings_match %}
+                            <span class="text-accent">совпадает</span>
+                        {% else %}
+                            <span class="text-muted">не совпадает</span>
+                        {% endif %}
+                    </td>
+                    <td class="py-2 pr-3" data-testid="crm-legal-languages">
+                        {% if row.missing_languages %}
+                            нет: {{ row.missing_languages|join:", " }}
+                        {% else %}
+                            все активные языки
+                        {% endif %}
+                    </td>
+                    <td class="py-2 text-right">
+                        <a href="{% url 'crm:legal_document' row.document.id %}" class="text-accent">Открыть</a>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="5" class="py-4 text-muted" data-testid="crm-legal-empty">Документов пока нет.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

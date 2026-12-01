@@ -18,6 +18,12 @@
         <h2 class="text-xl font-display font-bold mb-2">Контентные страницы</h2>
         <p class="text-sm text-muted">Страниц: {{ page_count }}. Санитизированный текст по allowlist, публикация с шагом подтверждения.</p>
     </a>
+    <a href="{% url 'crm:legal_documents' %}"
+       class="p-5 bg-surface rounded-card border border-text/10 hover:border-accent"
+       data-testid="crm-content-legal-link">
+        <h2 class="text-xl font-display font-bold mb-2">Юридические документы</h2>
+        <p class="text-sm text-muted">Terms и Privacy: версии, языки, публикация только владельцем.</p>
+    </a>
 </section>
 
 <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">

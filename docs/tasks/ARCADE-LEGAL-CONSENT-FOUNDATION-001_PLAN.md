@@ -369,3 +369,66 @@
 - Остановиться при необходимости ослабить CSRF/permissions/step-up,
   выдумать юридический текст/лицо/юрисдикцию, использовать `--fake`,
   менять `main`/PR #1–#4 или обходить gate.
+
+## 14. Implementation result (2026-12-01)
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE. Не Production Ready.**
+  Branch `fix/ARCADE-LEGAL-CONSENT-FOUNDATION-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`; Draft PR to the base branch,
+  merge not performed.
+
+- **Actual model:** `LegalDocument` (`content_legal_document`),
+  `LegalDocumentVersion` (`content_legal_document_version`),
+  `LegalDocumentVersionTranslation`
+  (`content_legal_document_version_translation`); status draft/published/
+  archived, partial unique one published per document, label/publication
+  checks, model guards and PG triggers. No `current_version` column: the
+  current version is the single published row. `UserLegalAcceptance` remains
+  unchanged string-based; no second acceptance table and no accounts
+  migration. This avoids a `content ↔ accounts` migration cycle and preserves
+  the existing exact-version contract.
+- **Publish:** document row lock, full active-language coverage, previous
+  version archived in the same transaction, `LEGAL_PUBLISH` owner-only in CRM,
+  `content.legal_version_published` audit in the same transaction. Translation
+  writes lock the version row (`select_for_update` + trigger `FOR KEY SHARE`)
+  so a publish cannot observe a half-reviewed translation. Publish rejects
+  inactive documents.
+- **Registration gate:** resolves both active documents, requires
+  `status=published`, exact non-empty non-`draft` settings labels, matching
+  version strings and at least one non-empty translation. Failure raises a
+  safe `ValidationError` before any write; tests assert zero User/Profile/
+  Acceptance rows. Marketing consent remains separate/optional.
+- **Public:** `/<lang>/legal/terms|privacy/`; legacy `/legal/terms|privacy/`
+  → 302 + `Vary: Accept-Language`; unpublished → 200 notice + noindex +
+  `X-Robots-Tag`; drafts never served; canonical/hreflang/sitemap/footer;
+  allowlist sanitization at write and render.
+- **Not created:** `CookieConsent`, Cookie Policy/Rules textual content,
+  invented legal entity/version/effective date. `apps/content/models/consent.py`
+  remains empty. Owner inputs in §12 remain mandatory.
+
+**Verification:**
+
+- Targeted new legal modules: **120 passed, exit 0** (including concurrent
+  publish race, model/trigger immutability, portal-shell footer regression).
+- Full fresh-DB gate: **1548 collected, 1537 passed, 11 skipped, 0 failed,
+  exit 0**, run duration **25m 38s** (container, `--create-db`).
+- `ruff check` and `ruff format --check`: pass (535 files); `mypy
+  --no-incremental`: pass (414 files); `manage.py check`: no issues;
+  `makemigrations --check --dry-run`: no changes; `migrate --plan`: no
+  planned operations; JS `check:js`/`test:js`: 47 passed.
+- Independent reviews after remediation: `code-reviewer` **accept**;
+  `security-auditor` **accept**. Residual/pre-existing (not fixed in this
+  package): `/crm/step-up/` has no dedicated throttle; unsalted IP hashes in
+  existing account/audit code; direct DB INSERT of a published version is
+  privileged-only (not reachable through CRM/admin); no translation-vs-publish
+  interleaving regression (fix verified by inspect, publish-vs-publish race
+  tested); browser legal E2E is placed in `tests/e2e/test_accounts_e2e.py`
+  rather than a separate file.
+- Browser E2E and CI on the exact final SHA are reported in the hand-off; CI
+  e2e uses test-only fixture labels and `tests/e2e/legal_fixture.py`, never
+  production legal text.
+
+**Plan deviations:** actual content migration depends on `i18n.0021` and the
+swappable auth dependency (not `accounts.0005`); E2E legal checks live in
+`test_accounts_e2e.py`; no separate `test_legal_e2e.py`. These do not change
+the acceptance contract.

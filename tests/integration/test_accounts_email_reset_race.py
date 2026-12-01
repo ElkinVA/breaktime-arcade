@@ -30,6 +30,8 @@ from apps.accounts.services.email import password_reset_token_valid
 from apps.accounts.services.registration import register_user
 from apps.accounts.services.tokens import issue_token
 
+pytestmark = pytest.mark.usefixtures("legal_versions")
+
 OLD_PASSWORD = "correct horse battery staple"
 NEW_PASSWORD = "Another strong passphrase 42"
 OLD_EMAIL = "old@example.com"

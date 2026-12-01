@@ -172,8 +172,8 @@ def register(request: HttpRequest) -> HttpResponse:
         "accounts/register.html",
         {
             "form": form,
-            "terms_url": settings.LEGAL_TERMS_URL,
-            "privacy_url": settings.LEGAL_PRIVACY_URL,
+            "terms_url": reverse("content:legal", args=["terms"]),
+            "privacy_url": reverse("content:legal", args=["privacy"]),
         },
         status=503 if unavailable else 200,
     )

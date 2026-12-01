@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime
 
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
@@ -17,6 +16,7 @@ from apps.accounts.models import (
     UserProfile,
 )
 from apps.accounts.services.nickname import nickname_skeleton, normalize_nickname
+from apps.content.services.legal import resolve_registration_versions
 from apps.i18n.models import Language
 
 
@@ -44,6 +44,10 @@ def register_user(
         raise ValidationError("Требуется подтверждение возраста 16+.")
     if not terms_accepted or not privacy_accepted:
         raise ValidationError("Требуется принять условия и политику.")
+
+    # Fail closed before any write: the user may accept only an actually
+    # published version whose label is pinned by the owner-controlled settings.
+    legal_versions = resolve_registration_versions()
 
     normalized = normalize_nickname(nickname)
     skeleton = nickname_skeleton(normalized)
@@ -75,8 +79,8 @@ def register_user(
         EmailAddress.objects.create(user=user, email=email)
     UserLegalAcceptance.objects.create(
         user=user,
-        terms_version=settings.TERMS_VERSION,
-        privacy_version=settings.PRIVACY_VERSION,
+        terms_version=legal_versions.terms_version,
+        privacy_version=legal_versions.privacy_version,
         ip_hash=_ip_hash(ip),
     )
     return user

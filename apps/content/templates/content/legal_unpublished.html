@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ document_label }} — not published — Breaktime Arcade{% endblock %}
+{% block meta %}<meta name="robots" content="noindex,nofollow">{% endblock %}
+{% block content %}
+<article class="max-w-3xl mx-auto px-4 py-10" data-testid="legal-unpublished"
+         data-document="{{ document_code }}">
+    <p class="text-sm text-muted mb-2">
+        <a class="text-accent" href="{% url 'catalog:home' %}">Breaktime Arcade</a>
+    </p>
+    <h1 class="text-3xl md:text-4xl font-display font-bold mb-6">{{ document_label }}</h1>
+    <p class="text-muted" data-testid="legal-unpublished-message">
+        This document has not been published yet. It will appear here after the owner
+        publishes an approved version. Registration remains unavailable until both
+        the Terms and Privacy documents are published.
+    </p>
+</article>
+{% endblock %}

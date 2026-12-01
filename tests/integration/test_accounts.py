@@ -36,6 +36,8 @@ from apps.accounts.services.two_factor import (
 )
 from apps.accounts.tasks import anonymize_due_accounts
 
+pytestmark = pytest.mark.usefixtures("legal_versions")
+
 LOCMEM_CACHES = {
     "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
     "throttle": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},

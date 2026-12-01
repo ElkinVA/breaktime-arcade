@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ seo.title }} — Breaktime Arcade{% endblock %}
+{% block meta %}{% include "partials/seo_meta.html" %}{% endblock %}
+{% block content %}
+<article class="max-w-3xl mx-auto px-4 py-10" data-testid="legal-page" data-document="{{ document_code }}">
+    <p class="text-sm text-muted mb-2">
+        <a class="text-accent" href="{% url 'catalog:home' %}">Breaktime Arcade</a>
+    </p>
+    <h1 class="text-3xl md:text-4xl font-display font-bold mb-3">{{ document_title }}</h1>
+    <p class="text-sm text-muted mb-6" data-testid="legal-version">
+        Version {{ version.version }}
+        {% if version.effective_date %}
+            · Effective {{ version.effective_date|date:"Y-m-d" }}
+        {% else %}
+            · Published {{ version.published_at|date:"Y-m-d" }}
+        {% endif %}
+    </p>
+    {% if fallback_language %}
+        <p class="mb-6 rounded border border-text/10 bg-surface px-4 py-3 text-sm text-muted"
+           data-testid="legal-fallback">
+            This document is not available in {{ requested_language }}; showing the {{ selected_language }} version.
+        </p>
+    {% endif %}
+    <div class="prose prose-invert max-w-none" data-testid="legal-body">
+        {{ document_body|safe }}
+    </div>
+</article>
+{% endblock %}

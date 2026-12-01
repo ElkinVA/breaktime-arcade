@@ -1,0 +1,86 @@
+{% extends "crm/base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block crm_content %}
+<div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div>
+        <h1 class="text-3xl font-display font-bold font-mono">{{ document.code }}</h1>
+        <p class="text-sm text-muted mt-1" data-testid="crm-legal-document-status">
+            {% if published %}
+                Текущая опубликованная версия: {{ published.version }}
+            {% else %}
+                Нет опубликованной версии
+            {% endif %}
+            · в настройках: {{ expected_version|default:"—" }}
+        </p>
+    </div>
+    <a href="{% url 'crm:legal_documents' %}" class="text-sm text-muted">Назад к списку</a>
+</div>
+
+{% if error %}
+    <p class="mb-4 px-4 py-3 rounded border border-text/10 bg-surface text-sm" data-testid="crm-legal-error">{{ error }}</p>
+{% endif %}
+
+<section class="p-5 bg-surface rounded-card border border-text/10 max-w-2xl mb-8">
+    <h2 class="text-lg font-display font-bold mb-3">Новая версия</h2>
+    <form method="post" data-testid="crm-legal-version-new-form">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <p class="text-sm text-muted mt-3">
+            Создание черновика требует step-up. Публикация доступна только владельцу.
+        </p>
+        <button type="submit" class="mt-4 px-4 py-2 rounded bg-accent text-bg font-semibold"
+                data-testid="crm-legal-version-new-submit">Создать черновик</button>
+    </form>
+</section>
+
+<section>
+    <h2 class="text-lg font-display font-bold mb-3">История версий</h2>
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm" data-testid="crm-legal-versions-table">
+            <thead>
+                <tr class="text-left border-b border-text/10">
+                    <th class="py-2 pr-3">Версия</th>
+                    <th class="py-2 pr-3">Статус</th>
+                    <th class="py-2 pr-3">Дата вступления</th>
+                    <th class="py-2 pr-3">Переводы</th>
+                    <th class="py-2"></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in versions %}
+                    <tr class="border-b border-text/5" data-testid="crm-legal-version-row">
+                        <td class="py-2 pr-3 font-mono">{{ item.version }}</td>
+                        <td class="py-2 pr-3" data-testid="crm-legal-version-status">{{ item.get_status_display }}</td>
+                        <td class="py-2 pr-3">{{ item.effective_date|date:"Y-m-d"|default:"—" }}</td>
+                        <td class="py-2 pr-3">
+                            {% for translation in item.translations.all %}
+                                <span class="mr-2">{{ translation.language.code }}</span>
+                            {% empty %}
+                                <span class="text-muted">нет</span>
+                            {% endfor %}
+                        </td>
+                        <td class="py-2 text-right">
+                            <a href="{% url 'crm:legal_version' item.id %}" class="text-accent">
+                                {% if item.status == "draft" %}Редактировать{% else %}Открыть{% endif %}
+                            </a>
+                            {% if item.status == "draft" and can_publish %}
+                                <form method="post" action="{% url 'crm:legal_version_publish' item.id %}" class="inline ml-3"
+                                      data-testid="crm-legal-publish-form">
+                                    {% csrf_token %}
+                                    <button type="submit" class="text-accent" data-testid="crm-legal-publish-button">Опубликовать</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="5" class="py-4 text-muted" data-testid="crm-legal-versions-empty">Версий пока нет.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

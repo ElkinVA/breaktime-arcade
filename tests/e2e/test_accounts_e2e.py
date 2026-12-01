@@ -138,6 +138,21 @@ def _ensure_staff_user(login: str, password: str) -> None:
     )
 
 
+def test_legal_pages_open_and_registration_links(page: Page) -> None:
+    page.goto(f"{BASE_URL}/en/legal/terms/", wait_until="domcontentloaded")
+    assert page.locator('[data-testid="legal-page"]').count() == 1
+    assert "Test terms fixture" in page.content()
+    assert "Test-only legal fixture" in page.content()
+
+    page.goto(f"{BASE_URL}/ru/legal/terms/", wait_until="domcontentloaded")
+    assert page.locator('[data-testid="legal-page"]').count() == 1
+    assert "Test terms fixture (ru)" in page.content()
+
+    page.goto(f"{BASE_URL}/en/auth/register/", wait_until="domcontentloaded")
+    assert page.locator('a[href="/en/legal/terms/"]').count() >= 1
+    assert page.locator('a[href="/en/legal/privacy/"]').count() >= 1
+
+
 def test_registration_profile_password_and_deletion_window(page: Page) -> None:
     login, nickname, email = _identity()
     _register(page, login, nickname, email)
