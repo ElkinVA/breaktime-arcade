@@ -315,7 +315,7 @@ and immutable storage remain separate P0 DR work.
 - **PR #4:** https://github.com/ElkinVA/breaktime-arcade/pull/4 — **OPEN /
   DRAFT**; merge not performed.
 - **Base:** `main` @ `b59cc120dc6abb8978a478535362571d502773f6` (unchanged).
-- **Head at closeout:** `7f3b512e9095d2a19df70dd304d2deda78eb89dd`
+- **Head at implementation closeout:** `7f3b512e9095d2a19df70dd304d2deda78eb89dd`
   (`3912c06` CI fix + empty `7f3b512` retrigger).
 - **GitHub Actions run:** `46601149621` —
   https://github.com/ElkinVA/breaktime-arcade/actions/runs/46601149621
@@ -325,8 +325,18 @@ and immutable storage remain separate P0 DR work.
   - e2e — https://github.com/ElkinVA/breaktime-arcade/actions/runs/46601149621/job/142482372239
   - image — https://github.com/ElkinVA/breaktime-arcade/actions/runs/46601149621/job/142482372757
   - django-next — https://github.com/ElkinVA/breaktime-arcade/actions/runs/46601149621/job/142482372740
+- **Final documentation-closeout head:** `1993b1d6b296cc2e8a320145f532b1c4f0e6c39f`
+  (`44e9807` report closeout + empty `1993b1d` retrigger).
+- **Final closeout run:** `46604334113` —
+  https://github.com/ElkinVA/breaktime-arcade/actions/runs/46604334113
+  — **completed successfully**. All five jobs SUCCESS: **quality, frontend,
+  e2e, image, django-next**.
 - A prior run `46599760884` had quality SUCCESS and a transient image
-  failure; the exact `docker build` command succeeded locally and the
-  retrigger run above is fully green.
+  failure; the exact `docker build` command succeeded locally. The closeout
+  commit `44e9807` then had a transient e2e `make build` failure; retrigger
+  `1993b1d` and run `46604334113` are fully green.
+- Historical sequence preserved: `46599760884` (transient image) →
+  `46601149621` on `7f3b512` (all green) → `44e9807`/`1993b1d` →
+  `46604334113` on `1993b1d` (all green).
 - `ARCADE-BACKUP-TARGET-001` remains **BLOCKED**; this closeout does not claim
   production off-site readiness. Test fakes are not a real provider.
