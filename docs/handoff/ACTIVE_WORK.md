@@ -1,0 +1,92 @@
+# ACTIVE_WORK — Breaktime Arcade
+
+**Назначение:** волатильная точка восстановления: открытые PR, ветки, HEAD,
+CI и owner gates. Обновляется после каждой задачи. Не заменяет
+[PROJECT_MEMORY_GUIDE](PROJECT_MEMORY_GUIDE.md), mandate или GitHub.
+
+**Последняя сверка:** 2026-12-01 (UTC+3).
+**Canonical published base:** `origin/main` @
+`b59cc120dc6abb8978a478535362571d502773f6`.
+**Правило:** перед работой перечитать этот файл и сверить с GitHub API;
+если данные расходятся — действует GitHub/commit, а этот файл помечается
+устаревшим и обновляется.
+
+---
+
+## 1. Открытые PR (по состоянию последней сверки)
+
+| PR | Назначение | Base | Head branch / SHA | State | Последнее evidence |
+|---|---|---|---|---|---|
+| #1 | Platform Integration Baseline follow-up | `main` @ `b59cc12` | `review/platform-integration-baseline-20261128` @ `fb2b45fd` | OPEN / DRAFT | PR body содержит более старый head; локальные проверки в описании, remote CI требует повторной сверки |
+| #2 | Manual handoff governance + project memory | `main` @ `b59cc12` | `docs/BA-GOVERNANCE-CLEAN-PORT-001`; head до memory-коммитов `b212b94` | OPEN / DRAFT | Этот memory-пакет добавляет коммиты поверх `b212b94`; точный head — в GitHub/финальном отчёте. PR description всё ещё описывает 8 файлов/1 коммит и требует owner update (agent не имеет gh/token) |
+| #3 | Publication gate hardening | `feature/ARCADE-HOME-DISCOVERY-001` @ `662e513` | `fix/ARCADE-PUBLISH-GATE-HARDENING-001` @ `db6d3a5` | OPEN / DRAFT | CI run #178 success (5/5), по PR body; перепроверить перед merge |
+| #4 | Encrypted backup / off-site readiness | `main` @ `b59cc12` | `infra/ARCADE-BACKUP-OFFSITE-001-main` @ `1993b1d6` | OPEN / DRAFT | CI run `46604334113` on `1993b1d`: **quality/frontend/e2e/image/django-next success** (docs closeout + retrigger); prior code head `7f3b512` run `46601149621` also 5/5 success. Closeout `44e9807` had transient e2e `make build` failure; retrigger fixed it |
+| — | `main` | — | `b59cc12` | unchanged | Не merged ни один из перечисленных PR |
+
+**Нельзя** считать PR merged/принятым по этому файлу. Merge — только явное
+решение владельца.
+
+## 2. Локальные worktrees/branches (для агента)
+
+- `/home/elkinva/projects/ba` — рабочий checkout; текущая ветка может быть
+  `docs/BA-GOVERNANCE-RESET-001`, не `main`.
+- `/tmp/ba-governance-clean-port-001` — worktree PR #2.
+- `/tmp/ba-backup-offsite-clean-001` — worktree PR #4.
+- `/tmp/ba-backup-offsite-001` — старая continuation-ветка backup (история).
+- `/tmp/ba-prod-comp-001`, `/tmp/ba-publish-gate-fix-001` — отдельные
+  задачи/PR.
+- Локальный `main` (`265fdd9`) на 86 коммитов впереди `origin/main`; это
+  **не** опубликованное состояние и не база для PR без явного решения.
+
+Не удалять worktrees/ветки и не делать reset/clean/stash без owner action.
+
+## 3. Текущий фокус владельца
+
+1. Завершить Breaktime Arcade как публичный продукт.
+2. Подготовить production deploy.
+3. Запустить платформу.
+4. AI HQ expansion отложен; автономный timer/orchestrator не запускать.
+5. Ручной цикл: владелец → ChatGPT → агент → независимая проверка → стоп.
+
+Следующую задачу выбирает владелец/ChatGPT, не агент.
+
+## 4. Owner gates / blockers
+
+- Merge любых PR, production deploy, домены/DNS/TLS, хостинг, секреты.
+- Legal/Privacy/Terms/cookies, DSA/EN 301 549, GDPR; email/S3/CDN/Sentry/
+  платные провайдеры.
+- `ARCADE-BACKUP-TARGET-001`: реальный target/credentials/workload identity,
+  custody/rotation, immutable retention, RPO/RTO, restore-drill window.
+- Draft isolation §4.1, PB `is_public`, retention/сроки, спорные контракты.
+- Продуктовая приёмка игр/App F; production off-site readiness.
+
+## 5. Известные operational residuals
+
+- CI может транзиентно падать на Docker build (`make build`/image); повторный
+  run может быть зелёным. Не менять код без реального failure log.
+- Локальный full E2E может быть red из-за stale published Live Room runtime
+  (`R-059`); не маскировать skip.
+- `.autonomy/evidence/` — локальная/историческая, не GitHub-доступная.
+- GitHub PR descriptions могут отставать от head; источник — commit/CI.
+
+## 6. Как обновлять
+
+После задачи:
+
+1. Обновить таблицу PR (head SHA, CI run, state) по GitHub API.
+2. Добавить/обновить запись в `TASK_HISTORY.md`.
+3. Обновить `PROJECT_STATUS.md`, `BACKLOG.md`, `RISK_REGISTER.md`,
+   `AUDIT_REGISTER.md`, `OWNER_DECISIONS.md` — если задача их меняет.
+4. Указать дату сверки и точный commit, на котором сделаны выводы.
+5. Не удалять исторические строки; заменённое помечать `SUPERSEDED`.
+
+## 7. Команды сверки
+
+```bash
+git fetch origin
+git ls-remote origin refs/heads/main
+git status --short --branch
+git rev-parse HEAD
+curl -s 'https://api.github.com/repos/ElkinVA/breaktime-arcade/pulls?state=open'
+curl -s 'https://api.github.com/repos/ElkinVA/breaktime-arcade/actions/runs?head_sha=<SHA>'
+```
