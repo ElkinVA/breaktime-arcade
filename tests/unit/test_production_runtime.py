@@ -748,6 +748,29 @@ def test_release_refuses_missing_env(tmp_path: Path) -> None:
     assert "compose build" not in _calls(tmp_path)
 
 
+def test_release_requires_explicit_backup_check_flag(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    env_file.write_text(
+        "\n".join(
+            line
+            for line in env_file.read_text().splitlines()
+            if not line.startswith("BA_BACKUP_CHECK_ENABLED=")
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    env_file.chmod(0o600)
+    result = _run_script(
+        "release.sh",
+        ["--check"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "BA_BACKUP_CHECK_ENABLED" in result.stderr
+
+
 def test_release_refuses_dev_domain_and_self_signed_cert(tmp_path: Path) -> None:
     tools = _fake_tools(tmp_path)
     certs = _certs(tmp_path)
@@ -882,6 +905,7 @@ def test_rollback_does_not_require_certs_or_legal_env(tmp_path: Path) -> None:
                 "SSL_KEY=",
                 "GAMES_SSL_CERT=",
                 "GAMES_SSL_KEY=",
+                "BA_BACKUP_CHECK_ENABLED=",
             )
         )
     ]

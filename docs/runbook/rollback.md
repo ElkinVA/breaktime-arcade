@@ -54,7 +54,9 @@ tag|sha|timestamp                                  # newest first
 Без `--confirm` скрипт завершается с кодом 2 и ничего не меняет. С
 `--confirm` он:
 
-1. парсит `.env.production` как данные, проверяет production contract;
+1. парсит `.env.production` как данные, проверяет сокращённый runtime-
+   contract (без TLS-файлов, SMTP и legal labels, которые не нужны для
+   переключения уже работающего приложения);
 2. блокирует state lock и проверяет историю;
 3. проверяет наличие предыдущего image;
 4. выставляет `IMAGE_TAG` предыдущего образа;
@@ -62,7 +64,9 @@ tag|sha|timestamp                                  # newest first
 6. пересобирает static manifest предыдущим образом (без `--clear`);
 7. пересоздаёт только `web`, `worker`, `zip-worker`, `browser-autotest` и
    один `beat` с `--no-deps --force-recreate`;
-8. ждёт health и проверяет `/healthz` и `/readyz`;
+8. ждёт health и проверяет `/healthz` и локализованную главную страницу
+   (`/en/`). `/readyz` намеренно не используется: его backup-readiness gate
+   относится к PR #4 и не должен блокировать аварийный rollback приложения;
 9. только после успеха сдвигает историю: текущий (проблемный) выпуск
    удаляется, предыдущий становится текущим.
 
