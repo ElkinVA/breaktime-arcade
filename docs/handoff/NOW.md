@@ -2,6 +2,25 @@
 
 **Дата:** 2026-12-02
 
+## Production metrics Nginx guard — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / LOCAL TECHNICAL VERIFICATION PASS; DRAFT PR/CI
+  EXTERNALLY BLOCKED; AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PROD-METRICS-NGINX-GUARD-001` stacked on PR #6 exact head
+  `1fd83ff43d405622458d9b1de9df5a64fc962405`; branch
+  `fix/ARCADE-PROD-METRICS-NGINX-GUARD-001`; PR #6 unchanged.
+- Production portal Nginx now returns its own `404` for `/internal/metrics`
+  and `/internal/metrics/...` on both HTTP `8080` and HTTPS `8443`. Ordinary
+  HTTP→HTTPS redirect, HTTPS portal proxying, unknown-Host rejection and
+  game-host isolation are unchanged. No metrics request reaches upstream web.
+- Verification: real Docker HTTP/HTTPS runtime test, `nginx -t`, 85 production
+  runtime tests, full fresh-DB **1562 passed, 21 skipped, exit 0 (1583
+  collected)**, ruff/format/mypy/Django check/migrations clean; independent
+  code and security reviews ACCEPT. No Draft
+  PR/CI: no `gh`/GitHub token; workflow triggers only on PR or `main` push.
+- App-level PR #7 guard, proxy/XFF trust, throttle behavior, `compose.prod.yml`
+  and monitoring overlay were not changed.
+
 ## Production stack integration fix 003 — implemented 2026-12-02
 
 - **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
