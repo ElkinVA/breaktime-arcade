@@ -1,6 +1,34 @@
 # NOW — Breaktime Arcade
 
-**Дата:** 2026-11-29
+**Дата:** 2026-12-02
+
+## Throttle fail-open monitoring foundation — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` on
+  `feat/ARCADE-THROTTLE-FAILOPEN-MONITORING-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`.
+- Added bounded Prometheus counter `ba_throttle_cache_failures_total`
+  (`scope`, normalized `exception_type`, `fail_closed`) from the existing
+  throttle failure hook. Existing fail-open/fail-closed rules, limits,
+  process-local counter, R-074/R-075 policy and PR #3/#4/#5/#6 were not
+  changed.
+- Gunicorn workers share `PROMETHEUS_MULTIPROC_DIR`; the master clears it on
+  full start, worker files are retained across worker restart for cumulative
+  aggregation. `/internal/metrics` is disabled by default and source-CIDR
+  limited; nginx returns public 404. Optional `compose.monitoring.yml` keeps
+  Prometheus off public ports on an internal-only network.
+- Prometheus config and alert rules are filled with temporary technical
+  thresholds. **External notification delivery, Alertmanager/Sentry, on-call
+  and approved SLO remain owner-blocked.**
+- Verification: 25 targeted tests pass; real Gunicorn 2-worker
+  aggregation/worker-restart test pass; `promtool check config` and firing
+  rules pass; full fresh-DB suite 1498 passed/12 skipped/exit 0 (1510
+  collected); real one-off network/Prometheus scrape passed (target up,
+  metric returned, public nginx 404); ruff/format/mypy clean. Independent code
+  review ACCEPT with minors addressed; security review ACCEPT with
+  reservations (F1/F2/F4 and minors addressed, F3 production-template
+  residual). Exact SHA/CI/PR status are in the final task report.
 
 ## CRM publish integration — completed 2026-11-29
 

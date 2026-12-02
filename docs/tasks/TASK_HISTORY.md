@@ -1,8 +1,9 @@
 # TASK_HISTORY — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-29 (Live Room throttling residuals and WSL
-autonomy-unit diagnosis; earlier: CRM browser E2E, accounts browser E2E,
-player start-error i18n, email reset race, trusted sandbox).
+**Дата актуализации:** 2026-12-02 (throttle fail-open monitoring; earlier:
+Live Room throttling residuals and WSL autonomy-unit diagnosis; CRM browser
+E2E, accounts browser E2E, player start-error i18n, email reset race, trusted
+sandbox).
 Хронология подтверждённых работ и аудитов. Запись не является приёмкой.
 Точные даты ранних работ в постоянных файлах не зафиксированы; ниже указано
 «дата не зафиксирована», а не выдуманная дата. Статусы: `COMPLETED`,
@@ -10,6 +11,32 @@ player start-error i18n, email reset race, trusted sandbox).
 `NOT_ACCEPTED`.
 
 ## 1. Записи работ
+
+### ARCADE-THROTTLE-FAILOPEN-MONITORING-001 — throttle failure monitoring foundation
+
+- **ID:** `ARCADE-THROTTLE-FAILOPEN-MONITORING-001`.
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** bounded Prometheus counter
+  `ba_throttle_cache_failures_total` (`scope`, normalized `exception_type`,
+  `fail_closed`) from the existing throttle failure hook; fail-open/
+  fail-closed rules, limits, R-074/R-075 and PR #3/#4/#5/#6 unchanged.
+  Gunicorn multiprocess aggregation; internal-only `/internal/metrics` with
+  source-CIDR guard; public nginx 404; optional internal Prometheus overlay;
+  temporary technical alert rules.
+- **Проверки:** 25 targeted tests; real Gunicorn two-worker aggregation and
+  worker SIGTERM restart cumulative; master-start cleanup test; `promtool
+  check config` and firing rule tests; full fresh-DB suite **1498 passed, 12
+  skipped, exit 0 (1510 collected)**; real one-off Docker network/Prometheus
+  scrape (target up, metric returned, public nginx 404); ruff/format/mypy/
+  Django check/migrations clean.
+- **Остаток:** Alertmanager/Sentry/webhook/email delivery, on-call and
+  approved SLO remain owner-blocked; no production deployment.
+- **Модели:** implementation — `deepseek-flash[1m]`; independent code review
+  and security audit — `deepseek-v4-pro` text-only (code ACCEPT with minors
+  addressed; security ACCEPT with reservations, F1/F2/F4 and minors addressed,
+  F3 production-template residual).
+- **Commit:** code `823062e6467c9e957bd33944e54555230789680c`; docs commit
+  recorded in the final handoff.
 
 ### ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001 (completed 2026-11-29)
 
