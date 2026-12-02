@@ -1,10 +1,29 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-29 (card experience and LR-3 option B;
-product completion mode; Platform Integration Baseline; autonomous timer
-stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
-trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
-auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
+**Дата актуализации:** 2026-12-02 (throttle fail-open monitoring; earlier:
+card experience/LR-3, product completion, CRM browser E2E, trusted sandbox,
+autonomy heartbeat, backup/restore, CI restore).
+
+## 0.0zz. Throttle fail-open monitoring foundation — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-THROTTLE-FAILOPEN-MONITORING-001` on
+  `feat/ARCADE-THROTTLE-FAILOPEN-MONITORING-001`, base `662e5134`.
+- Bounded `ba_throttle_cache_failures_total` labels (`scope`,
+  `exception_type`, `fail_closed`) from the existing throttle failure hook;
+  no fail-open/fail-closed/limit/R-074/R-075 changes. Multiprocess Gunicorn
+  aggregation, internal-only `/internal/metrics`, public nginx 404, optional
+  internal Prometheus overlay, temporary technical alert rules.
+- Verification: 25 targeted tests pass; real Gunicorn 2-worker
+  aggregation/worker-restart test pass; promtool config/firing rules pass;
+  full fresh-DB suite 1498 passed/12 skipped/exit 0 (1510 collected); real
+  one-off network/Prometheus scrape passed (target up, metric returned, public
+  nginx 404); ruff/format/mypy clean. Independent code review ACCEPT with
+  minors addressed; security review ACCEPT with reservations (F1/F2/F4 and
+  minors addressed, F3 production template residual). Exact SHA/CI/PR status
+  are in the final task report.
+- Owner-blocked: Alertmanager/Sentry/webhook/email delivery, on-call, SLO,
+  production staging/deployment.
 
 ## 0.0za. CRM publish integration — completed 2026-11-29
 

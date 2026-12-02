@@ -11,6 +11,17 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## ARCADE-THROTTLE-FAILOPEN-MONITORING-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Экспорт bounded-метрики отказов throttle Redis, внутренний metrics endpoint и Prometheus alert rules |
+| Область | `apps/core/metrics.py`, throttle hook, URL/WSGI, Gunicorn hooks, `compose.monitoring.yml`, `infra/monitoring`, nginx 404, tests; PR #3/#4/#5/#6 не менялись |
+| Итоговый статус | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE / not Production Ready; CODE REVIEW ACCEPT (minors addressed); SECURITY REVIEW ACCEPT with reservations (F1/F2/F4 and minors addressed, F3 production-template residual)** |
+| Доказательства | bounded labels; source-CIDR endpoint disabled by default; early middleware + XFF/X-Real-IP/Forwarded rejection; GET/HEAD only; multiprocess Gunicorn aggregation/worker-restart tests + master-start cleanup test; promtool config/rules; effective Compose merge keeps internal/edge/autotestnet and adds monitoring with no public Prometheus ports; real one-off Docker network/Prometheus scrape (target up, metric returned, public nginx 404); 25 targeted tests; full fresh-DB suite 1498 passed/12 skipped/exit 0 (1510 collected) |
+| Остаётся | Alertmanager/Sentry/webhook/email, on-call/SLO owner inputs; full `compose.monitoring.yml` production/staging deployment; CI/PR unavailable without a write token |
+| Документы | `docs/foundation/ARCADE-THROTTLE-FAILOPEN-MONITORING-001_REPORT.md`, runbook, NOW/status; R-083 |
+
 ## ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001
 
 | Поле | Значение |

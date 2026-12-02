@@ -24,6 +24,7 @@ dependencies = [
     # Production publish gating runs a real browser autotest (BA-PLAT: publish
     # requires a playwright report); the runner must exist in prod images.
     "playwright>=1.49",
+    "prometheus-client>=0.26.0",
 ]
 
 [dependency-groups]
