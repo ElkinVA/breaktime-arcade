@@ -285,7 +285,7 @@ def _fake_tools(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
         """#!/usr/bin/env bash
 printf 'IMAGE_TAG=%s %s\\n' "${IMAGE_TAG:-}" "$*" >> "$FAKE_CALL_LOG"
 if [[ "$*" == "compose version --short" ]]; then printf '5.7.1\\n'; exit 0; fi
-if [[ "$*" == *" ps --status running --services"* ]]; then
+if [[ "$*" == *" ps --status "* && "$*" == *" --services"* ]]; then
   for service in ${FAKE_RUNNING_SERVICES:-}; do printf '%s\\n' "$service"; done
   exit 0
 fi
@@ -1024,6 +1024,31 @@ def test_release_backup_invalid_key_id_rejected(tmp_path: Path) -> None:
     assert "BACKUP_KEY_ID" in result.stderr
 
 
+def test_release_backup_short_passphrase_rejected(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(tmp_path, certs, tools, BACKUP_PASSPHRASE="short")
+    assert result.returncode != 0
+    assert "BACKUP_PASSPHRASE" in result.stderr
+
+
+def test_release_backup_empty_passphrase_file_rejected(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    secret_file = tmp_path / "backup-passphrase"
+    secret_file.write_text("", encoding="utf-8")
+    secret_file.chmod(0o600)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BACKUP_PASSPHRASE="",
+        BACKUP_PASSPHRASE_FILE=str(secret_file),
+    )
+    assert result.returncode != 0
+    assert "BACKUP_PASSPHRASE_FILE" in result.stderr
+
+
 def test_release_backup_passphrase_file_accepted(tmp_path: Path) -> None:
     certs = _certs(tmp_path)
     tools = _fake_tools(tmp_path)
@@ -1218,6 +1243,46 @@ def test_release_success_records_immutable_state(tmp_path: Path) -> None:
     assert ":latest" not in calls and ":dev" not in calls
     assert "--scale beat=1" in calls
     assert f"IMAGE_TAG=sha-{PRODUCT_SHA}" in calls
+
+
+def test_bootstrap_first_release_skips_readyz_gate(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    result = _run_script(
+        "release.sh",
+        ["--bootstrap"],
+        _script_env(tmp_path, certs, env_file, tools, FAKE_CURL_FAIL_ON="/readyz"),
+    )
+    assert result.returncode == 0, result.stderr
+    history = (tmp_path / "state/releases.log").read_text(encoding="utf-8").splitlines()
+    assert len(history) == 1
+    assert history[0].startswith(f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|")
+    assert not (tmp_path / "state/pending-release").exists()
+    calls = _calls(tmp_path)
+    assert "/healthz" in calls
+    assert "/en/" in calls
+    assert "/readyz" not in calls
+
+
+def test_bootstrap_refuses_when_successful_history_exists(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"]
+    state_path = _write_state(tmp_path, history)
+    result = _run_script(
+        "release.sh",
+        ["--bootstrap"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "bootstrap is allowed only" in result.stderr
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+    assert not (tmp_path / "state/pending-release").exists()
+    calls = _calls(tmp_path)
+    assert "compose build" not in calls
+    assert "--force-recreate" not in calls
 
 
 def test_smoke_failure_preserves_previous_state(tmp_path: Path) -> None:

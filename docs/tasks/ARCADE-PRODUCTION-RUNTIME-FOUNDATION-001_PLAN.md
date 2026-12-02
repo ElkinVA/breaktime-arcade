@@ -4,8 +4,8 @@
 **Тип:** P0 / production launch blocker
 **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
-**Code HEAD:** `3ed4f6e` (failed-release recovery remediation `002`; docs-only
-result commit follows).
+**Code HEAD:** `d61ef12` (backup preflight/profile rollback integration fix;
+docs-only result commit follows).
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437` (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Related PRs:** none changed; a new Draft PR is required if GitHub auth permits.
 
@@ -186,6 +186,20 @@ pending targets the saved last-known-good tag (not `history[1]`), clears
 pending only after health, and leaves successful history unchanged; failed
 rollback leaves pending and history unchanged. No automatic DB/schema/data or
 application rollback is performed after a failed migration/switch.
+
+### Stack integration remediation (ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-001)
+
+The release/rollback preflight now validates the PR #4 production backup
+contract: forced encryption/upload/restore-verification and
+`BA_BACKUP_CHECK_ENABLED=True`, non-empty credential-free s3 URI, passphrase or
+regular 0600 non-symlink passphrase file, valid key ID, HTTPS S3 endpoint and
+consistent optional static credentials. `.env.production.example` contains the
+contract. Rollback fails closed before any mutation when `backup` or
+`restore-check` is running, never stops it, and never starts profile services.
+`infra/scripts/profile.sh` launches profile jobs with the current successful
+immutable image tag from protected history. The PR #4 integration drill is
+repeated in a temporary worktree; the three known documentation conflicts
+remain (BACKLOG/PROJECT_STATUS/TASK_HISTORY) and are excluded from code tests.
 
 `docs/runbook/rollback.md` documents the command, confirmation, state,
 health checks, that application rollback is not data rollback, incompatibility

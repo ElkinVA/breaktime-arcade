@@ -4,8 +4,8 @@
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437`
 (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
-**Code HEAD:** `3ed4f6e` (failed-release recovery remediation `002`; docs-only
-result commit follows).
+**Code HEAD:** `d61ef12` (backup preflight and profile rollback safety
+remediation; docs-only result commit follows).
 **Deployment:** none; no real production domain, TLS or server is available.
 GitHub Actions `pull_request` CI is triggered for the Draft PR.
 
@@ -77,6 +77,27 @@ Key design decisions:
   last-known-good image fails recovery explicitly instead of guessing.
 - Fake-Docker tests assert the actual `IMAGE_TAG` exported to the service
   recreation command, not only the state-file text.
+
+### 1b. Stack integration remediation — ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-001
+
+- `release.sh`, `rollback.sh` and `profile.sh` now validate the complete PR #4
+  production backup contract before any build/mutation: forced encryption,
+  upload, restore verification and `BA_BACKUP_CHECK_ENABLED=True`; non-empty
+  credential-free `s3://bucket/prefix`; passphrase or a readable regular
+  0600/non-symlink passphrase file; valid `BACKUP_KEY_ID`; HTTPS
+  `S3_ENDPOINT`; optional static credential pair.
+- `.env.production.example` now contains the full contract and no longer
+  instructs `BA_BACKUP_CHECK_ENABLED=False`.
+- `rollback.sh` fails closed before collectstatic/recreate/pending/history
+  mutation if a `backup` or `restore-check` job is running; it never stops the
+  job and never starts profile services.
+- `infra/scripts/profile.sh` runs `backup`/`restore-check` with the immutable
+  tag from protected successful history, never dev/latest/stale fallback.
+- The PR #4/PR #6 integration drill was repeated from current refs; code and
+  Compose merge cleanly, documentation-conflict files remain the three known
+  registries. Incomplete backup env now fails `release.sh --check` before
+  Docker; complete synthetic contract passes. See
+  `/tmp/ba-integration-drill-002/REPORT.md`.
 
 ## 2. Verification evidence
 

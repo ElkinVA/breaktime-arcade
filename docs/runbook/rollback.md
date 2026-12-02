@@ -91,8 +91,8 @@ timestamp, и очищает устаревший pending, не считая е�
    для переключения уже работающего приложения не требуются);
 2. блокирует state lock, проверяет successful history и pending-state;
 3. **до любых мутаций** проверяет через Compose, что `backup` и
-   `restore-check` не запущены; активный job → fail-closed без остановки
-   job и без изменения state;
+   `restore-check` не находятся в состояниях running/restarting/paused;
+   активный job → fail-closed без остановки job и без изменения state;
 4. определяет target: при неразрешённом pending — `last_known_good` из
    pending; иначе — предыдущий успешный tag из history;
 5. проверяет наличие target image локально;
@@ -129,9 +129,34 @@ immutable tag из protected history и проверяет backup contract:
 
 Обёртка не использует `dev`/`latest`: `IMAGE_TAG` выставляется из
 successful history, image проверяется локально, запускается только выбранный
-profile (`run --rm`). Остановленный profile-контейнер не считается
-доказательством актуального образа; следующий запуск должен идти через
-`profile.sh`, а не через stale Compose container.
+profile (`run --rm`). Обёртка держит release lock на время job (до
+`BACKUP_COMMAND_TIMEOUT_SECONDS`), поэтому concurrent release/rollback ждёт
+или завершается сообщением о занятом lock. Остановленный profile-контейнер
+не считается доказательством актуального образа; следующий запуск должен
+идти через `profile.sh`, а не через stale Compose container.
+
+### 4.2. Первый deployment
+
+На пустом production state (нет successful history) используйте один раз:
+
+```bash
+./infra/scripts/release.sh --bootstrap
+```
+
+`--bootstrap` разрешён только при отсутствии успешных релизов. Он выполняет
+тот же build/migrate/static/start, проверяет `/healthz`, home, static,
+redirect и games-host, но **намеренно не требует `/readyz`**: до первого
+запуска приложения backup ещё не может существовать. Backup contract при
+этом уже обязателен. После bootstrap `/readyz` остаётся fail-closed
+(`backup=missing`); выполните backup/restore через
+`infra/scripts/profile.sh` и owner-provided target, затем проверьте
+`/readyz`. Обычный (не `--bootstrap`) release требует `/readyz` 200.
+
+`--bootstrap` записывает initial successful history, но не означает backup
+readiness и не является Production Ready. Если bootstrap упал после
+переключения сервисов, pending может иметь `last_known_good=none`;
+автоматического возврата нет — требуется incident review и явное решение
+оператора/владельца.
 
 ## 5. Failed release и pending-state
 

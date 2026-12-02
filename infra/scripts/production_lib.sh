@@ -171,6 +171,8 @@ PY
     passphrase_file="${BACKUP_PASSPHRASE_FILE:-}"
     if [[ -n "$passphrase" ]]; then
         reject_placeholder BACKUP_PASSPHRASE
+        (( ${#passphrase} >= 16 && ${#passphrase} <= 1024 )) \
+            || die "BACKUP_PASSPHRASE must contain 16..1024 characters"
     fi
     if [[ -n "$passphrase_file" ]]; then
         reject_placeholder BACKUP_PASSPHRASE_FILE
@@ -178,6 +180,13 @@ PY
             || die "BACKUP_PASSPHRASE_FILE must not be a symlink"
         [[ -f "$passphrase_file" && -r "$passphrase_file" ]] \
             || die "BACKUP_PASSPHRASE_FILE must be a readable regular file"
+        [[ -s "$passphrase_file" ]] \
+            || die "BACKUP_PASSPHRASE_FILE must not be empty"
+        local file_size
+        file_size="$(stat -c '%s' "$passphrase_file" 2>/dev/null || true)"
+        [[ -n "$file_size" ]] || die "cannot inspect BACKUP_PASSPHRASE_FILE size"
+        (( file_size >= 16 && file_size <= 1025 )) \
+            || die "BACKUP_PASSPHRASE_FILE size is outside the allowed range"
         mode="$(stat -c '%a' "$passphrase_file" 2>/dev/null || true)"
         [[ -n "$mode" ]] || die "cannot inspect BACKUP_PASSPHRASE_FILE permissions"
         (( (8#$mode & 077) == 0 )) \
@@ -660,7 +669,7 @@ assert_no_active_profile_jobs() {
     # Do not stop or interrupt a running backup/restore-check job. The
     # operator must wait for completion or stop it explicitly, then rerun.
     local running service
-    running="$(compose ps --status running --services)" \
+    running="$(compose ps --status running --status restarting --status paused --services)" \
         || die "cannot determine active backup/restore-check services"
     for service in backup restore-check; do
         if grep -qx "$service" <<< "$running"; then
@@ -740,7 +749,7 @@ smoke_rollback_health() {
     smoke_check_200 home "$base/en/" "${resolve[@]}"
 }
 
-smoke_all() {
+smoke_common() {
     local ip
     ip="$(smoke_connect_ip)"
     local base_https="https://${PROD_DOMAIN}:${PROD_HTTPS_PORT}"
@@ -749,7 +758,6 @@ smoke_all() {
     local resolve_http=(--resolve "${PROD_DOMAIN}:${PROD_HTTP_PORT}:${ip}")
     local static_path="${SMOKE_STATIC_PATH:-/static/dist/app.css}"
 
-    smoke_health
     smoke_check_200 home "$base_https/en/" "${resolve_https[@]}"
     smoke_check_200 static "$base_https$static_path" "${resolve_https[@]}"
 
@@ -773,4 +781,21 @@ smoke_all() {
     [[ "$games_code" == "404" ]] \
         || die "smoke games-host failed: expected HTTP 404 for the runtime root, got $games_code"
     printf 'smoke: games-host routed HTTP 404\n'
+}
+
+smoke_all() {
+    smoke_health
+    smoke_common
+}
+
+smoke_bootstrap() {
+    # First deployment: no backup can exist before the application is running.
+    # Liveness and routing are checked; /readyz remains fail-closed until the
+    # owner runs a real backup/restore drill through profile.sh.
+    local ip
+    ip="$(smoke_connect_ip)"
+    local base="https://${PROD_DOMAIN}:${PROD_HTTPS_PORT}"
+    local resolve=(--resolve "${PROD_DOMAIN}:${PROD_HTTPS_PORT}:${ip}")
+    smoke_check_200 healthz "$base/healthz" "${resolve[@]}"
+    smoke_common
 }
