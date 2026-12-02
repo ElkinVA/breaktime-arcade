@@ -671,6 +671,7 @@ def test_live_nginx_reresolves_recreated_web_container(tmp_path: Path) -> None:
     certs = _certs(tmp_path)
     template = (ROOT / "infra/nginx/prod.conf.j2").read_text(encoding="utf-8")
     rendered = _renderer().render(template, RENDER_ENV).replace("valid=30s", "valid=2s")
+    assert "valid=2s" in rendered
     config = tmp_path / "prod.conf"
     config.write_text(rendered, encoding="utf-8")
 
