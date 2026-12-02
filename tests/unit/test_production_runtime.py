@@ -371,7 +371,7 @@ def test_production_overlay_contract() -> None:
     assert services["browser-autotest"]["environment"]["BROWSER_AUTOTEST_INSECURE_TLS"] == "false"
     assert services["nginx"]["image"].startswith("nginxinc/nginx-unprivileged:1.29-alpine@sha256:")
     assert services["db"]["image"].startswith("postgres:18@sha256:")
-    assert services["nginx"]["networks"] == ["proxy", "autotestnet"]
+    assert services["nginx"]["networks"] == ["edge", "proxy", "autotestnet"]
     assert services["web"]["networks"]["proxy"]["aliases"] == ["web-proxy"]
     assert services["nginx"]["ports"] == [
         "${PROD_BIND_IP:?PROD_BIND_IP is required}:${PROD_HTTP_PORT:-80}:8080",
@@ -483,7 +483,7 @@ def test_compose_config_does_not_inherit_dev_env(tmp_path: Path) -> None:
     nginx_ports = data["services"]["nginx"]["ports"]
     assert {str(port["target"]) for port in nginx_ports} == {"8080", "8443"}
     assert {str(port["published"]) for port in nginx_ports} == {HTTP_PORT, HTTPS_PORT}
-    assert set(data["services"]["nginx"]["networks"]) == {"proxy", "autotestnet"}
+    assert set(data["services"]["nginx"]["networks"]) == {"edge", "proxy", "autotestnet"}
     assert data["services"]["web"]["networks"]["proxy"]["aliases"] == ["web-proxy"]
     assert "mailpit" not in data["services"]
     assert "X-Forwarded-Proto" in data["services"]["web"]["healthcheck"]["test"][1]

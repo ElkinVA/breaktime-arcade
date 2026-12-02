@@ -85,10 +85,11 @@ services:
     ports: !override
       - "${PROD_BIND_IP:?PROD_BIND_IP is required}:${PROD_HTTP_PORT:-80}:8080"
       - "${PROD_BIND_IP:?PROD_BIND_IP is required}:${PROD_HTTPS_PORT:-443}:8443"
-    # No edge/internal: nginx only speaks to web over the dedicated proxy
-    # network and to the browser runner over autotestnet. Published ports do
-    # not require an edge network.
-    networks: !override [proxy, autotestnet]
+    # Edge is required for Docker published ports (an internal-only network
+    # cannot expose them to the host); proxy carries the deterministic
+    # web-proxy alias; autotestnet reaches the secretless browser runner.
+    # Nginx is never attached to the database/cache `internal` network.
+    networks: !override [edge, proxy, autotestnet]
     volumes:
       - ./infra/nginx/prod.conf:/etc/nginx/nginx.conf:ro
       - ${TLS_CERT_DIR:?TLS_CERT_DIR is required}:/etc/nginx/certs:ro
