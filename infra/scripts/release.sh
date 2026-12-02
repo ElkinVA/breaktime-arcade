@@ -27,7 +27,7 @@ case "${1:-}" in
         ;;
 esac
 
-trap 'printf "FAIL: release aborted; release state was not changed\n" >&2' ERR
+trap 'printf "FAIL: release aborted; no automatic rollback was performed; inspect successful history %s and pending state %s\n" "$STATE_FILE" "$PENDING_FILE" >&2' ERR
 
 parse_env_file
 validate_release_env
@@ -35,6 +35,9 @@ validate_git
 validate_compose_version
 acquire_state_lock
 validate_state
+validate_pending
+assert_no_unresolved_pending
+last_known_good="$(last_successful_release)"
 validate_certs
 render_nginx
 check_nginx
@@ -48,11 +51,21 @@ fi
 build_image
 start_infra
 check_deploy
+
+pending_started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+write_pending "$IMAGE_TAG" "$RELEASE_SHA" "$last_known_good" "pre_migrate" "$pending_started"
+write_pending "$IMAGE_TAG" "$RELEASE_SHA" "$last_known_good" "migrating" "$pending_started"
 migrate_once
+write_pending "$IMAGE_TAG" "$RELEASE_SHA" "$last_known_good" "post_migrate" "$pending_started"
 collect_static
+write_pending "$IMAGE_TAG" "$RELEASE_SHA" "$last_known_good" "switching" "$pending_started"
 start_services
+write_pending "$IMAGE_TAG" "$RELEASE_SHA" "$last_known_good" "post_services" "$pending_started"
 smoke_all
 record_release "$IMAGE_TAG" "$RELEASE_SHA"
+write_pending "$IMAGE_TAG" "$RELEASE_SHA" "$last_known_good" "committed" "$pending_started"
+clear_pending
 
 printf 'release OK: %s (%s)\n' "$IMAGE_TAG" "$RELEASE_SHA"
 printf 'release state: %s\n' "$STATE_FILE"
+printf 'last known good before this release: %s\n' "$last_known_good"

@@ -20,23 +20,32 @@ if [[ "${1:-}" != "--confirm" ]]; then
     exit 2
 fi
 
-trap 'printf "FAIL: rollback aborted; release state was not changed\n" >&2' ERR
+trap 'printf "FAIL: rollback aborted; inspect successful history %s and pending state %s\n" "$STATE_FILE" "$PENDING_FILE" >&2' ERR
 
 parse_env_file
 validate_rollback_env
 validate_compose_version
 acquire_state_lock
 validate_state
+validate_pending
 
-previous_line="$(previous_release)"
-previous_tag="$(release_tag "$previous_line")"
-[[ "$previous_tag" =~ ^sha-[0-9a-f]{40}$ ]] \
-    || die "release state does not contain a valid previous sha-* tag"
+pending_recovery=0
+if reconcile_pending; then
+    target_line="$(previous_release)"
+    target_tag="$(release_tag "$target_line")"
+else
+    pending_recovery=1
+    target_tag="$PENDING_LAST_GOOD"
+    [[ "$target_tag" != "none" ]] \
+        || die "pending release has no last-known-good image; no automatic application return is possible; inspect $PENDING_FILE"
+fi
+[[ "$target_tag" =~ ^sha-[0-9a-f]{40}$ ]] \
+    || die "release state does not contain a valid target sha-* tag"
 
-"$DOCKER_BIN" image inspect "ba/app:$previous_tag" >/dev/null 2>&1 \
-    || die "previous image ba/app:$previous_tag is not present locally; refusing rollback"
+"$DOCKER_BIN" image inspect "ba/app:$target_tag" >/dev/null 2>&1 \
+    || die "target image ba/app:$target_tag is not present locally; refusing rollback"
 
-export IMAGE_TAG="$previous_tag"
+export IMAGE_TAG="$target_tag"
 compose config --quiet
 
 # Rebuild the static manifest with the previous image so hashed asset names
@@ -47,8 +56,13 @@ compose --profile beat up -d --no-deps --force-recreate --wait --wait-timeout 30
     --scale beat=1 web worker zip-worker browser-autotest beat
 
 smoke_rollback_health
-drop_current_release
-
-printf 'rollback OK: application is now %s (previous release)\n' "$previous_tag"
+if (( pending_recovery )); then
+    clear_pending
+    printf 'rollback OK: application is now %s (pending release last-known-good)\n' "$target_tag"
+    printf 'successful release history was not changed; pending state cleared\n'
+else
+    drop_current_release
+    printf 'rollback OK: application is now %s (previous release)\n' "$target_tag"
+fi
 printf 'release state: %s\n' "$STATE_FILE"
 printf 'data, schema and backups were not changed; see docs/runbook/rollback.md\n'

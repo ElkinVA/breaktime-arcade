@@ -25,6 +25,7 @@ yaml = pytest.importorskip("yaml")
 ROOT = Path(__file__).resolve().parents[2]
 PRODUCT_SHA = "0123456789abcdef0123456789abcdef01234567"
 SECOND_SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+THIRD_SHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 PROD_DOMAIN = "portal.breaktime-prod.net"
 GAMES_DOMAIN = "games.breaktime-prod.net"
 HTTPS_PORT = "18443"
@@ -267,9 +268,10 @@ def _fake_tools(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
     _write_exe(
         docker,
         """#!/usr/bin/env bash
-printf '%s\\n' "$*" >> "$FAKE_CALL_LOG"
+printf 'IMAGE_TAG=%s %s\\n' "${IMAGE_TAG:-}" "$*" >> "$FAKE_CALL_LOG"
 if [[ "$*" == "compose version --short" ]]; then printf '5.7.1\\n'; exit 0; fi
 if [[ "$*" == image\\ inspect* && "${FAKE_IMAGE_MISSING:-0}" == "1" ]]; then exit 1; fi
+if [[ -n "${FAKE_DOCKER_FAIL_ON:-}" && "$*" == *"$FAKE_DOCKER_FAIL_ON"* ]]; then exit 1; fi
 exit 0
 """,
     )
@@ -362,6 +364,35 @@ def _write_state(tmp_path: Path, lines: list[str]) -> Path:
     path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
     path.chmod(0o600)
     return path
+
+
+def _write_pending(
+    tmp_path: Path,
+    *,
+    tag: str = f"sha-{PRODUCT_SHA}",
+    sha: str = PRODUCT_SHA,
+    last_good: str = f"sha-{SECOND_SHA}",
+    phase: str = "post_services",
+    started: str = "2026-12-02T00:00:00Z",
+) -> Path:
+    state = tmp_path / "state"
+    state.mkdir(exist_ok=True)
+    path = state / "pending-release"
+    path.write_text(f"{tag}|{sha}|{last_good}|{phase}|{started}\n", encoding="utf-8")
+    path.chmod(0o600)
+    return path
+
+
+def _pending(tmp_path: Path) -> dict[str, str]:
+    path = tmp_path / "state/pending-release"
+    fields = path.read_text(encoding="utf-8").strip().split("|")
+    return {
+        "tag": fields[0],
+        "sha": fields[1],
+        "last_good": fields[2],
+        "phase": fields[3],
+        "started": fields[4],
+    }
 
 
 # --- Compose/YAML contract -------------------------------------------------
@@ -998,12 +1029,14 @@ def test_release_success_records_immutable_state(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     history = (tmp_path / "state/releases.log").read_text(encoding="utf-8").splitlines()
     assert history == [f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|{history[0].split('|')[2]}"]
+    assert not (tmp_path / "state/pending-release").exists()
     calls = _calls(tmp_path)
     assert calls.count("manage.py migrate --noinput") == 1
     assert calls.count("manage.py collectstatic --noinput") == 1
     assert history[0].startswith(f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|")
     assert ":latest" not in calls and ":dev" not in calls
     assert "--scale beat=1" in calls
+    assert f"IMAGE_TAG=sha-{PRODUCT_SHA}" in calls
 
 
 def test_smoke_failure_preserves_previous_state(tmp_path: Path) -> None:
@@ -1023,6 +1056,333 @@ def test_smoke_failure_preserves_previous_state(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert state_path.read_text(encoding="utf-8").strip() == old
     assert "smoke readyz failed" in result.stderr
+    pending = _pending(tmp_path)
+    assert pending["tag"] == f"sha-{PRODUCT_SHA}"
+    assert pending["sha"] == PRODUCT_SHA
+    assert pending["last_good"] == f"sha-{SECOND_SHA}"
+    assert pending["phase"] == "post_services"
+    assert f"sha-{PRODUCT_SHA}" not in state_path.read_text(encoding="utf-8")
+
+
+# --- Pending/failed release recovery --------------------------------------
+
+
+def test_pending_failed_c_keeps_last_known_good_b(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [
+        f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-02T00:00:00Z",
+        f"sha-{THIRD_SHA}|{THIRD_SHA}|2026-11-01T00:00:00Z",
+    ]
+    state_path = _write_state(tmp_path, history)
+    result = _run_script(
+        "release.sh",
+        [],
+        _script_env(tmp_path, certs, env_file, tools, FAKE_CURL_FAIL_ON="/readyz"),
+    )
+    assert result.returncode != 0
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+    pending = _pending(tmp_path)
+    assert pending["tag"] == f"sha-{PRODUCT_SHA}"
+    assert pending["sha"] == PRODUCT_SHA
+    assert pending["last_good"] == f"sha-{SECOND_SHA}"
+    assert pending["phase"] == "post_services"
+    assert f"sha-{PRODUCT_SHA}" not in state_path.read_text(encoding="utf-8")
+
+
+def test_pending_recovery_after_only_one_successful_release(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"]
+    state_path = _write_state(tmp_path, history)
+    failed = _run_script(
+        "release.sh",
+        [],
+        _script_env(tmp_path, certs, env_file, tools, FAKE_CURL_FAIL_ON="/readyz"),
+    )
+    assert failed.returncode != 0
+    assert _pending(tmp_path)["last_good"] == f"sha-{SECOND_SHA}"
+
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode == 0, result.stderr
+    assert not (tmp_path / "state/pending-release").exists()
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+    recreate = next(line for line in _calls(tmp_path).splitlines() if "--force-recreate" in line)
+    assert recreate.startswith(f"IMAGE_TAG=sha-{SECOND_SHA} ")
+
+
+def test_release_failure_before_migrations_does_not_create_pending(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"]
+    state_path = _write_state(tmp_path, history)
+    result = _run_script(
+        "release.sh",
+        [],
+        _script_env(tmp_path, certs, env_file, tools, FAKE_DOCKER_FAIL_ON="check --deploy"),
+    )
+    assert result.returncode != 0
+    assert not (tmp_path / "state/pending-release").exists()
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+    calls = _calls(tmp_path)
+    assert "--force-recreate" not in calls
+    assert "--scale beat=1" not in calls
+
+
+def test_migration_failure_keeps_pending_phase_without_db_rollback(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"]
+    state_path = _write_state(tmp_path, history)
+    result = _run_script(
+        "release.sh",
+        [],
+        _script_env(tmp_path, certs, env_file, tools, FAKE_DOCKER_FAIL_ON="manage.py migrate"),
+    )
+    assert result.returncode != 0
+    pending = _pending(tmp_path)
+    assert pending["phase"] == "migrating"
+    assert pending["last_good"] == f"sha-{SECOND_SHA}"
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+    calls = _calls(tmp_path)
+    assert "manage.py migrate --noinput" in calls
+    assert "pg_restore" not in calls
+    assert "migrate --fake" not in calls
+    assert "--force-recreate" not in calls
+
+
+def test_failure_after_app_services_keeps_pending_and_actual_candidate(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"]
+    state_path = _write_state(tmp_path, history)
+    result = _run_script(
+        "release.sh",
+        [],
+        _script_env(tmp_path, certs, env_file, tools, FAKE_CURL_FAIL_ON="/readyz"),
+    )
+    assert result.returncode != 0
+    assert _pending(tmp_path)["phase"] == "post_services"
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+    up = next(line for line in _calls(tmp_path).splitlines() if "--scale beat=1" in line)
+    assert up.startswith(f"IMAGE_TAG=sha-{PRODUCT_SHA} ")
+
+
+def test_rollback_with_pending_uses_last_known_good_not_history_second(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [
+        f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-02T00:00:00Z",
+        f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-11-01T00:00:00Z",
+    ]
+    state_path = _write_state(tmp_path, history)
+    failed = _run_script(
+        "release.sh",
+        [],
+        _script_env(
+            tmp_path,
+            certs,
+            env_file,
+            tools,
+            FAKE_GIT_SHA=THIRD_SHA,
+            FAKE_CURL_FAIL_ON="/readyz",
+        ),
+    )
+    assert failed.returncode != 0
+    assert _pending(tmp_path)["last_good"] == f"sha-{SECOND_SHA}"
+
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode == 0, result.stderr
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+    calls = _calls(tmp_path)
+    assert f"image inspect ba/app:sha-{SECOND_SHA}" in calls
+    assert f"image inspect ba/app:sha-{PRODUCT_SHA}" not in calls
+    recreate = next(line for line in calls.splitlines() if "--force-recreate" in line)
+    assert recreate.startswith(f"IMAGE_TAG=sha-{SECOND_SHA} ")
+
+
+def test_pending_rollback_clears_marker_only_after_health(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    _write_state(tmp_path, [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"])
+    _write_pending(
+        tmp_path,
+        tag=f"sha-{PRODUCT_SHA}",
+        sha=PRODUCT_SHA,
+        last_good=f"sha-{SECOND_SHA}",
+    )
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode == 0, result.stderr
+    assert not (tmp_path / "state/pending-release").exists()
+    calls = _calls(tmp_path)
+    assert "/healthz" in calls
+    assert "/en/" in calls
+
+
+def test_failed_pending_rollback_preserves_pending_and_history(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"]
+    state_path = _write_state(tmp_path, history)
+    pending_path = _write_pending(
+        tmp_path,
+        tag=f"sha-{PRODUCT_SHA}",
+        sha=PRODUCT_SHA,
+        last_good=f"sha-{SECOND_SHA}",
+    )
+    before = pending_path.read_text(encoding="utf-8")
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools, FAKE_CURL_FAIL_ON="/en/"),
+    )
+    assert result.returncode != 0
+    assert pending_path.read_text(encoding="utf-8") == before
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+
+
+def test_new_release_refuses_unresolved_pending_before_changes(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"]
+    state_path = _write_state(tmp_path, history)
+    pending_path = _write_pending(
+        tmp_path,
+        tag=f"sha-{PRODUCT_SHA}",
+        sha=PRODUCT_SHA,
+        last_good=f"sha-{SECOND_SHA}",
+    )
+    before = pending_path.read_text(encoding="utf-8")
+    result = _run_script(
+        "release.sh",
+        [],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "unresolved pending release" in result.stderr
+    assert pending_path.read_text(encoding="utf-8") == before
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+    calls = _calls(tmp_path)
+    assert "compose build" not in calls
+    assert "--force-recreate" not in calls
+
+
+def test_first_failed_release_without_last_good_refuses_rollback(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    failed = _run_script(
+        "release.sh",
+        [],
+        _script_env(tmp_path, certs, env_file, tools, FAKE_CURL_FAIL_ON="/readyz"),
+    )
+    assert failed.returncode != 0
+    pending = _pending(tmp_path)
+    assert pending["last_good"] == "none"
+    assert pending["phase"] == "post_services"
+    assert not (tmp_path / "state/releases.log").exists()
+
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "no last-known-good" in result.stderr
+    assert (tmp_path / "state/pending-release").exists()
+    assert not (tmp_path / "state/releases.log").exists()
+
+
+def test_interrupted_success_commit_is_reconciled_before_normal_rollback(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [
+        f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T01:00:00Z",
+        f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z",
+    ]
+    state_path = _write_state(tmp_path, history)
+    _write_pending(
+        tmp_path,
+        tag=f"sha-{PRODUCT_SHA}",
+        sha=PRODUCT_SHA,
+        last_good=f"sha-{SECOND_SHA}",
+        phase="post_services",
+        started="2026-12-02T00:00:00Z",
+    )
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode == 0, result.stderr
+    assert not (tmp_path / "state/pending-release").exists()
+    assert state_path.read_text(encoding="utf-8").splitlines() == [
+        f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"
+    ]
+    recreate = next(line for line in _calls(tmp_path).splitlines() if "--force-recreate" in line)
+    assert recreate.startswith(f"IMAGE_TAG=sha-{SECOND_SHA} ")
+
+
+def test_group_readable_pending_state_fails_closed(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    _write_state(tmp_path, [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"])
+    pending_path = _write_pending(
+        tmp_path,
+        tag=f"sha-{PRODUCT_SHA}",
+        sha=PRODUCT_SHA,
+        last_good=f"sha-{SECOND_SHA}",
+    )
+    pending_path.chmod(0o644)
+    result = _run_script(
+        "release.sh",
+        ["--check"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "pending release state must not be group/world readable" in result.stderr
+    assert pending_path.exists()
+
+
+def test_corrupt_pending_state_fails_closed(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    _write_state(tmp_path, [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"])
+    pending_path = tmp_path / "state/pending-release"
+    pending_path.write_text("not-a-valid-pending-state\n", encoding="utf-8")
+    pending_path.chmod(0o600)
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "pending release state is corrupt" in result.stderr
+    assert pending_path.read_text(encoding="utf-8") == "not-a-valid-pending-state\n"
 
 
 def test_rollback_requires_confirmation_before_docker(tmp_path: Path) -> None:
@@ -1156,6 +1516,8 @@ def test_rollback_uses_previous_tag_and_checks_health(tmp_path: Path) -> None:
     assert f"image inspect ba/app:sha-{SECOND_SHA}" in calls
     assert "--force-recreate" in calls
     assert "manage.py collectstatic --noinput" in calls
+    recreate_line = next(line for line in calls.splitlines() if "--force-recreate" in line)
+    assert recreate_line.startswith(f"IMAGE_TAG=sha-{SECOND_SHA} ")
     assert "manage.py migrate" not in calls
     assert "down -v" not in calls
     assert "pg_restore" not in calls

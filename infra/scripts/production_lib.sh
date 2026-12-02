@@ -23,6 +23,7 @@ PYTHON_BIN="${PYTHON_BIN:-python3}"
 OPENSSL_BIN="${OPENSSL_BIN:-openssl}"
 NGINX_IMAGE="nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
 STATE_FILE="$STATE_DIR/releases.log"
+PENDING_FILE="$STATE_DIR/pending-release"
 LOCK_FILE="$STATE_DIR/release.lock"
 declare -A ENV_FROM_FILE=()
 
@@ -462,6 +463,105 @@ release_tag() {
 release_sha() {
     local rest="${1#*|}"
     printf '%s\n' "${rest%%|*}"
+}
+
+release_timestamp() {
+    printf '%s\n' "${1##*|}"
+}
+
+last_successful_release() {
+    read_history
+    if (( ${#HISTORY[@]} == 0 )); then
+        printf 'none\n'
+        return 0
+    fi
+    release_tag "${HISTORY[0]}"
+}
+
+validate_pending() {
+    PENDING_LINE=""
+    PENDING_TAG=""
+    PENDING_SHA=""
+    PENDING_LAST_GOOD=""
+    PENDING_PHASE=""
+    PENDING_STARTED=""
+    [[ -f "$PENDING_FILE" ]] || return 0
+
+    local mode
+    mode="$(stat -c '%a' "$PENDING_FILE" 2>/dev/null || true)"
+    if [[ -n "$mode" ]] && (( (8#$mode & 077) != 0 )); then
+        die "pending release state must not be group/world readable (chmod 600): $PENDING_FILE"
+    fi
+
+    local -a pending_lines=()
+    mapfile -t pending_lines < "$PENDING_FILE" || die "cannot read pending release state $PENDING_FILE"
+    (( ${#pending_lines[@]} == 1 )) || die "pending release state is corrupt: $PENDING_FILE"
+    local line="${pending_lines[0]}"
+    [[ "$line" =~ ^sha-[0-9a-f]{40}\|[0-9a-f]{40}\|(sha-[0-9a-f]{40}|none)\|(pre_migrate|migrating|post_migrate|switching|post_services|committed)\|[0-9T:Z-]+$ ]] \
+        || die "pending release state is corrupt: $PENDING_FILE"
+    IFS='|' read -r PENDING_TAG PENDING_SHA PENDING_LAST_GOOD PENDING_PHASE PENDING_STARTED <<< "$line"
+    [[ "$PENDING_TAG" == "sha-$PENDING_SHA" ]] \
+        || die "pending release tag and SHA do not match: $PENDING_FILE"
+
+    if [[ "$PENDING_LAST_GOOD" != "none" ]]; then
+        read_history
+        local found=0 item
+        for item in "${HISTORY[@]}"; do
+            if [[ "$(release_tag "$item")" == "$PENDING_LAST_GOOD" ]]; then
+                found=1
+                break
+            fi
+        done
+        (( found )) \
+            || die "pending release last-known-good $PENDING_LAST_GOOD is not in successful history"
+    fi
+}
+
+clear_pending() {
+    [[ -f "$PENDING_FILE" ]] || return 0
+    rm -f "$PENDING_FILE" || die "cannot clear pending release state $PENDING_FILE"
+    printf 'pending release state cleared: %s\n' "$PENDING_FILE"
+}
+
+write_pending() {
+    local tag="$1" sha="$2" last_good="$3" phase="$4" started="$5" tmp
+    tmp="$(mktemp "$STATE_DIR/.pending.XXXXXX")" || die "cannot create temporary pending state"
+    chmod 600 "$tmp" || die "cannot protect temporary pending state"
+    printf '%s|%s|%s|%s|%s\n' "$tag" "$sha" "$last_good" "$phase" "$started" > "$tmp" \
+        || die "cannot write pending release state"
+    mv -f "$tmp" "$PENDING_FILE" || die "cannot commit pending release state"
+    chmod 600 "$PENDING_FILE" || true
+}
+
+pending_is_committed() {
+    [[ -n "$PENDING_TAG" ]] || return 1
+    read_history
+    (( ${#HISTORY[@]} > 0 )) || return 1
+    local top="${HISTORY[0]}" top_tag top_sha top_timestamp
+    top_tag="$(release_tag "$top")"
+    top_sha="$(release_sha "$top")"
+    top_timestamp="$(release_timestamp "$top")"
+    [[ "$top_tag" == "$PENDING_TAG" && "$top_sha" == "$PENDING_SHA" ]] || return 1
+    [[ "$top_timestamp" == "$PENDING_STARTED" || "$top_timestamp" > "$PENDING_STARTED" ]]
+}
+
+reconcile_pending() {
+    # Returns 0 when there is no pending release or a committed one was
+    # cleared; returns 1 for an unresolved failed release.
+    [[ -f "$PENDING_FILE" ]] || return 0
+    validate_pending
+    if pending_is_committed; then
+        printf 'pending release %s was already committed; clearing stale marker\n' "$PENDING_TAG" >&2
+        clear_pending
+        return 0
+    fi
+    return 1
+}
+
+assert_no_unresolved_pending() {
+    if ! reconcile_pending; then
+        die "unresolved pending release $PENDING_TAG (phase $PENDING_PHASE, last known good $PENDING_LAST_GOOD); run rollback.sh --confirm or resolve manually"
+    fi
 }
 
 record_release() {
