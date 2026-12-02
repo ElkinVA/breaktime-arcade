@@ -3237,3 +3237,28 @@ tests: 1056 passed, 8 skipped, exit 0**.
 - **Модели:** plan — `architect` (Pro); implementation — `deepseek-flash[1m]`;
   review — `code-reviewer`, `security-auditor` (Pro, text-only).
 - **Commit:** `040f5db`; docs-only record follows.
+
+### ARCADE-PRODUCTION-RUNTIME-FOUNDATION-002 — failed release recovery state
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** защищённый `pending-release` (candidate tag/SHA,
+  last-known-good, timestamp, phase); release отказывает при неразрешённом
+  pending; неуспешный выпуск не попадает в successful history; rollback при
+  pending выбирает last-known-good, очищает marker только после health и не
+  меняет successful history; успешный commit сначала пишет history, затем
+  помечает pending committed и удаляет его; прерванный commit
+  восстанавливается по tag/SHA/timestamp. Автоматического DB/schema/
+  application rollback нет. PR #4 файлы не изменялись.
+- **Проверки:** targeted production **42 passed** host (real compose/nginx/
+  routing/re-resolution), **38 passed + 4 Docker-dependent skips** в
+  контейнере, existing compose **13 passed**, JS **47/47**; full fresh-DB
+  **1550 tests: 1525 passed, 25 skipped, 0 failed/errors, exit 0**; ruff **pass**, mypy **414 files success**,
+  Django check **no issues**, makemigrations **no changes**;
+  reviews **code ACCEPT + security ACCEPT (no blockers/majors; M1/M2
+  addressed)**; CI/PR #6 update **not updated/verified (no gh/API token)**.
+- **Остаток:** нет production server/доменов/TLS/SMTP/S3 и реального
+  deployment; owner inputs обязательны; rollback application-only, миграции
+  могут быть несовместимы.
+- **Модели:** implementation — `deepseek-flash[1m]`; review —
+  `code-reviewer`, `security-auditor` (Pro, text-only).
+- **Commit:** `3ed4f6e` (docs-only record follows).

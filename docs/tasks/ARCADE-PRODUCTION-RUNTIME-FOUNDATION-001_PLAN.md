@@ -4,8 +4,8 @@
 **Тип:** P0 / production launch blocker
 **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
-**Code HEAD:** `040f5db` (implementation and hardening; docs-only result
-commit follows)
+**Code HEAD:** `3ed4f6e` (failed-release recovery remediation `002`; docs-only
+result commit follows).
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437` (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Related PRs:** none changed; a new Draft PR is required if GitHub auth permits.
 
@@ -171,6 +171,22 @@ renderer):
 - never removes volumes, never runs `down -v`, `DROP DATABASE`, `pg_restore`,
   `migrate --fake`, schema rollback or automatic data rollback.
 
+### Failed release recovery (ARCADE-PRODUCTION-RUNTIME-FOUNDATION-002)
+
+The release flow additionally keeps a protected `pending-release` marker
+(0600 in the 0700 state directory) recording candidate tag/SHA, saved
+last-known-good tag, start timestamp and phase (`pre_migrate`, `migrating`,
+`post_migrate`, `switching`, `post_services`, `committed`). It is written
+after build/infra/`check --deploy` and before the first migration attempt;
+preflight/build failures do not create it. Successful history is written only
+after smoke, then pending is marked `committed` and removed. An interrupted
+commit is reconciled by matching the candidate tag/SHA and timestamp in
+history. Unresolved pending blocks a new release before build. Rollback with
+pending targets the saved last-known-good tag (not `history[1]`), clears
+pending only after health, and leaves successful history unchanged; failed
+rollback leaves pending and history unchanged. No automatic DB/schema/data or
+application rollback is performed after a failed migration/switch.
+
 `docs/runbook/rollback.md` documents the command, confirmation, state,
 health checks, that application rollback is not data rollback, incompatibility
 cases (new schema/columns/constraints, destructive or backfilled migrations,
@@ -206,6 +222,19 @@ compose loader:
     checks health, and updates state only on success;
 15. release uses the immutable `sha-<full SHA>` tag, one migration step and
     no `latest`/`dev` release.
+16. failed C after successful A/B keeps pending last-known-good B and leaves C
+    out of successful history;
+17. rollback after a single successful A and failed B targets A;
+18. pre-migration failure creates no pending and no successful tag;
+19. migration failure keeps phase `migrating` and performs no DB rollback;
+20. failure after services keeps phase `post_services` and the candidate tag;
+21. pending rollback uses last-known-good, not `history[1]`;
+22. pending is cleared only after successful health;
+23. failed pending rollback preserves pending and history;
+24. a new release refuses an unresolved pending before build;
+25. normal rollback without pending still uses the previous successful tag;
+26. first failed release without last-known-good refuses automatic return;
+27. interrupted successful-history/pending-clear is reconciled safely.
 
 Tests use fake docker/git/curl executables and temporary state/env/cert
 directories; no production DB or real deployment is touched. Docker-dependent
@@ -236,8 +265,11 @@ GitHub auth exists; otherwise record the exact blocker and do not claim CI.
   with test certs; unknown Hosts rejected and portal/games separated.
 - Release performs strict preflight, immutable tag, single migration,
   collectstatic, start, health/smoke, and state update only on success.
-- Rollback requires confirmation, uses only a saved successful immutable tag,
-  never touches volumes/DB/schema, and verifies health.
+- Failed releases leave an exact protected pending phase, never enter
+  successful history, and are recovered only by explicit operator action.
+- Rollback requires confirmation, uses only a saved successful immutable tag
+  (or pending last-known-good), never touches volumes/DB/schema, and verifies
+  health before clearing pending or changing history.
 - Tests and documentation are complete; owner inputs and the lack of a real
   server/CI (when applicable) are explicit. **Not Production Ready.**
 

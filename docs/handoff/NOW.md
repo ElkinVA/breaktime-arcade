@@ -2,6 +2,32 @@
 
 **Дата:** 2026-12-02
 
+## Failed release recovery — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-RUNTIME-FOUNDATION-002` on the same
+  `infra/ARCADE-PRODUCTION-RUNTIME-001` branch, base `662e5134`; PR #6 stays
+  Draft; no merge.
+- `release.sh` now writes a protected `pending-release` marker (candidate
+  tag/SHA, last-known-good tag, timestamp, phase) after build/infra/check and
+  before migrations. Failed releases never enter successful history; new
+  releases refuse unresolved pending; rollback with pending targets
+  last-known-good instead of `history[1]` and clears pending only after health.
+  Successful history is written first, then pending is marked committed and
+  removed; an interrupted commit is reconciled from history. No automatic DB/
+  schema/application rollback is performed.
+- Verification: targeted production tests **42 passed** on host (including real
+  compose/nginx/routing/re-resolution) and **38 passed + 4 Docker-dependent
+  skips** in the web container; JS **47/47**; full fresh-DB **1550 tests: 1525 passed, 25 skipped, 0 failed/errors, exit 0**;
+  ruff **pass**, mypy **414 files success**, Django check **no issues**,
+  makemigrations **no changes**; independent reviews **code ACCEPT + security
+  ACCEPT (no blockers/majors; M1/M2 addressed)**.
+- GitHub: branch pushed; Draft PR #6 update/CI **not updated/verified (no
+  gh/API token)** because `gh` and a GitHub API token remain absent. Owner
+  infrastructure inputs are unchanged.
+- Models: implementation — deepseek-flash[1m]; independent review —
+  code-reviewer and security-auditor (Pro, text-only).
+
 ## Production runtime foundation — implemented 2026-12-02
 
 - **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**

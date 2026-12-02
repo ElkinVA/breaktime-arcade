@@ -30,25 +30,45 @@ Application rollback не является data rollback.
 
 ```text
 /var/lib/breaktime-arcade/releases/releases.log   # 0600, каталог 0700
-tag|sha|timestamp                                  # newest first
+tag|sha|timestamp                                  # newest first, only successful
 ```
 
+Незавершённый выпуск хранится отдельно:
+
+```text
+/var/lib/breaktime-arcade/releases/pending-release  # 0600, каталог 0700
+tag|sha|last_known_good|phase|started_at
+```
+
+`phase`: `pre_migrate`, `migrating`, `post_migrate`, `switching`,
+`post_services`, `committed`. Pending не попадает в successful history.
+Неразрешённый pending блокирует новый release; rollback при pending выбирает
+`last_known_good` (а не вторую строку истории). Повреждённый pending или
+отсутствующий/несовместимый `last_known_good` — fail-closed.
+
 `RELEASE_STATE_DIR` переопределяет каталог (тесты используют временный).
-История недоступна из Git; секретов не содержит. Rollback использует первую
-строку как текущий выпуск и вторую как предыдущий успешный. Если state
-отсутствует, повреждён или в нём нет предыдущего выпуска, rollback
-отказывается.
+История и pending недоступны из Git; секретов не содержат. Без pending
+rollback использует первую строку истории как текущий выпуск и вторую как
+предыдущий успешный. Если state отсутствует, повреждён или в нём нет
+подходящего выпуска, rollback отказывается.
+
+Запись successful history и очистка pending выполняются последовательно:
+сначала фиксируется успешный tag, затем pending помечается `committed` и
+удаляется. Если процесс прерван между этими шагами, следующий release или
+rollback распознаёт, что candidate уже есть в history с более поздним
+timestamp, и очищает устаревший pending, не считая его failed release.
 
 ## 3. Предусловия
 
 - `.env.production` заполнен и защищён (0600); release preflight проходит.
-- Предыдущий образ `ba/app:sha-<sha>` уже существует локально. Rollback
-  никогда не собирает образ из текущего исходного кода и не подменяет
-  отсутствующий образ.
+- Целевой образ `ba/app:sha-<sha>` (предыдущий успешный или
+  `last_known_good` из pending) уже существует локально. Rollback никогда не
+  собирает образ из текущего исходного кода и не подменяет отсутствующий
+  образ.
 - Стек запущен (nginx, DB, Redis); rollback пересоздаёт только app-сервисы.
   Nginx и TLS-сертификаты не перезапускаются и не валидируются повторно:
   используется уже работающий публичный вход.
-- Понимание, что текущий код мог применить миграции вперёд (см. §5).
+- Понимание, что текущий код мог применить миграции вперёд (см. §5 и §6).
 
 ## 4. Запуск
 
@@ -62,26 +82,68 @@ tag|sha|timestamp                                  # newest first
 1. парсит `.env.production` как данные, проверяет сокращённый runtime-
    contract (без TLS-файлов, SMTP и legal labels, которые не нужны для
    переключения уже работающего приложения);
-2. блокирует state lock и проверяет историю;
-3. проверяет наличие предыдущего image;
-4. выставляет `IMAGE_TAG` предыдущего образа;
-5. проверяет `docker compose config`;
-6. пересобирает static manifest предыдущим образом (без `--clear`);
-7. пересоздаёт только `web`, `worker`, `zip-worker`, `browser-autotest` и
+2. блокирует state lock, проверяет successful history и pending-state;
+3. определяет target: при неразрешённом pending — `last_known_good` из
+   pending; иначе — предыдущий успешный tag из history;
+4. проверяет наличие target image локально;
+5. выставляет `IMAGE_TAG` target-образа;
+6. проверяет `docker compose config`;
+7. пересобирает static manifest target-образом (без `--clear`);
+8. пересоздаёт только `web`, `worker`, `zip-worker`, `browser-autotest` и
    один `beat` с `--no-deps --force-recreate`;
-8. ждёт health и проверяет `/healthz` и локализованную главную страницу
+9. ждёт health и проверяет `/healthz` и локализованную главную страницу
    (`/en/`). `/readyz` намеренно не используется: его backup-readiness gate
    относится к PR #4 и не должен блокировать аварийный rollback приложения;
-9. только после успеха сдвигает историю: текущий (проблемный) выпуск
-   удаляется, предыдущий становится текущим.
+10. только после успешного health: при pending очищает pending и **не
+    меняет successful history**; без pending удаляет текущий проблемный
+    выпуск из history, предыдущий становится текущим.
 
-Если любой шаг не прошёл, state не меняется. Приложение может остаться на
-предыдущем образе, но unhealthy; это требует ручного разбора, а не
+Если любой шаг не прошёл, successful history не меняется; pending при его
+наличии сохраняется для повторной попытки. Приложение может остаться на
+смешанном/предыдущем образе, но unhealthy; это требует ручного разбора, а не
 автоматического отката данных. Сразу после пересоздания `web` возможен
 кратковременный 503, пока nginx не переразрешит `web-proxy` (окно до 30 с);
 state при этом не меняется, повторный запуск rollback безопасен.
 
-## 5. Совместимость с миграциями
+## 5. Failed release и pending-state
+
+`release.sh` создаёт pending-state после build/infra/`check --deploy`, но до
+первой попытки миграции. Фазы означают:
+
+- `pre_migrate` — pending записан, миграция ещё не запускалась;
+- `migrating` — команда миграции запущена; результат может быть частичным;
+- `post_migrate` — миграция завершилась, приложение ещё не переключалось;
+- `switching` — запускается пересоздание application services;
+- `post_services` — новые сервисы уже запускались, идёт smoke;
+- `committed` — успешный tag записан в history, pending ждёт очистки.
+
+При ошибке после начала миграций или переключения сервисов скрипт **не
+запускает автоматический rollback БД, миграций или приложения**. Successful
+history не меняется, pending остаётся с точной фазой. Приложение может уже
+работать на candidate или в смешанном состоянии — не считайте, что оно
+осталось на старой версии.
+
+Для восстановления:
+
+1. Прочитайте pending (`tag`, `last_known_good`, `phase`, `started_at`) и
+   определите, была ли миграция и переключались ли сервисы.
+2. Если схема совместима с `last_known_good`, выполните
+   `./infra/scripts/rollback.sh --confirm`: он выберет именно
+   `last_known_good`, проверит image и health, затем очистит pending без
+   изменения successful history.
+3. Если `last_known_good` отсутствует (первый release), автоматический
+   application return невозможен: rollback откажет. Нужен forward-fix или
+   отдельное решение владельца.
+4. Если миграция несовместима со старым кодом, application rollback
+   запрещён; используйте forward-fix или отдельный backup/restore процесс
+   PR #4.
+
+Если ошибка произошла до миграции и переключения (preflight/build/infra/
+`check --deploy`), pending не создаётся. Если pending повреждён или
+указывает на отсутствующий `last_known_good`, release и rollback
+завершаются fail-closed.
+
+## 6. Совместимость с миграциями
 
 Application rollback не откатывает схему. Возврат на предыдущий образ может
 быть несовместим, если новый выпуск:
@@ -99,7 +161,7 @@ Application rollback не откатывает схему. Возврат на �
 Никогда не используйте `migrate --fake`, `DROP DATABASE`, `pg_restore` или
 удаление volumes как способ «откатить» приложение.
 
-## 6. Связь с PR #4 (backup/restore)
+## 7. Связь с PR #4 (backup/restore)
 
 - `rollback.sh` не вызывает `infra/scripts/restore.sh` и не вызывает
   `pg_restore`.
@@ -111,7 +173,7 @@ Application rollback не откатывает схему. Возврат на �
 - Изменения `compose.yml`, `config/settings/prod.py`, `Dockerfile` и
   `restore.sh` остаются в scope PR #4 и требуют отдельного согласования.
 
-## 7. Ограничения production-проверки
+## 8. Ограничения production-проверки
 
 Реальный DNS, TLS, SMTP, S3/CDN, сервер и ingress не предоставлены. Rollback
 проверен автоматическими тестами с fake docker/curl и локальным nginx, но не

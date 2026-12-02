@@ -1,7 +1,8 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-02 (production runtime foundation, not
-Production Ready; card experience and LR-3 option B; product completion mode;
+**Дата актуализации:** 2026-12-02 (failed release recovery and production
+runtime foundation, not Production Ready; card experience and LR-3 option B;
+product completion mode;
 Platform Integration Baseline; autonomous timer stopped; CRM/accounts browser
 E2E; player start-error i18n; email reset race; trusted sandbox config; owner
 checkpoint/notifications; autonomy heartbeat auth; player submit/restart
@@ -39,6 +40,31 @@ hardening; LR-3; LR-2b; CI restore).
 - Owner inputs: real portal/games domains, TLS certificates/paths, server
   IP/ingress, trusted proxy CIDRs/XFF policy, production secrets, SMTP, S3/CDN
   if required. Only direct public nginx XFF is supported.
+
+## 0.0zs. Failed release recovery — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-RUNTIME-FOUNDATION-002` on
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`; PR #6 remains Draft; no merge.
+- Added protected `pending-release` state with candidate tag/SHA,
+  last-known-good tag, timestamp and phase. It is written after
+  build/infra/check and before migrations; failed releases never enter
+  successful history. New releases refuse unresolved pending. Pending rollback
+  targets last-known-good (not `history[1]`), clears pending only after health,
+  and leaves successful history unchanged. Success commits history first, then
+  marks pending committed and clears it; interrupted commits are reconciled.
+  No automatic DB/schema/application rollback is performed.
+- Verification: targeted production tests **42 passed** host (real compose/
+  nginx/routing/re-resolution), **38 passed + 4 Docker-dependent skips** in the
+  web container, JS **47/47**; full fresh-DB **1550 tests: 1525 passed, 25 skipped, 0 failed/errors, exit 0**;
+  ruff **pass**, mypy **414 files success**, Django check **no issues**,
+  makemigrations **no changes**; reviews **code ACCEPT + security ACCEPT
+  (no blockers/majors; M1/M2 addressed)**.
+- GitHub: branch pushed; Draft PR #6 update/CI **not updated/verified (no
+  gh/API token)** because `gh` and GitHub API token remain absent.
+- No real production deployment, domains, certificates, SMTP, S3 or owner
+  infrastructure values are available. Rollback remains application-only and
+  does not touch DB/schema/data/volumes.
 
 ## 0.0za. CRM publish integration — completed 2026-11-29
 

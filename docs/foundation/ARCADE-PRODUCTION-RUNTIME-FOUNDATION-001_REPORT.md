@@ -4,8 +4,8 @@
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437`
 (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
-**Code HEAD:** `040f5db` (implementation and hardening; docs-only result
-commit follows)
+**Code HEAD:** `3ed4f6e` (failed-release recovery remediation `002`; docs-only
+result commit follows).
 **Deployment:** none; no real production domain, TLS, server or CI was
 available.
 
@@ -55,12 +55,35 @@ Key design decisions:
 - Rollback never removes volumes, never touches PostgreSQL/schema/data and
   never calls `pg_restore`, `migrate --fake` or `restore.sh`.
 
+### 1a. Failed release recovery — ARCADE-PRODUCTION-RUNTIME-FOUNDATION-002
+
+- A protected pending marker (`pending-release`, 0600 in the 0700 state
+  directory) is written after build/infra/`check --deploy` and before the
+  first migration attempt. It records candidate tag/SHA, last-known-good tag,
+  start timestamp and phase (`pre_migrate`, `migrating`, `post_migrate`,
+  `switching`, `post_services`, `committed`). Pending is never part of
+  successful history.
+- An unresolved pending blocks a new release before build; rollback selects
+  the saved last-known-good tag instead of `history[1]`. The marker is cleared
+  only after successful health checks. A failed rollback leaves pending and
+  successful history unchanged.
+- Success writes the successful history first, then marks pending `committed`
+  and removes it. If interrupted, the next operation recognises the candidate
+  in history by tag/SHA plus a later timestamp and clears the stale marker; it
+  does not treat it as a failed release.
+- No automatic application, schema or data rollback is performed after a
+  failed migration/switch. The operator must assess migration compatibility
+  and choose rollback or forward-fix. A first failed release without a
+  last-known-good image fails recovery explicitly instead of guessing.
+- Fake-Docker tests assert the actual `IMAGE_TAG` exported to the service
+  recreation command, not only the state-file text.
+
 ## 2. Verification evidence
 
 | Check | Result |
 |---|---|
-| Targeted production tests (host, Docker) | **25 passed** |
-| Targeted production tests (web container) | **21 passed, 4 Docker-dependent skips** |
+| Targeted production tests (host, Docker) | **42 passed** |
+| Targeted production tests (web container) | **38 passed, 4 Docker-dependent skips** |
 | Existing ZIP compose tests | **13 passed** |
 | `docker compose config` with fake production env | **success**; no dev `.env` sentinel; only nginx ports |
 | `nginx -t` on rendered production config | **success** in pinned nginx image with test certificates |
@@ -68,14 +91,17 @@ Key design decisions:
 | Cert/key pair mismatch rejection | **success** in release preflight |
 | Actual release `--check` with real Docker/nginx and fake git | **success** |
 | Fake release/rollback/smoke-failure/confirmation/state tests | **passed** |
-| Full fresh-DB pytest | **1533 tests: 1508 passed, 25 skipped, 0 failed/errors, exit 0 (1271.12 s)** |
+| Pending recovery tests 1–12 | **passed**: failed C keeps last-known-good B; rollback after one success; pre-migration failure has no pending; migration phase; services phase; last-known-good vs history[1]; clear-after-health; failed rollback preserves pending; new release refuses pending; normal rollback unchanged; first failed release refuses recovery; interrupted success commit is reconciled |
+| Fake Docker tag assertions | **passed**: recreation commands carry the exact `IMAGE_TAG` |
+| Full fresh-DB pytest | **1550 tests: 1525 passed, 25 skipped, 0 failed/errors, exit 0 (1210.39 s)** |
 | Ruff check/format | **pass** (`ruff check` apps/config/tests/devcontrol/autonomy/scripts/infra; 562 files formatted check) |
 | mypy | **Success: no issues found in 414 source files** |
 | Django check / `makemigrations --check` | **no issues; no changes detected** |
 | JS check/test | **check:js pass; 47/47 tests passed** |
 | `bash -n` release/rollback/lib | **pass** |
 | `git diff --check`, secret scan | **pass**; scope scan shows no changes to `compose.yml`, `config/settings/prod.py`, `Dockerfile`, `infra/scripts/restore.sh`; secret-pattern hits 0 |
-| Independent code/security reviews | **code-reviewer ACCEPT; security-auditor ACCEPT** (2nd pass at `d446a71`; N1 stale-upstream fixed and live-tested; `040f5db` adds only a test assertion; minors documented) |
+| Independent code/security reviews (001) | **code-reviewer ACCEPT; security-auditor ACCEPT** (2nd pass at `d446a71`; N1 stale-upstream fixed and live-tested; `040f5db` adds only a test assertion; minors documented) |
+| Independent code/security reviews (002) | **code-reviewer ACCEPT; security-auditor ACCEPT** (no blockers/majors; M1 check-mode contract clarified, M2 stale same-tag test added; other minors documented) |
 | GitHub CI / Draft PR | **not created/verified** — SSH push auth exists, but no `gh`/API token; workflow runs only on `main` push or pull_request |
 
 The local release preflight was exercised only with fake git/state and real
