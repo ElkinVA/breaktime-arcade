@@ -4,9 +4,8 @@
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437`
 (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
-**Code HEAD:** `a84bf88f1592183193e6b992680e01dff4f745e2` (file passphrase
-transport, one-off/profile job detection and tests; docs-only result commit
-follows).
+**Code HEAD:** `439cae1a286e5a7bf915f1e89de51d3d11deb2d0` (profile-isolated
+secret init; docs-only result commit follows).
 **Deployment:** none; no real production domain, TLS or server is available.
 GitHub Actions `pull_request` CI is triggered for the Draft PR.
 
@@ -141,11 +140,38 @@ Key design decisions:
   credentials were used. Full drill evidence:
   `/tmp/ba-integration-drill-004/REPORT.md`.
 
+## 1d. One-shot secret init vs normal `up --wait` — ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-003
+
+- **Reproduced on Docker Compose 5.7.1 / Docker Engine 29.9.3 with the
+  repository `compose.yml` + `compose.prod.yml` and synthetic production env.**
+  Before the fix `prepare_backup_secret()` exited 0 and the normal
+  `compose --profile beat up -d --wait --wait-timeout 300 --scale beat=1`
+  created a second `backup-secret-init-1` container; it exited 0, but
+  `up --wait` returned **1** with `container ...backup-secret-init-1 exited
+  (0)` even though the long-running app/infra services became healthy.
+- Fix: `backup-secret-init` now has its own profile
+  `profiles: ["backup-secret-init"]`; `prepare_backup_secret()` runs
+  `compose --profile backup-secret-init run --rm --no-deps backup-secret-init`.
+  It is not part of the `beat` profile and is excluded from ordinary
+  `compose --profile beat up` service selection.
+- After the fix the normal startup selected no `backup-secret-init` service
+  (no init container created/recreated; `prepare` one-off was removed by
+  `--rm`). The synthetic dev image's unrelated `zip-worker` healthcheck made
+  the exact all-services wait fail on a separate unhealthy service; with
+  `--scale zip-worker=0` the same no-service-list `up --wait` returned **0**
+  and the secret file inside the app container was `600 10001 10001 regular
+  file`. The production image and owner infrastructure must supply the real
+  zip-worker health result; this fix removes the init/`up --wait` conflict.
+- Regression coverage uses the actual compose files for profile service
+  selection, asserts the normal release `up` line contains no init, asserts
+  `prepare` carries the explicit profile, and verifies file/inline mode,
+  read-only mounts, exclusions and init ordering.
+
 ## 2. Verification evidence
 
 | Check | Result |
 |---|---|
-| Targeted production tests (host, Docker) | **83 passed** (includes real Compose active-job and file-secret tests) |
+| Targeted production tests (host, Docker) | **84 passed** (includes real Compose active-job, file-secret and profile-selection tests) |
 | Targeted production tests (web container) | Docker-dependent tests skip there; the host-venv/Docker run above is the authoritative FIX-002 result |
 | Existing ZIP compose tests | **13 passed** |
 | `docker compose config` with fake production env | **success**; no dev `.env` sentinel; only nginx ports |
@@ -165,14 +191,15 @@ Key design decisions:
 | `git diff --check`, secret scan | **pass**; scope scan shows no changes to `compose.yml`, `config/settings/prod.py`, `Dockerfile`, `infra/scripts/restore.sh`; secret-pattern hits 0 |
 | Independent code/security reviews (001) | **code-reviewer ACCEPT; security-auditor ACCEPT** (2nd pass at `d446a71`; N1 stale-upstream fixed and live-tested; `040f5db` adds only a test assertion; minors documented) |
 | Independent code/security reviews (002) | **code-reviewer ACCEPT; security-auditor ACCEPT** (no blockers/majors; M1 check-mode contract clarified, M2 stale same-tag test added; other minors documented) |
-| PR #4 merged-tree production/ZIP tests | **83 + 13 passed (drill-004)** |
+| PR #4 merged-tree production/ZIP tests | **84 + 13 passed (drill-004)** |
 | PR #4 merged-tree backup/restore tests | **92 passed, 0 failed/errors/skipped (112.75 s)** |
-| Full merged fresh-DB pytest | **1631 tests: 1613 passed, 18 skipped, 0 failed/errors, exit 0** (run before the final test-only additions; final targeted is 83 + 13) (web container; Docker-dependent tests are host-run above) |
-| Merged drill-004 production + ZIP tests | **83 + 13 passed** |
+| Full merged fresh-DB pytest | **1636 tests: 1616 passed, 20 skipped, 0 failed/errors, exit 0** (FIX-003 final run; web container, Docker-dependent tests host-run above) |
+| Merged drill-004 production + ZIP tests | **84 + 13 passed** |
 | Merged drill-004 backup/restore subset | **92 passed, 0 failed/errors/skipped** |
 | Real merged container file-mode check | **`manage.py check` passed; secret file 0600 UID/GID 10001 regular file** |
 | Independent reviews (integration fix) | **code-reviewer ACCEPT; security-auditor ACCEPT** (no blockers/majors; bootstrap deadlock resolved; passphrase floors added) |
 | Independent reviews (FIX-002) | **code ACCEPT after B1/B2 remediation; security ACCEPT** (B1 one-off `--all`, B2 IMAGE_TAG-before-guard; minors M1-M4 addressed; R-081 residual) |
+| Independent reviews (FIX-003) | **code ACCEPT; security ACCEPT** (minor test-pinning guidance addressed; synthetic dev-image zip-worker health documented as R-082) |
 | GitHub CI / Draft PR | **PR #6 Draft; head updated by push; Actions `pull_request` run triggered.** `gh`/write token absent, so PR description/draft state cannot be edited via API; exact run status is in the task report |
 
 The local release preflight was exercised only with fake git/state and real

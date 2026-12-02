@@ -2,6 +2,31 @@
 
 **Дата:** 2026-12-02
 
+## Production stack integration fix 003 — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-003` on PR #6 branch, base
+  `662e5134`; PR #6 remains Draft/open; no merge or deployment.
+- Reproduced on Docker Compose 5.7.1 / Engine 29.9.3 with the real
+  `compose.yml` + `compose.prod.yml`: `prepare_backup_secret()` succeeded, then
+  ordinary `compose --profile beat up -d --wait ... --scale beat=1` created
+  `backup-secret-init-1` again; it exited 0 but `up --wait` returned **1**
+  because the one-shot exited.
+- Fixed by moving `backup-secret-init` to profile `backup-secret-init` and
+  making `prepare_backup_secret()` run
+  `compose --profile backup-secret-init run --rm --no-deps backup-secret-init`.
+  The service is excluded from the normal `beat` startup; no init container
+  is created by ordinary `up --wait`. A controlled after-fix `up --wait`
+  (synthetic dev image had an unrelated zip-worker health failure) returned
+  **0** with `--scale zip-worker=0`, and `/run/backup-secret/backup_passphrase`
+  was `600 10001:10001 regular file`.
+- Verification: 84 production-runtime + 13 ZIP tests; actual compose profile
+  selection and normal-up exclusions covered; full merged fresh-DB **1636
+  tests: 1616 passed, 20 skipped, 0 failed/errors, exit 0**. Independent
+  reviews: **code ACCEPT; security ACCEPT** (minor test-pinning guidance
+  addressed).
+- Owner inputs unchanged; no production deployment.
+
 ## Production stack integration fix 002 — implemented 2026-12-02
 
 - **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**

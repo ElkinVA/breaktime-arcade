@@ -11,6 +11,17 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-003
+
+| Поле | Значение |
+|---|---|
+| Цель | Проверить и устранить конфликт one-shot `backup-secret-init` с обычным production `compose up --wait` |
+| Область | `compose.prod.yml` (profile), `infra/scripts/production_lib.sh`, tests/runbook/report; PR #4 не изменялась |
+| Итоговый статус | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE / not Production Ready; CODE REVIEW ACCEPT; SECURITY ACCEPT** |
+| Доказательства | Compose 5.7.1/Engine 29.9.3 actual files: before fix prepare 0, normal `--profile beat up --wait` created init, init Exited(0), up rc1; after fix init absent from normal profile selection, controlled up rc0 with `--scale zip-worker=0`, secret 600 10001:10001; 84 production + 13 ZIP tests; actual compose service-selection test; full merged fresh-DB **1636 tests: 1616 passed, 20 skipped, 0 failed/errors, exit 0** |
+| Остаётся | Independent review/CI/final SHA; synthetic dev image zip-worker health (not production evidence); owner target/credentials/restore drill; docs conflicts; no deployment |
+| Документы | `docs/foundation/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_REPORT.md`, NOW/status/history |
+
 ## ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-002
 
 | Поле | Значение |

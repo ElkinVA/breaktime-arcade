@@ -68,6 +68,24 @@ hardening; LR-3; LR-2b; CI restore).
   infrastructure values are available. Rollback remains application-only and
   does not touch DB/schema/data/volumes.
 
+## 0.0zv. Production stack integration fix 003 — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-003` on PR #6 branch; PR #6
+  remains Draft/open, no merge or deployment.
+- Reproduced with real Compose 5.7.1: normal `compose --profile beat up -d
+  --wait ... --scale beat=1` created `backup-secret-init-1`; the one-shot
+  exited 0 but `up --wait` returned 1. Fixed by putting
+  `backup-secret-init` in profile `backup-secret-init` and enabling that
+  profile only in `prepare_backup_secret()`. Normal startup no longer creates
+  the init container; controlled after-fix `up --wait` returned 0 and the
+  secret was 0600 UID/GID 10001 in the app container.
+- Verification: 84 production + 13 ZIP tests, actual compose service-selection
+  regression, before/after runtime evidence; full merged fresh-DB **1636
+  tests: 1616 passed, 20 skipped, 0 failed/errors, exit 0**. Independent
+  reviews: **code ACCEPT; security ACCEPT**.
+- Owner inputs unchanged; no production deployment.
+
 ## 0.0zu. Production stack integration fix 002 — implemented 2026-12-02
 
 - **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**

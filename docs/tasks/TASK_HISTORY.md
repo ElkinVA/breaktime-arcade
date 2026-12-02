@@ -3316,3 +3316,27 @@ tests: 1056 passed, 8 skipped, exit 0**.
   accepted after remediation) and `security-auditor` (Pro, text-only; accepted
   with minors addressed).
 - **Commit:** `a84bf88` (docs-only record follows).
+
+### ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-003 — one-shot secret init vs normal `up --wait`
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** на реальном Compose 5.7.1/Engine 29.9.3 с `compose.yml` +
+  `compose.prod.yml` воспроизведено: после `prepare_backup_secret()` обычный
+  `compose --profile beat up -d --wait --scale beat=1` создавал
+  `backup-secret-init-1`; one-shot завершался `Exited (0)`, но `up --wait`
+  возвращал **1** (`container ... exited (0)`). Исправлено: сервис получил
+  профиль `backup-secret-init`, а `prepare_backup_secret()` вызывает
+  `compose --profile backup-secret-init run --rm --no-deps backup-secret-init`.
+  Обычный `beat` startup больше не создаёт init; controlled after-fix
+  `up --wait` (zip-worker synthetic health scaled out) вернул **0**, secret
+  в app-контейнере — `600 10001:10001 regular file`.
+- **Проверки:** 84 production + 13 ZIP; actual compose normal-profile service
+  selection; full merged fresh-DB **1636 tests: 1616 passed, 20 skipped,
+  0 failed/errors, exit 0**; before/after real Compose evidence.
+- **Остаток:** owner infra/target/credentials/restore drill; docs conflicts;
+  no production deployment; synthetic dev image's zip-worker health is not
+  production evidence.
+- **Модели:** implementation — `deepseek-flash[1m]`; independent review —
+  `code-reviewer` and `security-auditor` (Pro, text-only; both ACCEPT, minors
+  addressed/documented).
+- **Commit:** `439cae1` (docs-only record follows).

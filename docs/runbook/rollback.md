@@ -151,6 +151,11 @@ profile (`run --rm`). Обёртка держит release lock на время j
 не считается доказательством актуального образа; следующий запуск должен
 идти через `profile.sh`, а не через stale Compose container.
 
+`backup-secret-init` — отдельный профиль `backup-secret-init`; его запускает
+только `prepare_backup_secret()` (`profile.sh`, `release.sh`, `rollback.sh`).
+Обычный `compose --profile beat up --wait` его не выбирает: иначе уже
+завершившийся one-shot делает итоговый код `up --wait` ненулевым.
+
 ### 4.2. Первый deployment
 
 На пустом production state (нет successful history) используйте один раз:
