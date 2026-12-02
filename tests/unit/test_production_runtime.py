@@ -9,9 +9,12 @@ import json
 import os
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import sys
+import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -518,6 +521,138 @@ def test_nginx_template_passes_nginx_t(tmp_path: Path) -> None:
         text=True,
     )
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is required")
+def test_live_nginx_rejects_unknown_host_and_separates_routes(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    template = (ROOT / "infra/nginx/prod.conf.j2").read_text(encoding="utf-8")
+    config = tmp_path / "prod.conf"
+    config.write_text(_renderer().render(template, RENDER_ENV), encoding="utf-8")
+
+    def free_port() -> int:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            return int(sock.getsockname()[1])
+
+    http_port = free_port()
+    https_port = free_port()
+    while https_port == http_port:
+        https_port = free_port()
+    name = f"ba-prod-route-{uuid.uuid4().hex[:10]}"
+    image = (
+        "nginxinc/nginx-unprivileged:1.29-alpine@sha256:"
+        "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
+    )
+    subprocess.run(
+        [
+            "docker",
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            name,
+            "--add-host",
+            "web-proxy:127.0.0.1",
+            "-p",
+            f"127.0.0.1:{http_port}:8080",
+            "-p",
+            f"127.0.0.1:{https_port}:8443",
+            "-v",
+            f"{config}:/etc/nginx/nginx.conf:ro",
+            "-v",
+            f"{certs}:/etc/nginx/certs:ro",
+            image,
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    def curl(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["curl", "-sS", "--max-time", "5", *args],
+            capture_output=True,
+            text=True,
+        )
+
+    try:
+        portal = PROD_DOMAIN
+        games = f"smoke.{GAMES_DOMAIN}"
+        portal_http = None
+        for _ in range(50):
+            portal_http = curl(
+                "-o",
+                "/dev/null",
+                "-w",
+                "%{http_code}",
+                "--resolve",
+                f"{portal}:{http_port}:127.0.0.1",
+                f"http://{portal}:{http_port}/",
+            )
+            if portal_http.stdout == "308":
+                break
+            time.sleep(0.1)
+        else:
+            details = portal_http.stderr or portal_http.stdout if portal_http else "no response"
+            pytest.fail(f"nginx test container did not answer HTTP: {details}")
+        assert portal_http.stdout == "308"
+
+        unknown_http = curl(
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{http_code}",
+            "--resolve",
+            f"unknown.invalid:{http_port}:127.0.0.1",
+            f"http://unknown.invalid:{http_port}/",
+        )
+        assert unknown_http.returncode != 0 or unknown_http.stdout in {"000", "444"}
+
+        portal_https = curl(
+            "-k",
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{http_code}",
+            "--resolve",
+            f"{portal}:{https_port}:127.0.0.1",
+            f"https://{portal}:{https_port}/healthz",
+        )
+        assert portal_https.stdout in {"502", "503"}
+
+        headers = tmp_path / "games.headers"
+        games_https = curl(
+            "-k",
+            "-D",
+            str(headers),
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{http_code}",
+            "--resolve",
+            f"{games}:{https_port}:127.0.0.1",
+            f"https://{games}:{https_port}/",
+        )
+        assert games_https.stdout == "404"
+        header_text = headers.read_text(encoding="utf-8").lower()
+        assert "content-security-policy" in header_text
+        assert "frame-ancestors" in header_text
+        assert "x-robots-tag: noindex" in header_text
+
+        unknown_https = curl(
+            "-k",
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{http_code}",
+            "--resolve",
+            f"unknown.invalid:{https_port}:127.0.0.1",
+            f"https://unknown.invalid:{https_port}/",
+        )
+        assert unknown_https.returncode != 0 or unknown_https.stdout in {"000", "444"}
+    finally:
+        subprocess.run(["docker", "stop", name], capture_output=True, text=True)
 
 
 # --- Renderer / routing ----------------------------------------------------
