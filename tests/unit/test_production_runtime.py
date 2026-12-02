@@ -227,7 +227,22 @@ def _valid_env(certs: Path) -> dict[str, str]:
         "LEGAL_PRIVACY_URL": "/legal/privacy/",
         "NICKNAME_HMAC_KEY": "0123456789abcdef" * 2,
         "HIBP_ENABLED": "True",
-        "BA_BACKUP_CHECK_ENABLED": "False",
+        "BA_BACKUP_CHECK_ENABLED": "True",
+        "BACKUP_ENCRYPTION_REQUIRED": "True",
+        "BACKUP_UPLOAD_REQUIRED": "True",
+        "BACKUP_REQUIRE_RESTORE_VERIFICATION": "True",
+        "BACKUP_TARGET_URI": "s3://drill-bucket/backups",
+        "BACKUP_PASSPHRASE": "drill-only-passphrase",
+        "BACKUP_PASSPHRASE_FILE": "",
+        "BACKUP_KEY_ID": "v1",
+        "BACKUP_COMMAND_TIMEOUT_SECONDS": "3600",
+        "BACKUP_RUNNING_STALE_HOURS": "2",
+        "BACKUP_READINESS_HASH_TTL_SECONDS": "300",
+        "BACKUP_VERIFY_MAX_AGE_HOURS": "48",
+        "S3_ENDPOINT": "https://synthetic.invalid",
+        "S3_REGION": "",
+        "S3_ACCESS_KEY": "",
+        "S3_SECRET_KEY": "",
         "SENTRY_DSN": "",
         "SENTRY_ENV": "production",
         "CDN_BASE_URL": "",
@@ -270,6 +285,10 @@ def _fake_tools(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
         """#!/usr/bin/env bash
 printf 'IMAGE_TAG=%s %s\\n' "${IMAGE_TAG:-}" "$*" >> "$FAKE_CALL_LOG"
 if [[ "$*" == "compose version --short" ]]; then printf '5.7.1\\n'; exit 0; fi
+if [[ "$*" == *" ps --status running --services"* ]]; then
+  for service in ${FAKE_RUNNING_SERVICES:-}; do printf '%s\\n' "$service"; done
+  exit 0
+fi
 if [[ "$*" == image\\ inspect* && "${FAKE_IMAGE_MISSING:-0}" == "1" ]]; then exit 1; fi
 if [[ -n "${FAKE_DOCKER_FAIL_ON:-}" && "$*" == *"$FAKE_DOCKER_FAIL_ON"* ]]; then exit 1; fi
 exit 0
@@ -435,6 +454,8 @@ def test_production_env_template_has_no_secrets_and_warns() -> None:
         "POSTGRES_PASSWORD",
         "EMAIL_PASSWORD",
         "NICKNAME_HMAC_KEY",
+        "BACKUP_PASSPHRASE",
+        "BACKUP_PASSPHRASE_FILE",
         "S3_SECRET_KEY",
     ):
         lines = [line for line in text.splitlines() if line.startswith(f"{secret}=")]
@@ -448,6 +469,11 @@ def test_production_env_template_has_no_secrets_and_warns() -> None:
         "TERMS_VERSION",
         "PRIVACY_VERSION",
         "BA_BACKUP_CHECK_ENABLED",
+        "BACKUP_ENCRYPTION_REQUIRED",
+        "BACKUP_UPLOAD_REQUIRED",
+        "BACKUP_REQUIRE_RESTORE_VERIFICATION",
+        "BACKUP_TARGET_URI",
+        "BACKUP_KEY_ID",
     ):
         assert required in text
 
@@ -886,7 +912,7 @@ def test_nginx_renderer_rejects_missing_and_unknown_placeholders() -> None:
 
 def test_scripts_have_valid_bash_syntax() -> None:
     assert shutil.which("bash") is not None
-    for name in ("production_lib.sh", "release.sh", "rollback.sh"):
+    for name in ("production_lib.sh", "release.sh", "rollback.sh", "profile.sh"):
         result = subprocess.run(
             ["bash", "-n", str(ROOT / "infra/scripts" / name)],
             capture_output=True,
@@ -914,6 +940,161 @@ def test_release_refuses_missing_env(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "POSTGRES_PASSWORD" in result.stderr
     assert "compose build" not in _calls(tmp_path)
+
+
+def _backup_env_check(
+    tmp_path: Path,
+    certs: Path,
+    tools: tuple[Path, Path, Path, Path],
+    **overrides: str,
+) -> subprocess.CompletedProcess[str]:
+    env_file = _write_env(tmp_path, certs, **overrides)
+    return _run_script(
+        "release.sh",
+        ["--check"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+
+
+def test_release_backup_missing_target_fails_before_docker(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(tmp_path, certs, tools, BACKUP_TARGET_URI="")
+    assert result.returncode != 0
+    assert "BACKUP_TARGET_URI" in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+def test_release_backup_missing_passphrase_fails(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BACKUP_PASSPHRASE="",
+        BACKUP_PASSPHRASE_FILE="",
+    )
+    assert result.returncode != 0
+    assert "BACKUP_PASSPHRASE" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "uri",
+    (
+        "not-s3",
+        "s3://",
+        "s3://user:pass@drill-bucket/backups",
+        "s3://drill-bucket/backups?token=secret",
+        "s3://drill-bucket/backups#fragment",
+    ),
+)
+def test_release_backup_invalid_uri_rejected(tmp_path: Path, uri: str) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(tmp_path, certs, tools, BACKUP_TARGET_URI=uri)
+    assert result.returncode != 0
+    assert "BACKUP_TARGET_URI" in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+@pytest.mark.parametrize(
+    "flag",
+    (
+        "BACKUP_ENCRYPTION_REQUIRED",
+        "BACKUP_UPLOAD_REQUIRED",
+        "BACKUP_REQUIRE_RESTORE_VERIFICATION",
+        "BA_BACKUP_CHECK_ENABLED",
+    ),
+)
+def test_release_backup_disabled_flag_rejected(tmp_path: Path, flag: str) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(tmp_path, certs, tools, **{flag: "False"})
+    assert result.returncode != 0
+    assert flag in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+def test_release_backup_invalid_key_id_rejected(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(tmp_path, certs, tools, BACKUP_KEY_ID="bad key")
+    assert result.returncode != 0
+    assert "BACKUP_KEY_ID" in result.stderr
+
+
+def test_release_backup_passphrase_file_accepted(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    secret_file = tmp_path / "backup-passphrase"
+    secret_file.write_text("drill-only-passphrase\n", encoding="utf-8")
+    secret_file.chmod(0o600)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BACKUP_PASSPHRASE="",
+        BACKUP_PASSPHRASE_FILE=str(secret_file),
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_release_backup_passphrase_file_mode_rejected(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    secret_file = tmp_path / "backup-passphrase"
+    secret_file.write_text("drill-only-passphrase\n", encoding="utf-8")
+    secret_file.chmod(0o644)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BACKUP_PASSPHRASE="",
+        BACKUP_PASSPHRASE_FILE=str(secret_file),
+    )
+    assert result.returncode != 0
+    assert "BACKUP_PASSPHRASE_FILE" in result.stderr
+
+
+def test_release_backup_passphrase_file_symlink_rejected(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    target = tmp_path / "backup-passphrase-target"
+    target.write_text("drill-only-passphrase\n", encoding="utf-8")
+    target.chmod(0o600)
+    link = tmp_path / "backup-passphrase-link"
+    link.symlink_to(target)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BACKUP_PASSPHRASE="",
+        BACKUP_PASSPHRASE_FILE=str(link),
+    )
+    assert result.returncode != 0
+    assert "symlink" in result.stderr
+
+
+def test_release_backup_http_s3_endpoint_rejected(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        S3_ENDPOINT="http://synthetic.invalid",
+    )
+    assert result.returncode != 0
+    assert "S3_ENDPOINT" in result.stderr
+
+
+def test_release_backup_static_credential_pair_required(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(tmp_path, certs, tools, S3_ACCESS_KEY="drill-access")
+    assert result.returncode != 0
+    assert "S3_SECRET_KEY" in result.stderr
 
 
 def test_release_requires_explicit_backup_check_flag(tmp_path: Path) -> None:
@@ -1483,6 +1664,167 @@ def test_corrupt_pending_state_fails_closed(tmp_path: Path) -> None:
     assert pending_path.read_text(encoding="utf-8") == "not-a-valid-pending-state\n"
 
 
+def test_rollback_refuses_incomplete_backup_env_before_mutations(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    env_file.write_text(
+        "\n".join(
+            line
+            for line in env_file.read_text().splitlines()
+            if not line.startswith("BACKUP_TARGET_URI=")
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    env_file.chmod(0o600)
+    history = [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"]
+    state_path = _write_state(tmp_path, history)
+    pending_path = _write_pending(
+        tmp_path,
+        tag=f"sha-{PRODUCT_SHA}",
+        sha=PRODUCT_SHA,
+        last_good=f"sha-{SECOND_SHA}",
+    )
+    pending_before = pending_path.read_text(encoding="utf-8")
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "BACKUP_TARGET_URI" in result.stderr
+    assert _calls(tmp_path) == ""
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+    assert pending_path.read_text(encoding="utf-8") == pending_before
+
+
+@pytest.mark.parametrize("service", ("backup", "restore-check"))
+def test_rollback_refuses_active_profile_job_before_mutations(tmp_path: Path, service: str) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [
+        f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T00:00:00Z",
+        f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z",
+    ]
+    state_path = _write_state(tmp_path, history)
+    pending_path = _write_pending(
+        tmp_path,
+        tag=f"sha-{THIRD_SHA}",
+        sha=THIRD_SHA,
+        last_good=f"sha-{SECOND_SHA}",
+    )
+    pending_before = pending_path.read_text(encoding="utf-8")
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools, FAKE_RUNNING_SERVICES=service),
+    )
+    assert result.returncode != 0
+    assert service in result.stderr
+    assert "wait for it to finish" in result.stderr
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+    assert pending_path.read_text(encoding="utf-8") == pending_before
+    calls = _calls(tmp_path)
+    assert "manage.py collectstatic" not in calls
+    assert "--force-recreate" not in calls
+    assert "image inspect" not in calls
+
+
+def test_rollback_does_not_start_profile_services(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    _write_state(
+        tmp_path,
+        [
+            f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T00:00:00Z",
+            f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z",
+        ],
+    )
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode == 0, result.stderr
+    calls = _calls(tmp_path)
+    assert "--profile backup" not in calls
+    assert "--profile restore-check" not in calls
+    up = next(line for line in calls.splitlines() if "--force-recreate" in line)
+    assert up.startswith(f"IMAGE_TAG=sha-{SECOND_SHA} ")
+
+
+@pytest.mark.parametrize("service", ("backup", "restore-check"))
+def test_profile_uses_current_immutable_release_image(tmp_path: Path, service: str) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    _write_state(
+        tmp_path,
+        [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z"],
+    )
+    result = _run_script(
+        "profile.sh",
+        [service],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode == 0, result.stderr
+    calls = _calls(tmp_path)
+    run = next(
+        line for line in calls.splitlines() if f"--profile {service} run --rm {service}" in line
+    )
+    assert run.startswith(f"IMAGE_TAG=sha-{SECOND_SHA} ")
+    assert ":dev" not in calls and ":latest" not in calls
+
+
+def test_profile_after_rollback_uses_rolled_back_image(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    _write_state(
+        tmp_path,
+        [
+            f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T00:00:00Z",
+            f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z",
+        ],
+    )
+    rollback = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert rollback.returncode == 0, rollback.stderr
+    profile = _run_script(
+        "profile.sh",
+        ["backup"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert profile.returncode == 0, profile.stderr
+    calls = _calls(tmp_path)
+    run = next(line for line in calls.splitlines() if "--profile backup run --rm backup" in line)
+    assert run.startswith(f"IMAGE_TAG=sha-{SECOND_SHA} ")
+
+
+def test_profile_refuses_incomplete_backup_env_before_run(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs, BACKUP_TARGET_URI="")
+    _write_state(
+        tmp_path,
+        [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z"],
+    )
+    result = _run_script(
+        "profile.sh",
+        ["backup"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "BACKUP_TARGET_URI" in result.stderr
+    assert _calls(tmp_path) == ""
+
+
 def test_rollback_requires_confirmation_before_docker(tmp_path: Path) -> None:
     certs = _certs(tmp_path)
     tools = _fake_tools(tmp_path)
@@ -1569,7 +1911,6 @@ def test_rollback_does_not_require_certs_or_legal_env(tmp_path: Path) -> None:
                 "SSL_KEY=",
                 "GAMES_SSL_CERT=",
                 "GAMES_SSL_KEY=",
-                "BA_BACKUP_CHECK_ENABLED=",
             )
         )
     ]

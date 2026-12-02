@@ -28,6 +28,7 @@ validate_compose_version
 acquire_state_lock
 validate_state
 validate_pending
+assert_no_active_profile_jobs
 
 pending_recovery=0
 if reconcile_pending; then

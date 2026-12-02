@@ -14,9 +14,12 @@
 - Docker volumes (БД, media, runtime, ZIP);
 - backup/off-site и restore;
 - nginx-конфигурацию (она не версионируется вместе с образом);
-- profile-контейнеры `backup`/`restore-check`: они не пересоздаются и могут
-  остаться на новом образе; если они запущены, остановите их перед rollback
-  или перезапустите с предыдущим образом вручную;
+- активные profile-сервисы `backup`/`restore-check`: rollback fail-closed,
+  если любой из них работает, и не останавливает job; дождитесь завершения
+  или остановите его вручную и повторите rollback. Остановленные profile-
+  контейнеры не пересоздаются автоматически; следующий запуск выполняйте
+  через `infra/scripts/profile.sh`, который берёт текущий immutable tag из
+  successful history;
 - продуктовые данные и пользовательские записи.
 
 Безопасный порядок при проблемах: остановить выпуск, оценить версию схемы,
@@ -68,6 +71,10 @@ timestamp, и очищает устаревший pending, не считая е�
 - Стек запущен (nginx, DB, Redis); rollback пересоздаёт только app-сервисы.
   Nginx и TLS-сертификаты не перезапускаются и не валидируются повторно:
   используется уже работающий публичный вход.
+- Нет активных `backup`/`restore-check` jobs. Rollback проверяет это до
+  collectstatic, пересоздания сервисов, очистки pending и изменения history.
+- Production backup contract полный: `release.sh`/`rollback.sh` проверяют
+  target/passphrase/encryption/upload/restore flags до изменений.
 - Понимание, что текущий код мог применить миграции вперёд (см. §5 и §6).
 
 ## 4. Запуск
@@ -80,21 +87,25 @@ timestamp, и очищает устаревший pending, не считая е�
 `--confirm` он:
 
 1. парсит `.env.production` как данные, проверяет сокращённый runtime-
-   contract (без TLS-файлов, SMTP и legal labels, которые не нужны для
-   переключения уже работающего приложения);
+   contract и обязательный backup contract (TLS-файлы, SMTP и legal labels
+   для переключения уже работающего приложения не требуются);
 2. блокирует state lock, проверяет successful history и pending-state;
-3. определяет target: при неразрешённом pending — `last_known_good` из
+3. **до любых мутаций** проверяет через Compose, что `backup` и
+   `restore-check` не запущены; активный job → fail-closed без остановки
+   job и без изменения state;
+4. определяет target: при неразрешённом pending — `last_known_good` из
    pending; иначе — предыдущий успешный tag из history;
-4. проверяет наличие target image локально;
-5. выставляет `IMAGE_TAG` target-образа;
-6. проверяет `docker compose config`;
-7. пересобирает static manifest target-образом (без `--clear`);
-8. пересоздаёт только `web`, `worker`, `zip-worker`, `browser-autotest` и
-   один `beat` с `--no-deps --force-recreate`;
-9. ждёт health и проверяет `/healthz` и локализованную главную страницу
-   (`/en/`). `/readyz` намеренно не используется: его backup-readiness gate
-   относится к PR #4 и не должен блокировать аварийный rollback приложения;
-10. только после успешного health: при pending очищает pending и **не
+5. проверяет наличие target image локально;
+6. выставляет `IMAGE_TAG` target-образа;
+7. проверяет `docker compose config`;
+8. пересобирает static manifest target-образом (без `--clear`);
+9. пересоздаёт только `web`, `worker`, `zip-worker`, `browser-autotest` и
+   один `beat` с `--no-deps --force-recreate`; profile-сервисы не
+   запускаются и не останавливаются автоматически;
+10. ждёт health и проверяет `/healthz` и локализованную главную страницу
+    (`/en/`). `/readyz` намеренно не используется: его backup-readiness gate
+    относится к PR #4 и не должен блокировать аварийный rollback приложения;
+11. только после успешного health: при pending очищает pending и **не
     меняет successful history**; без pending удаляет текущий проблемный
     выпуск из history, предыдущий становится текущим.
 
@@ -104,6 +115,23 @@ timestamp, и очищает устаревший pending, не считая е�
 автоматического отката данных. Сразу после пересоздания `web` возможен
 кратковременный 503, пока nginx не переразрешит `web-proxy` (окно до 30 с);
 state при этом не меняется, повторный запуск rollback безопасен.
+
+### 4.1. Profile services после rollback
+
+Не запускайте `backup`/`restore-check` через base `compose.yml` без
+production overlay. Используйте обёртку, которая берёт текущий успешный
+immutable tag из protected history и проверяет backup contract:
+
+```bash
+./infra/scripts/profile.sh backup
+./infra/scripts/profile.sh restore-check
+```
+
+Обёртка не использует `dev`/`latest`: `IMAGE_TAG` выставляется из
+successful history, image проверяется локально, запускается только выбранный
+profile (`run --rm`). Остановленный profile-контейнер не считается
+доказательством актуального образа; следующий запуск должен идти через
+`profile.sh`, а не через stale Compose container.
 
 ## 5. Failed release и pending-state
 

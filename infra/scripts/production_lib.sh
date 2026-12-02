@@ -118,6 +118,91 @@ validate_domain() {
     esac
 }
 
+is_true() {
+    case "${1,,}" in
+        1|true|yes|on) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+validate_backup_contract() {
+    # Mirrors config/settings/backup_validation.py (PR #4). Values are never
+    # printed; diagnostics name only the variable.
+    require_env \
+        BACKUP_ENCRYPTION_REQUIRED BACKUP_UPLOAD_REQUIRED \
+        BACKUP_REQUIRE_RESTORE_VERIFICATION BA_BACKUP_CHECK_ENABLED \
+        BACKUP_TARGET_URI
+
+    local flag key_id passphrase passphrase_file mode
+    for flag in BACKUP_ENCRYPTION_REQUIRED BACKUP_UPLOAD_REQUIRED \
+        BACKUP_REQUIRE_RESTORE_VERIFICATION BA_BACKUP_CHECK_ENABLED; do
+        is_true "${!flag:-}" || die "$flag must be True in production"
+    done
+    is_true "$BACKUP_ENCRYPTION_REQUIRED" \
+        || die "BACKUP_ENCRYPTION_REQUIRED must be True in production"
+    is_true "$BACKUP_UPLOAD_REQUIRED" \
+        || die "BACKUP_UPLOAD_REQUIRED must be True in production"
+    is_true "$BACKUP_REQUIRE_RESTORE_VERIFICATION" \
+        || die "BACKUP_REQUIRE_RESTORE_VERIFICATION must be True in production"
+    is_true "$BA_BACKUP_CHECK_ENABLED" \
+        || die "BA_BACKUP_CHECK_ENABLED must be True in production"
+
+    reject_placeholder BACKUP_TARGET_URI
+    "$PYTHON_BIN" - "$BACKUP_TARGET_URI" <<'PY' || die "BACKUP_TARGET_URI must be a credential-free s3://bucket/prefix URI"
+import sys
+from urllib.parse import urlparse
+uri = urlparse(sys.argv[1].strip())
+if (
+    uri.scheme != "s3"
+    or not uri.netloc
+    or uri.username
+    or uri.password
+    or uri.query
+    or uri.fragment
+):
+    raise SystemExit(1)
+PY
+
+    key_id="${BACKUP_KEY_ID:-v1}"
+    [[ "$key_id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] \
+        || die "BACKUP_KEY_ID contains invalid characters"
+
+    passphrase="${BACKUP_PASSPHRASE:-}"
+    passphrase_file="${BACKUP_PASSPHRASE_FILE:-}"
+    if [[ -n "$passphrase" ]]; then
+        reject_placeholder BACKUP_PASSPHRASE
+    fi
+    if [[ -n "$passphrase_file" ]]; then
+        reject_placeholder BACKUP_PASSPHRASE_FILE
+        [[ ! -L "$passphrase_file" ]] \
+            || die "BACKUP_PASSPHRASE_FILE must not be a symlink"
+        [[ -f "$passphrase_file" && -r "$passphrase_file" ]] \
+            || die "BACKUP_PASSPHRASE_FILE must be a readable regular file"
+        mode="$(stat -c '%a' "$passphrase_file" 2>/dev/null || true)"
+        [[ -n "$mode" ]] || die "cannot inspect BACKUP_PASSPHRASE_FILE permissions"
+        (( (8#$mode & 077) == 0 )) \
+            || die "BACKUP_PASSPHRASE_FILE must have mode 0600 or stricter"
+    fi
+    [[ -n "$passphrase" || -n "$passphrase_file" ]] \
+        || die "BACKUP_PASSPHRASE or BACKUP_PASSPHRASE_FILE is required"
+
+    if [[ -n "${S3_ENDPOINT:-}" ]]; then
+        reject_placeholder S3_ENDPOINT
+        [[ "${S3_ENDPOINT,,}" == https://* ]] \
+            || die "S3_ENDPOINT must use HTTPS in production"
+    fi
+    if [[ -n "${S3_ACCESS_KEY:-}" ]]; then
+        reject_placeholder S3_ACCESS_KEY
+        [[ -n "${S3_SECRET_KEY:-}" ]] \
+            || die "S3_SECRET_KEY is required when S3_ACCESS_KEY is set"
+    elif [[ -n "${S3_SECRET_KEY:-}" ]]; then
+        die "S3_ACCESS_KEY is required when S3_SECRET_KEY is set"
+    fi
+    if [[ -n "${S3_SECRET_KEY:-}" ]]; then
+        reject_placeholder S3_SECRET_KEY
+    fi
+}
+
 validate_release_env() {
     require_env \
         DJANGO_SETTINGS_MODULE DEBUG DJANGO_SECRET_KEY DJANGO_ALLOWED_HOSTS \
@@ -264,6 +349,8 @@ PY
     if [[ -n "${SENTRY_DSN:-}" && "$SENTRY_DSN" != https://* ]]; then
         die "SENTRY_DSN must use https:// when set"
     fi
+
+    validate_backup_contract
 }
 
 validate_rollback_env() {
@@ -315,6 +402,7 @@ PY
     if [[ ! "$UV_VERSION" =~ ^[0-9]+\.[0-9]+ ]]; then
         die "UV_VERSION must be a concrete version"
     fi
+    validate_backup_contract
 }
 
 validate_git() {
@@ -566,6 +654,19 @@ assert_no_unresolved_pending() {
     if ! reconcile_pending; then
         die "unresolved pending release $PENDING_TAG (phase $PENDING_PHASE, last known good $PENDING_LAST_GOOD); run rollback.sh --confirm or resolve manually"
     fi
+}
+
+assert_no_active_profile_jobs() {
+    # Do not stop or interrupt a running backup/restore-check job. The
+    # operator must wait for completion or stop it explicitly, then rerun.
+    local running service
+    running="$(compose ps --status running --services)" \
+        || die "cannot determine active backup/restore-check services"
+    for service in backup restore-check; do
+        if grep -qx "$service" <<< "$running"; then
+            die "active $service service detected; wait for it to finish or stop it explicitly, then rerun rollback"
+        fi
+    done
 }
 
 record_release() {
