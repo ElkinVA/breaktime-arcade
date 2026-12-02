@@ -183,10 +183,10 @@ validate_release_env() {
     [[ ",$DJANGO_ALLOWED_HOSTS," == *",web,"* ]] \
         || die "DJANGO_ALLOWED_HOSTS must include web for internal healthchecks"
 
-    "$PYTHON_BIN" - "$PROD_BIND_IP" <<'PY' || die "PROD_BIND_IP is not a valid IP address"
+    "$PYTHON_BIN" - "$PROD_BIND_IP" <<'PY' || die "PROD_BIND_IP must be an IPv4 address"
 import ipaddress
 import sys
-ipaddress.ip_address(sys.argv[1])
+ipaddress.IPv4Address(sys.argv[1])
 PY
     "$PYTHON_BIN" - "$PROXY_SUBNET" <<'PY' || die "PROXY_SUBNET is not a valid CIDR"
 import ipaddress
