@@ -15,8 +15,13 @@ venv/
 .env
 .env.*
 !.env.example
+!.env.production.example
 /certs/*
 !/certs/.gitkeep
+
+# Production rendered config / release state (never commit)
+infra/nginx/prod.conf
+/var/lib/
 
 # Данные инфраструктуры
 /pgdata/

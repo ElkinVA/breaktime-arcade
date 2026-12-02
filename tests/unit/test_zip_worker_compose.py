@@ -60,8 +60,20 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+class _Loader(yaml.SafeLoader):
+    """SafeLoader with the Compose merge tags used by compose.prod.yml."""
+
+
+def _override(loader: Any, node: Any) -> list[Any]:
+    return loader.construct_sequence(node, deep=True)
+
+
+_Loader.add_constructor("!override", _override)
+_Loader.add_constructor("!reset", _override)
+
+
 def _load(name: str) -> dict[str, Any]:
-    return yaml.safe_load((ROOT / name).read_text(encoding="utf-8"))
+    return yaml.load((ROOT / name).read_text(encoding="utf-8"), Loader=_Loader) or {}
 
 
 def _default(value: str) -> str:

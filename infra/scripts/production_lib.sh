@@ -1,0 +1,480 @@
+#!/usr/bin/env bash
+# Shared production release/rollback helpers.
+#
+# Sourced by release.sh and rollback.sh. The environment file is parsed as
+# data and never sourced. All operator-specific values come from .env.production
+# or explicit test/operator overrides; no production value is embedded here.
+
+PROJECT="${PROD_COMPOSE_PROJECT:-breaktime-arcade-prod}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="${BA_REPO_ROOT:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
+cd "$REPO_ROOT"
+
+ENV_FILE="${PROD_ENV_FILE:-.env.production}"
+if [[ "$ENV_FILE" != /* ]]; then
+    ENV_FILE="$REPO_ROOT/$ENV_FILE"
+fi
+STATE_DIR="${RELEASE_STATE_DIR:-/var/lib/breaktime-arcade/releases}"
+RENDER_PATH="${PROD_NGINX_RENDER_PATH:-$REPO_ROOT/infra/nginx/prod.conf}"
+DOCKER_BIN="${DOCKER_BIN:-docker}"
+GIT_BIN="${GIT_BIN:-git}"
+CURL_BIN="${CURL_BIN:-curl}"
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+OPENSSL_BIN="${OPENSSL_BIN:-openssl}"
+NGINX_IMAGE="nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
+STATE_FILE="$STATE_DIR/releases.log"
+LOCK_FILE="$STATE_DIR/release.lock"
+declare -A ENV_FROM_FILE=()
+
+die() {
+    printf 'FAIL: %s\n' "$*" >&2
+    exit 1
+}
+
+require_cmd() {
+    command -v "$1" >/dev/null 2>&1 || die "required command not found: $1"
+}
+
+compose() {
+    "$DOCKER_BIN" compose -p "$PROJECT" -f "$REPO_ROOT/compose.yml" \
+        -f "$REPO_ROOT/compose.prod.yml" --env-file "$ENV_FILE" "$@"
+}
+
+validate_compose_version() {
+    require_cmd "$DOCKER_BIN"
+    local version major minor rest
+    version="$("$DOCKER_BIN" compose version --short 2>/dev/null)" \
+        || die "cannot determine docker compose version"
+    version="${version#v}"
+    [[ "$version" =~ ^[0-9]+\.[0-9]+ ]] || die "invalid docker compose version: $version"
+    major="${version%%.*}"
+    rest="${version#*.}"
+    minor="${rest%%.*}"
+    if (( major < 2 || (major == 2 && minor < 24) )); then
+        die "Docker Compose >= 2.24 is required for the !override merge tag"
+    fi
+}
+
+parse_env_file() {
+    [[ -f "$ENV_FILE" ]] || die "$ENV_FILE is missing; copy .env.production.example and fill it"
+    [[ -r "$ENV_FILE" ]] || die "$ENV_FILE is not readable"
+    local mode
+    mode="$(stat -c '%a' "$ENV_FILE" 2>/dev/null || true)"
+    if [[ -n "$mode" ]] && (( (8#$mode & 077) != 0 )); then
+        die "$ENV_FILE must not be group/world readable (chmod 600)"
+    fi
+
+    local line key value seen=""
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        if [[ -z "$line" || "$line" == \#* ]]; then
+            continue
+        fi
+        [[ "$line" == *=* ]] || die "invalid line in $ENV_FILE (expected KEY=VALUE)"
+        key="${line%%=*}"
+        value="${line#*=}"
+        [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "invalid key in $ENV_FILE: $key"
+        case " $seen " in
+            *" $key "*) die "duplicate key in $ENV_FILE: $key" ;;
+        esac
+        seen="$seen $key"
+        case "$value" in
+            \"*\") value="${value#\"}"; value="${value%\"}" ;;
+            \'*\') value="${value#\'}"; value="${value%\'}" ;;
+        esac
+        export "$key=$value"
+        ENV_FROM_FILE["$key"]=1
+    done < "$ENV_FILE"
+
+    export PROD_ENV_FILE="$ENV_FILE"
+}
+
+require_env() {
+    local name
+    for name in "$@"; do
+        [[ -n "${ENV_FROM_FILE[$name]:-}" ]] \
+            || die "required production variable must be set in $ENV_FILE: $name"
+        [[ -n "${!name:-}" ]] || die "required production variable is empty: $name"
+    done
+}
+
+reject_placeholder() {
+    local name="$1" value="${!1:-}"
+    case "$value" in
+        *"<"*|*">"*|*CHANGE_ME*|*change-me*|*REPLACE_ME*|*replace-me*|*example.com*|*example.net*|*example.org*|*TODO*)
+            die "$name still contains a template placeholder"
+            ;;
+    esac
+}
+
+validate_domain() {
+    local name="$1" value="${!1:-}"
+    [[ "$value" == "${value,,}" ]] || die "$name must be lowercase"
+    [[ "$value" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$ ]] \
+        || die "$name is not a valid production domain"
+    case "$value" in
+        *.test|*.local|localhost|127.*|*..*) die "$name uses a dev/test/local address" ;;
+    esac
+}
+
+validate_release_env() {
+    require_env \
+        DJANGO_SETTINGS_MODULE DEBUG DJANGO_SECRET_KEY DJANGO_ALLOWED_HOSTS \
+        ADMIN_URL_PREFIX PORTAL_ORIGIN PROD_DOMAIN GAMES_DOMAIN BA_GAMES_FRAME_SRC \
+        CSRF_TRUSTED_ORIGINS PROXY_SUBNET TRUSTED_PROXY_IPS PROD_BIND_IP \
+        PROD_HTTP_PORT PROD_HTTPS_PORT TLS_CERT_DIR SSL_CERT SSL_KEY \
+        GAMES_SSL_CERT GAMES_SSL_KEY POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD \
+        DATABASE_URL REDIS_CACHE_URL REDIS_BROKER_URL CELERY_BROKER_URL \
+        REDIS_THROTTLE_URL CELERY_ZIP_BROKER_URL EMAIL_HOST EMAIL_PORT \
+        EMAIL_USE_TLS DEFAULT_FROM_EMAIL TERMS_VERSION PRIVACY_VERSION \
+        NICKNAME_HMAC_KEY HIBP_ENABLED RELEASE_GIT_REF UV_VERSION PYTHON_IMAGE NODE_IMAGE
+
+    local name
+    for name in DJANGO_SETTINGS_MODULE DJANGO_SECRET_KEY DJANGO_ALLOWED_HOSTS \
+        ADMIN_URL_PREFIX PORTAL_ORIGIN PROD_DOMAIN GAMES_DOMAIN BA_GAMES_FRAME_SRC \
+        CSRF_TRUSTED_ORIGINS PROXY_SUBNET TRUSTED_PROXY_IPS PROD_BIND_IP \
+        PROD_HTTP_PORT PROD_HTTPS_PORT TLS_CERT_DIR SSL_CERT SSL_KEY \
+        GAMES_SSL_CERT GAMES_SSL_KEY POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD \
+        DATABASE_URL REDIS_CACHE_URL REDIS_BROKER_URL CELERY_BROKER_URL \
+        REDIS_THROTTLE_URL CELERY_ZIP_BROKER_URL EMAIL_HOST EMAIL_PORT \
+        EMAIL_USE_TLS DEFAULT_FROM_EMAIL TERMS_VERSION PRIVACY_VERSION \
+        NICKNAME_HMAC_KEY HIBP_ENABLED RELEASE_GIT_REF UV_VERSION PYTHON_IMAGE NODE_IMAGE; do
+        reject_placeholder "$name"
+    done
+
+    [[ "$DJANGO_SETTINGS_MODULE" == "config.settings.prod" ]] \
+        || die "DJANGO_SETTINGS_MODULE must be config.settings.prod"
+    [[ "$DEBUG" == "False" || "$DEBUG" == "false" ]] || die "DEBUG must be False"
+    (( ${#DJANGO_SECRET_KEY} >= 50 )) || die "DJANGO_SECRET_KEY must be at least 50 characters"
+    (( ${#POSTGRES_PASSWORD} >= 16 )) || die "POSTGRES_PASSWORD must be at least 16 characters"
+    (( ${#NICKNAME_HMAC_KEY} >= 32 )) || die "NICKNAME_HMAC_KEY must be at least 32 characters"
+    [[ "$ADMIN_URL_PREFIX" != "crm/" ]] || die "ADMIN_URL_PREFIX must not use the default crm/ path"
+
+    validate_domain PROD_DOMAIN
+    validate_domain GAMES_DOMAIN
+    [[ "$GAMES_DOMAIN" != "$PROD_DOMAIN" ]] || die "GAMES_DOMAIN must differ from PROD_DOMAIN"
+    [[ "$PROD_HTTP_PORT" =~ ^[0-9]+$ && "$PROD_HTTPS_PORT" =~ ^[0-9]+$ ]] \
+        || die "PROD_HTTP_PORT and PROD_HTTPS_PORT must be numeric"
+    (( PROD_HTTP_PORT >= 1 && PROD_HTTP_PORT <= 65535 )) || die "invalid PROD_HTTP_PORT"
+    (( PROD_HTTPS_PORT >= 1 && PROD_HTTPS_PORT <= 65535 )) || die "invalid PROD_HTTPS_PORT"
+    [[ "$PROD_HTTP_PORT" != "$PROD_HTTPS_PORT" ]] || die "HTTP and HTTPS ports must differ"
+
+    local origin_suffix="" frame_suffix=""
+    if [[ "$PROD_HTTPS_PORT" != "443" ]]; then
+        origin_suffix=":$PROD_HTTPS_PORT"
+        frame_suffix=":$PROD_HTTPS_PORT"
+    fi
+    [[ "$PORTAL_ORIGIN" == "https://${PROD_DOMAIN}${origin_suffix}" ]] \
+        || die "PORTAL_ORIGIN must be https://PROD_DOMAIN[:PROD_HTTPS_PORT] without a trailing slash"
+    [[ "$BA_GAMES_FRAME_SRC" == "https://*.${GAMES_DOMAIN}${frame_suffix}" ]] \
+        || die "BA_GAMES_FRAME_SRC must be https://*.GAMES_DOMAIN[:PROD_HTTPS_PORT]"
+    case ",$CSRF_TRUSTED_ORIGINS," in
+        *",$PORTAL_ORIGIN,"*) ;;
+        *) die "CSRF_TRUSTED_ORIGINS must include PORTAL_ORIGIN" ;;
+    esac
+    case ",$DJANGO_ALLOWED_HOSTS," in
+        *",$PROD_DOMAIN,"*) ;;
+        *) die "DJANGO_ALLOWED_HOSTS must include PROD_DOMAIN" ;;
+    esac
+    case ",$DJANGO_ALLOWED_HOSTS," in
+        *",127.0.0.1,"*) ;;
+        *) die "DJANGO_ALLOWED_HOSTS must include 127.0.0.1 for internal healthchecks" ;;
+    esac
+    [[ ",$DJANGO_ALLOWED_HOSTS," == *",web,"* ]] \
+        || die "DJANGO_ALLOWED_HOSTS must include web for internal healthchecks"
+
+    "$PYTHON_BIN" - "$PROD_BIND_IP" <<'PY' || die "PROD_BIND_IP is not a valid IP address"
+import ipaddress
+import sys
+ipaddress.ip_address(sys.argv[1])
+PY
+    "$PYTHON_BIN" - "$PROXY_SUBNET" <<'PY' || die "PROXY_SUBNET is not a valid CIDR"
+import ipaddress
+import sys
+ipaddress.ip_network(sys.argv[1], strict=False)
+PY
+    [[ "$TRUSTED_PROXY_IPS" == "$PROXY_SUBNET" ]] \
+        || die "TRUSTED_PROXY_IPS must equal PROXY_SUBNET for the supported direct-nginx topology"
+
+    [[ "$TLS_CERT_DIR" == /* ]] || die "TLS_CERT_DIR must be an absolute host path"
+    [[ -d "$TLS_CERT_DIR" ]] || die "TLS_CERT_DIR does not exist or is not a directory"
+    local cert_var
+    for cert_var in SSL_CERT SSL_KEY GAMES_SSL_CERT GAMES_SSL_KEY; do
+        [[ "${!cert_var}" == /etc/nginx/certs/* ]] \
+            || die "$cert_var must be under /etc/nginx/certs/"
+    done
+
+    [[ "$DATABASE_URL" =~ ^postgres(ql)?:// ]] || die "DATABASE_URL must use postgres://"
+    local url_var
+    for url_var in REDIS_CACHE_URL REDIS_BROKER_URL CELERY_BROKER_URL REDIS_THROTTLE_URL CELERY_ZIP_BROKER_URL; do
+        [[ "${!url_var}" =~ ^redis:// ]] || die "$url_var must use redis://"
+    done
+
+    [[ "$EMAIL_PORT" =~ ^[0-9]+$ ]] || die "EMAIL_PORT must be numeric"
+    [[ "$DEFAULT_FROM_EMAIL" == *@* ]] || die "DEFAULT_FROM_EMAIL must be an email address"
+    if [[ -n "${EMAIL_USER:-}" && -z "${EMAIL_PASSWORD:-}" ]]; then
+        die "EMAIL_PASSWORD is required when EMAIL_USER is set"
+    fi
+    if [[ -z "${EMAIL_USER:-}" && -n "${EMAIL_PASSWORD:-}" ]]; then
+        die "EMAIL_USER is required when EMAIL_PASSWORD is set"
+    fi
+    case "${EMAIL_USE_TLS,,}" in
+        1|true|yes|on) ;;
+        *) die "EMAIL_USE_TLS must be True for the SMTP TLS production path" ;;
+    esac
+    case "${HIBP_ENABLED,,}" in
+        1|true|yes|on) ;;
+        *) die "HIBP_ENABLED must stay enabled in production" ;;
+    esac
+
+    local legal_var
+    for legal_var in TERMS_VERSION PRIVACY_VERSION; do
+        [[ "${!legal_var}" != "draft" ]] || die "$legal_var must be a published version, not draft"
+        [[ "${!legal_var}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$ ]] \
+            || die "$legal_var has an invalid version label"
+    done
+
+    [[ "$PYTHON_IMAGE" == *"@sha256:"* ]] || die "PYTHON_IMAGE must be digest-pinned"
+    [[ "$NODE_IMAGE" == *"@sha256:"* ]] || die "NODE_IMAGE must be digest-pinned"
+    [[ "$PYTHON_IMAGE" != *":latest"* && "$NODE_IMAGE" != *":latest"* ]] \
+        || die "base images must not use :latest"
+    if [[ ! "$UV_VERSION" =~ ^[0-9]+\.[0-9]+ ]]; then
+        die "UV_VERSION must be a concrete version"
+    fi
+    if [[ -n "${CDN_BASE_URL:-}" && "$CDN_BASE_URL" != https://* ]]; then
+        die "CDN_BASE_URL must use https:// when set"
+    fi
+    if [[ -n "${SENTRY_DSN:-}" && "$SENTRY_DSN" != https://* ]]; then
+        die "SENTRY_DSN must use https:// when set"
+    fi
+}
+
+validate_git() {
+    require_cmd "$GIT_BIN"
+    [[ -n "${RELEASE_GIT_REF:-}" ]] || die "RELEASE_GIT_REF is required"
+    local sha ref branch status
+    sha="$("$GIT_BIN" rev-parse HEAD 2>/dev/null)" || die "cannot resolve Git HEAD"
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || die "Git HEAD is not a full 40-character SHA"
+    status="$("$GIT_BIN" status --porcelain)" || die "cannot inspect Git worktree"
+    [[ -z "$status" ]] || die "Git worktree must be clean before a production release"
+    ref="$("$GIT_BIN" rev-parse --verify "${RELEASE_GIT_REF}^{commit}" 2>/dev/null)" \
+        || die "RELEASE_GIT_REF does not resolve: $RELEASE_GIT_REF"
+    [[ "$sha" == "$ref" ]] || die "HEAD does not match RELEASE_GIT_REF"
+    branch="$("$GIT_BIN" symbolic-ref --short -q HEAD || true)"
+    case "$branch" in
+        feature/*|fix/*) die "refusing production release from branch $branch" ;;
+    esac
+    RELEASE_SHA="$sha"
+    export IMAGE_TAG="sha-$sha"
+}
+
+validate_certs() {
+    require_cmd "$OPENSSL_BIN"
+    local cert_var key_var domain host_path subject issuer
+    local -a cert_vars=(SSL_CERT GAMES_SSL_CERT)
+    local -a key_vars=(SSL_KEY GAMES_SSL_KEY)
+    local -a hosts=("$PROD_DOMAIN" "smoke.${GAMES_DOMAIN}")
+    local i
+    for i in "${!cert_vars[@]}"; do
+        cert_var="${cert_vars[$i]}"
+        key_var="${key_vars[$i]}"
+        domain="${hosts[$i]}"
+        host_path="$TLS_CERT_DIR/${!cert_var#/etc/nginx/certs/}"
+        [[ -f "$host_path" && -r "$host_path" ]] \
+            || die "$cert_var is missing or unreadable at $host_path"
+        local key_path="$TLS_CERT_DIR/${!key_var#/etc/nginx/certs/}"
+        [[ -f "$key_path" && -r "$key_path" ]] \
+            || die "$key_var is missing or unreadable at $key_path"
+        "$OPENSSL_BIN" x509 -in "$host_path" -noout -checkend 0 >/dev/null 2>&1 \
+            || die "$cert_var is expired or unreadable"
+        "$OPENSSL_BIN" x509 -in "$host_path" -noout -checkhost "$domain" >/dev/null 2>&1 \
+            || die "$cert_var does not cover $domain"
+        subject="$("$OPENSSL_BIN" x509 -in "$host_path" -noout -subject -nameopt RFC2253)"
+        issuer="$("$OPENSSL_BIN" x509 -in "$host_path" -noout -issuer -nameopt RFC2253)"
+        [[ "${subject#subject=}" != "${issuer#issuer=}" ]] \
+            || die "$cert_var is self-signed; production requires a CA-issued certificate"
+    done
+}
+
+render_nginx() {
+    require_cmd "$PYTHON_BIN"
+    mkdir -p "$(dirname "$RENDER_PATH")"
+    "$PYTHON_BIN" "$REPO_ROOT/infra/scripts/render_prod_nginx.py" \
+        --template "$REPO_ROOT/infra/nginx/prod.conf.j2" \
+        --output "$RENDER_PATH"
+}
+
+check_nginx() {
+    "$DOCKER_BIN" run --rm --add-host web-proxy:127.0.0.1 \
+        -v "$RENDER_PATH:/etc/nginx/nginx.conf:ro" \
+        -v "$TLS_CERT_DIR:/etc/nginx/certs:ro" \
+        --entrypoint nginx "$NGINX_IMAGE" -t
+}
+
+start_infra() {
+    compose up -d --wait --wait-timeout 180 db redis-cache redis-broker redis-zip redis-throttle
+}
+
+build_image() {
+    compose build
+}
+
+migrate_once() {
+    compose run --rm --no-deps web python manage.py migrate --noinput
+}
+
+collect_static() {
+    compose run --rm --no-deps web python manage.py collectstatic --noinput
+}
+
+collect_static_previous() {
+    compose run --rm --no-deps web python manage.py collectstatic --noinput
+}
+
+check_deploy() {
+    compose run --rm --no-deps web python manage.py check --deploy
+}
+
+start_services() {
+    compose --profile beat up -d --wait --wait-timeout 300 --scale beat=1
+}
+
+acquire_state_lock() {
+    mkdir -p "$STATE_DIR" || die "cannot create release state directory $STATE_DIR"
+    chmod 700 "$STATE_DIR" || die "cannot protect release state directory $STATE_DIR"
+    exec 9>"$LOCK_FILE" || die "cannot open release lock $LOCK_FILE"
+    flock -n 9 || die "another release/rollback operation is running"
+}
+
+validate_state() {
+    [[ -f "$STATE_FILE" ]] || return 0
+    local line
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ -z "$line" ]] && continue
+        [[ "$line" =~ ^sha-[0-9a-f]{40}\|[0-9a-f]{40}\|[0-9T:Z-]+$ ]] \
+            || die "release state file is corrupt: $STATE_FILE"
+    done < "$STATE_FILE"
+}
+
+read_history() {
+    HISTORY=()
+    [[ -f "$STATE_FILE" ]] || return 0
+    mapfile -t HISTORY < "$STATE_FILE" || die "cannot read release state $STATE_FILE"
+}
+
+current_release() {
+    read_history
+    (( ${#HISTORY[@]} > 0 )) || die "no successful production release is registered"
+    printf '%s\n' "${HISTORY[0]}"
+}
+
+previous_release() {
+    read_history
+    (( ${#HISTORY[@]} > 1 )) || die "no previous successful production release is registered"
+    printf '%s\n' "${HISTORY[1]}"
+}
+
+release_tag() {
+    printf '%s\n' "${1%%|*}"
+}
+
+release_sha() {
+    local rest="${1#*|}"
+    printf '%s\n' "${rest%%|*}"
+}
+
+record_release() {
+    local tag="$1" sha="$2" timestamp tmp
+    timestamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    tmp="$(mktemp "$STATE_DIR/.releases.XXXXXX")" || die "cannot create temporary state file"
+    chmod 600 "$tmp" || die "cannot protect temporary state file"
+    printf '%s|%s|%s\n' "$tag" "$sha" "$timestamp" > "$tmp"
+    if [[ -f "$STATE_FILE" ]]; then
+        cat "$STATE_FILE" >> "$tmp" || die "cannot copy release history"
+    fi
+    mv -f "$tmp" "$STATE_FILE" || die "cannot commit release state"
+    chmod 600 "$STATE_FILE" || true
+}
+
+drop_current_release() {
+    local tmp
+    [[ -f "$STATE_FILE" ]] || die "release state is missing"
+    tmp="$(mktemp "$STATE_DIR/.releases.XXXXXX")" || die "cannot create temporary state file"
+    chmod 600 "$tmp" || die "cannot protect temporary state file"
+    tail -n +2 "$STATE_FILE" > "$tmp" || die "cannot rewrite release history"
+    mv -f "$tmp" "$STATE_FILE" || die "cannot commit release state"
+    chmod 600 "$STATE_FILE" || true
+}
+
+smoke_connect_ip() {
+    local ip="${SMOKE_CONNECT_IP:-$PROD_BIND_IP}"
+    if [[ "$ip" == "0.0.0.0" || "$ip" == "::" ]]; then
+        ip="127.0.0.1"
+    fi
+    printf '%s\n' "$ip"
+}
+
+http_code() {
+    local url="$1"
+    shift
+    local code
+    code="$("$CURL_BIN" --silent --show-error --max-time 10 \
+        --output /dev/null --write-out '%{http_code}' "$@" "$url" 2>/dev/null || true)"
+    [[ "$code" =~ ^[0-9]{3}$ ]] || code="000"
+    printf '%s\n' "$code"
+}
+
+smoke_check_200() {
+    local label="$1" url="$2"
+    shift 2
+    local code
+    code="$(http_code "$url" "$@")"
+    [[ "$code" == "200" ]] || die "smoke $label failed: HTTP $code ($url)"
+    printf 'smoke: %s HTTP 200\n' "$label"
+}
+
+smoke_health() {
+    local ip
+    ip="$(smoke_connect_ip)"
+    local base="https://${PROD_DOMAIN}:${PROD_HTTPS_PORT}"
+    local resolve=(--resolve "${PROD_DOMAIN}:${PROD_HTTPS_PORT}:${ip}")
+    smoke_check_200 healthz "$base/healthz" "${resolve[@]}"
+    smoke_check_200 readyz "$base/readyz" "${resolve[@]}"
+}
+
+smoke_all() {
+    local ip
+    ip="$(smoke_connect_ip)"
+    local base_https="https://${PROD_DOMAIN}:${PROD_HTTPS_PORT}"
+    local base_http="http://${PROD_DOMAIN}:${PROD_HTTP_PORT}"
+    local resolve_https=(--resolve "${PROD_DOMAIN}:${PROD_HTTPS_PORT}:${ip}")
+    local resolve_http=(--resolve "${PROD_DOMAIN}:${PROD_HTTP_PORT}:${ip}")
+    local static_path="${SMOKE_STATIC_PATH:-/static/dist/app.css}"
+
+    smoke_health
+    smoke_check_200 home "$base_https/en/" "${resolve_https[@]}"
+    smoke_check_200 static "$base_https$static_path" "${resolve_https[@]}"
+
+    local redirect_code
+    redirect_code="$(http_code "$base_http/" "${resolve_http[@]}")"
+    case "$redirect_code" in
+        301|302|307|308) printf 'smoke: http-redirect HTTP %s\n' "$redirect_code" ;;
+        *) die "smoke http-redirect failed: HTTP $redirect_code" ;;
+    esac
+
+    local unknown_code
+    unknown_code="$(http_code "http://unknown.invalid:${PROD_HTTP_PORT}/" \
+        --resolve "unknown.invalid:${PROD_HTTP_PORT}:${ip}")"
+    case "$unknown_code" in
+        000|444) printf 'smoke: unknown-host rejected (%s)\n' "$unknown_code" ;;
+        *) die "smoke unknown-host failed: HTTP $unknown_code" ;;
+    esac
+
+    local games_code
+    games_code="$(http_code "https://smoke.${GAMES_DOMAIN}:${PROD_HTTPS_PORT}/" \
+        --resolve "smoke.${GAMES_DOMAIN}:${PROD_HTTPS_PORT}:${ip}")"
+    case "$games_code" in
+        200|403|404) printf 'smoke: games-host routed HTTP %s\n' "$games_code" ;;
+        *) die "smoke games-host failed: HTTP $games_code" ;;
+    esac
+}

@@ -1,0 +1,748 @@
+"""Production runtime contract tests (ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001)."""
+
+# ruff: noqa: S603, S607
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+yaml = pytest.importorskip("yaml")
+
+ROOT = Path(__file__).resolve().parents[2]
+PRODUCT_SHA = "0123456789abcdef0123456789abcdef01234567"
+SECOND_SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+PROD_DOMAIN = "portal.breaktime-prod.net"
+GAMES_DOMAIN = "games.breaktime-prod.net"
+HTTPS_PORT = "18443"
+HTTP_PORT = "18080"
+
+
+class _Loader(yaml.SafeLoader):
+    """SafeLoader with Compose merge tags."""
+
+
+def _override(loader: Any, node: Any) -> list[Any]:
+    return loader.construct_sequence(node, deep=True)
+
+
+_Loader.add_constructor("!override", _override)
+_Loader.add_constructor("!reset", _override)
+
+
+def _load(name: str) -> dict[str, Any]:
+    return yaml.load((ROOT / name).read_text(encoding="utf-8"), Loader=_Loader) or {}
+
+
+def _renderer() -> Any:
+    path = ROOT / "infra/scripts/render_prod_nginx.py"
+    spec = importlib.util.spec_from_file_location("render_prod_nginx_test", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+RENDER_ENV = {
+    "PROD_DOMAIN": PROD_DOMAIN,
+    "GAMES_DOMAIN": GAMES_DOMAIN,
+    "PORTAL_ORIGIN": f"https://{PROD_DOMAIN}:{HTTPS_PORT}",
+    "PROD_HTTPS_PORT": HTTPS_PORT,
+    "SSL_CERT": "/etc/nginx/certs/portal/fullchain.pem",
+    "SSL_KEY": "/etc/nginx/certs/portal/privkey.pem",
+    "GAMES_SSL_CERT": "/etc/nginx/certs/games/fullchain.pem",
+    "GAMES_SSL_KEY": "/etc/nginx/certs/games/privkey.pem",
+}
+
+
+def _write_exe(path: Path, text: str) -> None:
+    path.write_text(text, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def _openssl(*args: str) -> None:
+    subprocess.run(["openssl", *args], check=True, capture_output=True, text=True)
+
+
+def _certs(tmp_path: Path, *, self_signed: bool = False) -> Path:
+    if shutil.which("openssl") is None:
+        pytest.skip("openssl is required for certificate tests")
+    directory = tmp_path / "certs"
+    portal = directory / "portal"
+    games = directory / "games"
+    portal.mkdir(parents=True)
+    games.mkdir()
+    portal_ext = tmp_path / "portal.ext"
+    games_ext = tmp_path / "games.ext"
+    portal_ext.write_text(f"subjectAltName=DNS:{PROD_DOMAIN}\n", encoding="utf-8")
+    games_ext.write_text(f"subjectAltName=DNS:*.{GAMES_DOMAIN}\n", encoding="utf-8")
+
+    if self_signed:
+        for name, subject, ext in (
+            ("portal", f"/CN={PROD_DOMAIN}", portal_ext),
+            ("games", f"/CN=*.{GAMES_DOMAIN}", games_ext),
+        ):
+            _openssl(
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-days",
+                "2",
+                "-subj",
+                subject,
+                "-addext",
+                ext.read_text(encoding="utf-8").strip(),
+                "-keyout",
+                str(directory / name / "privkey.pem"),
+                "-out",
+                str(directory / name / "fullchain.pem"),
+            )
+    else:
+        ca_key = directory / "ca-key.pem"
+        ca_cert = directory / "ca.pem"
+        _openssl(
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "2",
+            "-subj",
+            "/CN=Breaktime Test CA",
+            "-keyout",
+            str(ca_key),
+            "-out",
+            str(ca_cert),
+        )
+        for name, subject, ext in (
+            ("portal", f"/CN={PROD_DOMAIN}", portal_ext),
+            ("games", f"/CN=*.{GAMES_DOMAIN}", games_ext),
+        ):
+            key = directory / name / "privkey.pem"
+            csr = directory / name / "request.csr"
+            cert = directory / name / "fullchain.pem"
+            _openssl(
+                "req",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-subj",
+                subject,
+                "-keyout",
+                str(key),
+                "-out",
+                str(csr),
+            )
+            _openssl(
+                "x509",
+                "-req",
+                "-in",
+                str(csr),
+                "-CA",
+                str(ca_cert),
+                "-CAkey",
+                str(ca_key),
+                "-CAcreateserial",
+                "-days",
+                "2",
+                "-extfile",
+                str(ext),
+                "-out",
+                str(cert),
+            )
+    for key in portal.glob("privkey.pem"):
+        key.chmod(0o644)
+    for key in games.glob("privkey.pem"):
+        key.chmod(0o644)
+    return directory
+
+
+def _valid_env(certs: Path) -> dict[str, str]:
+    return {
+        "DJANGO_SETTINGS_MODULE": "config.settings.prod",
+        "DEBUG": "False",
+        "BA_NOINDEX": "False",
+        "DJANGO_SECRET_KEY": "0123456789abcdef" * 5,
+        "DJANGO_ALLOWED_HOSTS": f"{PROD_DOMAIN},127.0.0.1,web",
+        "ADMIN_URL_PREFIX": "crm-test-012345/",
+        "PORTAL_ORIGIN": f"https://{PROD_DOMAIN}:{HTTPS_PORT}",
+        "PROD_DOMAIN": PROD_DOMAIN,
+        "GAMES_DOMAIN": GAMES_DOMAIN,
+        "BA_GAMES_FRAME_SRC": f"https://*.{GAMES_DOMAIN}:{HTTPS_PORT}",
+        "CSRF_TRUSTED_ORIGINS": f"https://{PROD_DOMAIN}:{HTTPS_PORT}",
+        "PROXY_SUBNET": "172.30.250.0/28",
+        "TRUSTED_PROXY_IPS": "172.30.250.0/28",
+        "PROD_BIND_IP": "127.0.0.1",
+        "PROD_HTTP_PORT": HTTP_PORT,
+        "PROD_HTTPS_PORT": HTTPS_PORT,
+        "TLS_CERT_DIR": str(certs),
+        "SSL_CERT": "/etc/nginx/certs/portal/fullchain.pem",
+        "SSL_KEY": "/etc/nginx/certs/portal/privkey.pem",
+        "GAMES_SSL_CERT": "/etc/nginx/certs/games/fullchain.pem",
+        "GAMES_SSL_KEY": "/etc/nginx/certs/games/privkey.pem",
+        "POSTGRES_DB": "breaktime",
+        "POSTGRES_USER": "breaktime",
+        "POSTGRES_PASSWORD": "prod-password-0123456789",
+        "DATABASE_URL": "postgres://breaktime:prod-password-0123456789@db:5432/breaktime",
+        "DB_POOL_ENABLED": "True",
+        "DB_POOL_MIN": "2",
+        "DB_POOL_MAX": "8",
+        "REDIS_CACHE_URL": "redis://redis-cache:6379/1",
+        "REDIS_BROKER_URL": "redis://redis-broker:6379/2",
+        "CELERY_BROKER_URL": "redis://redis-broker:6379/2",
+        "REDIS_THROTTLE_URL": "redis://redis-throttle:6379/0",
+        "CELERY_ZIP_BROKER_URL": "redis://redis-zip:6379/0",
+        "EMAIL_HOST": "smtp.breaktime-prod.net",
+        "EMAIL_PORT": "587",
+        "EMAIL_USER": "smtp-user",
+        "EMAIL_PASSWORD": "smtp-password",
+        "EMAIL_USE_TLS": "True",
+        "DEFAULT_FROM_EMAIL": f"no-reply@{PROD_DOMAIN}",
+        "TERMS_VERSION": "v1",
+        "PRIVACY_VERSION": "p1",
+        "LEGAL_TERMS_URL": "/legal/terms/",
+        "LEGAL_PRIVACY_URL": "/legal/privacy/",
+        "NICKNAME_HMAC_KEY": "0123456789abcdef" * 2,
+        "HIBP_ENABLED": "True",
+        "SENTRY_DSN": "",
+        "SENTRY_ENV": "production",
+        "CDN_BASE_URL": "",
+        "IMAGE_TAG": "",
+        "RELEASE_GIT_REF": "main",
+        "UV_VERSION": "0.9.0",
+        "PYTHON_IMAGE": "python:3.14-slim-bookworm@sha256:" + "0" * 64,
+        "NODE_IMAGE": "node:22-bookworm-slim@sha256:" + "0" * 64,
+        "ZIP_QUOTA_STATE_ROOT": "/var/ba/zip/quota",
+        "ZIP_STORAGE_QUOTA_BYTES": "2147483648",
+        "ZIP_STORAGE_MIN_FREE_BYTES": "157286400",
+        "ZIP_QUOTA_RESERVATION_TTL_SECONDS": "3600",
+        "ZIP_STAGING_TTL_SECONDS": "3600",
+        "ZIP_COMPLETED_TTL_SECONDS": "86400",
+        "ZIP_JOB_STALE_SECONDS": "600",
+        "ZIP_RUNTIME_ORPHAN_TTL_SECONDS": "86400",
+    }
+
+
+def _write_env(tmp_path: Path, certs: Path, **overrides: str) -> Path:
+    values = _valid_env(certs)
+    values.update(overrides)
+    path = tmp_path / "production.env"
+    path.write_text(
+        "".join(f"{key}={value}\n" for key, value in values.items()),
+        encoding="utf-8",
+    )
+    path.chmod(0o600)
+    return path
+
+
+def _fake_tools(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    git = bin_dir / "git"
+    curl = bin_dir / "curl"
+    _write_exe(
+        docker,
+        """#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FAKE_CALL_LOG"
+if [[ "$*" == "compose version --short" ]]; then printf '5.7.1\\n'; exit 0; fi
+if [[ "$*" == image\\ inspect* && "${FAKE_IMAGE_MISSING:-0}" == "1" ]]; then exit 1; fi
+exit 0
+""",
+    )
+    _write_exe(
+        git,
+        """#!/usr/bin/env bash
+printf 'git %s\\n' "$*" >> "$FAKE_CALL_LOG"
+sha="${FAKE_GIT_SHA:-0123456789abcdef0123456789abcdef01234567}"
+case "$*" in
+  "rev-parse HEAD") printf '%s\\n' "$sha" ;;
+  "status --porcelain") printf '%s' "${FAKE_GIT_STATUS:-}" ;;
+  rev-parse\\ --verify*) printf '%s\\n' "$sha" ;;
+  "symbolic-ref --short -q HEAD") printf '%s\\n' "${FAKE_GIT_BRANCH:-main}" ;;
+  *) exit 0 ;;
+esac
+""",
+    )
+    _write_exe(
+        curl,
+        """#!/usr/bin/env bash
+printf 'curl %s\\n' "$*" >> "$FAKE_CALL_LOG"
+if [[ -n "${FAKE_CURL_FAIL_ON:-}" ]]; then
+  if [[ "$*" == *"$FAKE_CURL_FAIL_ON"* ]]; then printf '500'; exit 0; fi
+fi
+case "$*" in
+  *unknown.invalid*) printf '000' ;;
+  *healthz*|*readyz*|*/en/*|*/static/*) printf '200' ;;
+  *games.breaktime-prod.net*) printf '404' ;;
+  *http://*) printf '308' ;;
+  *) printf '200' ;;
+esac
+""",
+    )
+    return bin_dir, docker, git, curl
+
+
+def _script_env(
+    tmp_path: Path,
+    certs: Path,
+    env_file: Path,
+    tools: tuple[Path, Path, Path, Path],
+    **overrides: str,
+) -> dict[str, str]:
+    bin_dir, docker, git, curl = tools
+    env = dict(os.environ)
+    env.update(
+        {
+            "PATH": f"{bin_dir}:{env.get('PATH', '')}",
+            "BA_REPO_ROOT": str(ROOT),
+            "PROD_ENV_FILE": str(env_file),
+            "RELEASE_STATE_DIR": str(tmp_path / "state"),
+            "DOCKER_BIN": str(docker),
+            "GIT_BIN": str(git),
+            "CURL_BIN": str(curl),
+            "PYTHON_BIN": sys.executable,
+            "OPENSSL_BIN": shutil.which("openssl") or "openssl",
+            "PROD_NGINX_RENDER_PATH": str(tmp_path / "prod.conf"),
+            "FAKE_CALL_LOG": str(tmp_path / "calls.log"),
+            "FAKE_GIT_SHA": PRODUCT_SHA,
+            "FAKE_GIT_BRANCH": "main",
+        }
+    )
+    env.update(overrides)
+    return env
+
+
+def _run_script(
+    name: str,
+    args: list[str],
+    env: dict[str, str],
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(ROOT / "infra/scripts" / name), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=ROOT,
+    )
+
+
+def _calls(tmp_path: Path) -> str:
+    path = tmp_path / "calls.log"
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+def _write_state(tmp_path: Path, lines: list[str]) -> Path:
+    state = tmp_path / "state"
+    state.mkdir(exist_ok=True)
+    path = state / "releases.log"
+    path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    path.chmod(0o600)
+    return path
+
+
+# --- Compose/YAML contract -------------------------------------------------
+
+
+def test_production_overlay_contract() -> None:
+    prod = _load("compose.prod.yml")
+    services = prod["services"]
+
+    assert prod["name"] == "breaktime-arcade-prod"
+    for name in ("web", "worker", "beat", "backup", "restore-check"):
+        assert services[name]["env_file"] == ["${PROD_ENV_FILE:-.env.production}"]
+        assert services[name]["image"].startswith("ba/app:${IMAGE_TAG:?")
+    assert services["zip-volume-init"]["image"].startswith("ba/app:${IMAGE_TAG:?")
+    assert services["browser-autotest"]["image"].startswith("ba/app:${IMAGE_TAG:?")
+    assert "zip-worker" not in services
+    assert services["browser-autotest"]["environment"]["BROWSER_AUTOTEST_INSECURE_TLS"] == "false"
+    assert services["nginx"]["image"].startswith("nginxinc/nginx-unprivileged:1.29-alpine@sha256:")
+    assert services["db"]["image"].startswith("postgres:18@sha256:")
+    assert services["nginx"]["networks"] == ["proxy", "autotestnet"]
+    assert services["web"]["networks"]["proxy"]["aliases"] == ["web-proxy"]
+    assert services["nginx"]["ports"] == [
+        "${PROD_BIND_IP:?PROD_BIND_IP is required}:${PROD_HTTP_PORT:-80}:8080",
+        "${PROD_BIND_IP:?PROD_BIND_IP is required}:${PROD_HTTPS_PORT:-443}:8443",
+    ]
+    assert prod["networks"]["proxy"]["internal"] is True
+    assert (
+        prod["networks"]["proxy"]["ipam"]["config"][0]["subnet"]
+        == "${PROXY_SUBNET:?PROXY_SUBNET is required}"
+    )
+    assert "latest" not in str(prod)
+
+
+def test_production_env_template_has_no_secrets_and_warns() -> None:
+    text = (ROOT / ".env.production.example").read_text(encoding="utf-8")
+    assert "TEMPLATE ONLY" in text
+    for secret in (
+        "DJANGO_SECRET_KEY",
+        "POSTGRES_PASSWORD",
+        "EMAIL_PASSWORD",
+        "NICKNAME_HMAC_KEY",
+        "S3_SECRET_KEY",
+    ):
+        lines = [line for line in text.splitlines() if line.startswith(f"{secret}=")]
+        assert lines == [f"{secret}="], secret
+    for required in (
+        "PROD_DOMAIN",
+        "GAMES_DOMAIN",
+        "TLS_CERT_DIR",
+        "PROXY_SUBNET",
+        "TRUSTED_PROXY_IPS",
+        "TERMS_VERSION",
+        "PRIVACY_VERSION",
+    ):
+        assert required in text
+
+
+def test_gitignore_covers_production_artifacts() -> None:
+    text = (ROOT / ".gitignore").read_text(encoding="utf-8")
+    assert "!.env.production.example" in text
+    assert "infra/nginx/prod.conf" in text
+
+
+# --- Docker-backed compose/nginx checks ------------------------------------
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is required")
+def test_compose_config_does_not_inherit_dev_env(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    env_file = _write_env(tmp_path, certs, PROD_SENTINEL="prod")
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / ".env").write_text(
+        "DEV_SENTINEL=dev\nUV_VERSION=0.9.0\nPOSTGRES_DB=ba\nPOSTGRES_USER=ba\nPOSTGRES_PASSWORD=ba\n",
+        encoding="utf-8",
+    )
+    env = dict(os.environ)
+    env.update({"PROD_ENV_FILE": str(env_file), "IMAGE_TAG": f"sha-{PRODUCT_SHA}"})
+    command = [
+        "docker",
+        "compose",
+        "--profile",
+        "beat",
+        "--profile",
+        "backup",
+        "--profile",
+        "restore-check",
+        "--project-directory",
+        str(project),
+        "-f",
+        str(ROOT / "compose.yml"),
+        "-f",
+        str(ROOT / "compose.prod.yml"),
+        "--env-file",
+        str(env_file),
+        "config",
+        "--format",
+        "json",
+    ]
+    result = subprocess.run(command, capture_output=True, text=True, env=env)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert data["name"] == "breaktime-arcade-prod"
+    for name in ("web", "worker", "beat", "backup", "restore-check"):
+        service = data["services"][name]
+        environment = service["environment"]
+        assert environment["PROD_SENTINEL"] == "prod"
+        assert "DEV_SENTINEL" not in environment
+        assert environment["RUN_MIGRATIONS"] == "0"
+        assert environment["DJANGO_SETTINGS_MODULE"] == "config.settings.prod"
+        assert service["image"] == f"ba/app:sha-{PRODUCT_SHA}"
+    assert "PROD_SENTINEL" not in data["services"]["zip-worker"].get("environment", {})
+    assert "PROD_SENTINEL" not in data["services"]["browser-autotest"].get("environment", {})
+    for name in (
+        "db",
+        "redis-cache",
+        "redis-broker",
+        "redis-zip",
+        "redis-throttle",
+        "web",
+        "worker",
+        "beat",
+        "zip-worker",
+        "browser-autotest",
+        "backup",
+        "restore-check",
+    ):
+        assert not data["services"][name].get("ports"), name
+    nginx_ports = data["services"]["nginx"]["ports"]
+    assert {str(port["target"]) for port in nginx_ports} == {"8080", "8443"}
+    assert {str(port["published"]) for port in nginx_ports} == {HTTP_PORT, HTTPS_PORT}
+    assert set(data["services"]["nginx"]["networks"]) == {"proxy", "autotestnet"}
+    assert data["services"]["web"]["networks"]["proxy"]["aliases"] == ["web-proxy"]
+    assert "mailpit" not in data["services"]
+    assert "X-Forwarded-Proto" in data["services"]["web"]["healthcheck"]["test"][1]
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is required")
+def test_nginx_template_passes_nginx_t(tmp_path: Path) -> None:
+    if shutil.which("openssl") is None:
+        pytest.skip("openssl is required")
+    certs = _certs(tmp_path)
+    template = (ROOT / "infra/nginx/prod.conf.j2").read_text(encoding="utf-8")
+    rendered = _renderer().render(template, RENDER_ENV)
+    config = tmp_path / "prod.conf"
+    config.write_text(rendered, encoding="utf-8")
+    result = subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--add-host",
+            "web-proxy:127.0.0.1",
+            "-v",
+            f"{config}:/etc/nginx/nginx.conf:ro",
+            "-v",
+            f"{certs}:/etc/nginx/certs:ro",
+            "--entrypoint",
+            "nginx",
+            "nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6",
+            "-t",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+# --- Renderer / routing ----------------------------------------------------
+
+
+def test_nginx_renderer_allowlist_and_routing() -> None:
+    template = (ROOT / "infra/nginx/prod.conf.j2").read_text(encoding="utf-8")
+    rendered = _renderer().render(template, RENDER_ENV)
+
+    assert "${" not in rendered
+    for native in (
+        "$host",
+        "$request_id",
+        "$remote_addr",
+        "$request_time",
+        "$upstream_addr",
+        "$game_cache",
+        "$game_label",
+        "$vhash",
+        "$vpath",
+    ):
+        assert native in rendered
+    assert "server web-proxy:8000" in rendered
+    assert "listen 8080 default_server;" in rendered
+    assert "listen 8443 ssl default_server;" in rendered
+    assert rendered.count("return 444;") >= 2
+    assert f"server_name {PROD_DOMAIN};" in rendered
+    assert "${GAMES_DOMAIN_REGEX}" not in rendered
+    assert re.escape(GAMES_DOMAIN) in rendered
+    assert f"frame-ancestors https://{PROD_DOMAIN}:{HTTPS_PORT};" in rendered
+    assert "proxy_set_header X-Forwarded-For $remote_addr;" in rendered
+    assert "$proxy_add_x_forwarded_for" not in rendered
+    assert "alias /app/staticfiles/;" in rendered
+    assert "alias /app/media/;" in rendered
+    assert "root /app/runtime;" in rendered
+    assert "server_tokens off;" in rendered
+    assert "Strict-Transport-Security" not in rendered
+    assert '"uri":"$uri"' in rendered
+    code = "\n".join(line for line in rendered.splitlines() if not line.lstrip().startswith("#"))
+    assert "$args" not in code
+    assert "portal.test" not in rendered and "games.test" not in rendered
+    assert rendered.count("listen 8080;") == 2
+    assert rendered.count("listen 8443 ssl;") == 2
+
+
+def test_nginx_renderer_rejects_missing_and_unknown_placeholders() -> None:
+    renderer = _renderer()
+    with pytest.raises(SystemExit):
+        renderer.render("ssl_certificate ${SSL_CERT};", {})
+    with pytest.raises(SystemExit):
+        renderer.render("${NOT_ALLOWED}", {**RENDER_ENV, "NOT_ALLOWED": "x"})
+    with pytest.raises(SystemExit):
+        renderer.render("${PROD_DOMAIN}", {**RENDER_ENV, "PROD_DOMAIN": ""})
+
+
+# --- Release/rollback scripts ---------------------------------------------
+
+
+def test_scripts_have_valid_bash_syntax() -> None:
+    assert shutil.which("bash") is not None
+    for name in ("production_lib.sh", "release.sh", "rollback.sh"):
+        result = subprocess.run(
+            ["bash", "-n", str(ROOT / "infra/scripts" / name)],
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, (name, result.stderr)
+
+
+def test_release_refuses_missing_env(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    env_file.write_text(
+        "\n".join(
+            line
+            for line in env_file.read_text().splitlines()
+            if not line.startswith("POSTGRES_PASSWORD=")
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    env_file.chmod(0o600)
+    env = _script_env(tmp_path, certs, env_file, tools)
+    result = _run_script("release.sh", ["--check"], env)
+    assert result.returncode != 0
+    assert "POSTGRES_PASSWORD" in result.stderr
+    assert "compose build" not in _calls(tmp_path)
+
+
+def test_release_refuses_dev_domain_and_self_signed_cert(tmp_path: Path) -> None:
+    tools = _fake_tools(tmp_path)
+    certs = _certs(tmp_path)
+    env_file = _write_env(
+        tmp_path, certs, PROD_DOMAIN="portal.test", PORTAL_ORIGIN="https://portal.test:18443"
+    )
+    result = _run_script("release.sh", ["--check"], _script_env(tmp_path, certs, env_file, tools))
+    assert result.returncode != 0
+    assert "dev/test/local" in result.stderr
+
+    self_signed = _certs(tmp_path / "self", self_signed=True)
+    env_file = _write_env(tmp_path, self_signed)
+    result = _run_script(
+        "release.sh",
+        ["--check"],
+        _script_env(tmp_path, self_signed, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "self-signed" in result.stderr
+
+
+def test_release_success_records_immutable_state(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    env = _script_env(tmp_path, certs, env_file, tools)
+    result = _run_script("release.sh", [], env)
+    assert result.returncode == 0, result.stderr
+    history = (tmp_path / "state/releases.log").read_text(encoding="utf-8").splitlines()
+    assert history == [f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|{history[0].split('|')[2]}"]
+    calls = _calls(tmp_path)
+    assert calls.count("manage.py migrate --noinput") == 1
+    assert calls.count("manage.py collectstatic --noinput") == 1
+    assert history[0].startswith(f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|")
+    assert ":latest" not in calls and ":dev" not in calls
+    assert "--scale beat=1" in calls
+
+
+def test_smoke_failure_preserves_previous_state(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    old = f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z"
+    state_path = _write_state(tmp_path, [old])
+    env = _script_env(
+        tmp_path,
+        certs,
+        env_file,
+        tools,
+        FAKE_CURL_FAIL_ON="/readyz",
+    )
+    result = _run_script("release.sh", [], env)
+    assert result.returncode != 0
+    assert state_path.read_text(encoding="utf-8").strip() == old
+    assert "smoke readyz failed" in result.stderr
+
+
+def test_rollback_requires_confirmation_before_docker(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    _write_state(
+        tmp_path,
+        [
+            f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T00:00:00Z",
+            f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z",
+        ],
+    )
+    result = _run_script("rollback.sh", [], _script_env(tmp_path, certs, env_file, tools))
+    assert result.returncode == 2
+    assert _calls(tmp_path) == ""
+
+
+def test_rollback_uses_previous_tag_and_checks_health(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    state_path = _write_state(
+        tmp_path,
+        [
+            f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T00:00:00Z",
+            f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z",
+        ],
+    )
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode == 0, result.stderr
+    assert state_path.read_text(encoding="utf-8").splitlines() == [
+        f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z"
+    ]
+    calls = _calls(tmp_path)
+    assert f"image inspect ba/app:sha-{SECOND_SHA}" in calls
+    assert "--force-recreate" in calls
+    assert "manage.py collectstatic --noinput" in calls
+    assert "manage.py migrate" not in calls
+    assert "down -v" not in calls
+    assert "pg_restore" not in calls
+    assert "migrate --fake" not in calls
+
+
+def test_rollback_refuses_missing_previous_image(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    state_path = _write_state(
+        tmp_path,
+        [
+            f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T00:00:00Z",
+            f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z",
+        ],
+    )
+    before = state_path.read_text(encoding="utf-8")
+    env = _script_env(tmp_path, certs, env_file, tools, FAKE_IMAGE_MISSING="1")
+    result = _run_script("rollback.sh", ["--confirm"], env)
+    assert result.returncode != 0
+    assert "not present locally" in result.stderr
+    assert state_path.read_text(encoding="utf-8") == before
+
+
+def test_scripts_do_not_contain_destructive_database_or_volume_commands() -> None:
+    lines: list[str] = []
+    for name in ("release.sh", "rollback.sh", "production_lib.sh"):
+        for line in (ROOT / "infra/scripts" / name).read_text(encoding="utf-8").splitlines():
+            if not line.lstrip().startswith("#"):
+                lines.append(line)
+    code = "\n".join(lines)
+    for forbidden in (
+        "down -v",
+        "volume rm",
+        "DROP DATABASE",
+        "pg_restore",
+        "migrate --fake",
+        "restore.sh",
+    ):
+        assert forbidden not in code, forbidden

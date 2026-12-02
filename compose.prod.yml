@@ -1,0 +1,115 @@
+# compose.prod.yml — production overlay over the unmodified compose.yml.
+#
+# Always use the operator wrappers, which set the isolated project name,
+# production env file and immutable IMAGE_TAG:
+#   ./infra/scripts/release.sh
+#   ./infra/scripts/rollback.sh --confirm
+# Manual inspection:
+#   PROD_ENV_FILE=.env.production IMAGE_TAG=sha-<git-sha> \
+#     docker compose -p breaktime-arcade-prod -f compose.yml \
+#     -f compose.prod.yml --env-file .env.production config
+#
+# The production env file replaces the base env_file per app service; the
+# base compose.yml is intentionally not modified.
+
+name: breaktime-arcade-prod
+
+x-prod-app: &prod-app
+  image: ba/app:${IMAGE_TAG:?IMAGE_TAG is required (release.sh sets sha-<git-sha>)}
+  env_file: !override ["${PROD_ENV_FILE:-.env.production}"]
+  environment:
+    DJANGO_SETTINGS_MODULE: config.settings.prod
+    DEBUG: "False"
+    RUN_MIGRATIONS: "0"
+    RUN_COLLECTSTATIC: "0"
+  build:
+    args:
+      INSTALL_DEV: "false"
+
+services:
+  web:
+    <<: *prod-app
+    # The web-proxy alias is visible only on the proxy network, so nginx has a
+    # deterministic route to web and never resolves web over edge/autotestnet.
+    # Web keeps edge for outbound SMTP/HIBP/S3 and autotestnet for the browser.
+    networks:
+      internal: {}
+      edge: {}
+      autotestnet: {}
+      proxy:
+        aliases: [web-proxy]
+    healthcheck:
+      # prod.py sets SECURE_SSL_REDIRECT=True; a healthcheck request must
+      # look secure to Django, otherwise it would receive a 301.
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/healthz",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  worker:
+    <<: *prod-app
+
+  beat:
+    <<: *prod-app
+
+  backup:
+    <<: *prod-app
+
+  restore-check:
+    <<: *prod-app
+
+  # Keep the base one-shot initializer on the same immutable release image;
+  # it stays root-only for volume ownership and has no network access.
+  zip-volume-init:
+    image: ba/app:${IMAGE_TAG:?IMAGE_TAG is required (release.sh sets sha-<git-sha>)}
+
+  # Secretless browser runner: explicit non-secret environment only.
+  browser-autotest:
+    image: ba/app:${IMAGE_TAG:?IMAGE_TAG is required (release.sh sets sha-<git-sha>)}
+    environment:
+      BROWSER_AUTOTEST_INSECURE_TLS: "false"
+      BROWSER_AUTOTEST_RESOLVER: "nginx"
+
+  db:
+    # Digest-pinned production database image.
+    image: postgres:18@sha256:b9f6b8ff03b62f3cfd9d9ba3fe56226a9991c79d3fb46fd46536263bf02be553
+
+  nginx:
+    # Same audited digest used by the development stack; never a floating tag.
+    image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    ports: !override
+      - "${PROD_BIND_IP:?PROD_BIND_IP is required}:${PROD_HTTP_PORT:-80}:8080"
+      - "${PROD_BIND_IP:?PROD_BIND_IP is required}:${PROD_HTTPS_PORT:-443}:8443"
+    # No edge/internal: nginx only speaks to web over the dedicated proxy
+    # network and to the browser runner over autotestnet. Published ports do
+    # not require an edge network.
+    networks: !override [proxy, autotestnet]
+    volumes:
+      - ./infra/nginx/prod.conf:/etc/nginx/nginx.conf:ro
+      - ${TLS_CERT_DIR:?TLS_CERT_DIR is required}:/etc/nginx/certs:ro
+    group_add:
+      - "10002"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    healthcheck:
+      # AD-001: real listeners, not only config syntax.
+      test: ["CMD-SHELL", "nc -z -w 3 127.0.0.1 8080 && nc -z -w 3 127.0.0.1 8443"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+networks:
+  # Only nginx and web join this internal network. It is the direct-nginx
+  # proxy trust boundary; external LB/CDN topologies require owner input and
+  # a future nginx real-IP configuration.
+  proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: "${PROXY_SUBNET:?PROXY_SUBNET is required}"
