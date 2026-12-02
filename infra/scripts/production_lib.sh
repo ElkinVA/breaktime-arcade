@@ -700,8 +700,10 @@ prepare_backup_secret() {
     # Docker Compose file secrets are 0444 inside the container, but PR #4
     # deliberately rejects passphrase files wider than 0600. The root-only
     # init service copies the secret into a named volume as 0600 owned by the
-    # app UID; wrappers call this explicitly because they use --no-deps.
-    compose run --rm --no-deps backup-secret-init \
+    # app UID. It lives in its own profile so the ordinary --profile beat
+    # startup cannot run the one-shot again (a completed one-shot makes
+    # `up --wait` exit nonzero); wrappers enable it explicitly here.
+    compose --profile backup-secret-init run --rm --no-deps backup-secret-init \
         || die "failed to materialize the backup passphrase secret"
 }
 

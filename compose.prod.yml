@@ -88,6 +88,7 @@ services:
   # jobs because they use --no-deps and therefore do not start dependencies.
   backup-secret-init:
     image: ba/app:${IMAGE_TAG:?IMAGE_TAG is required (release.sh sets sha-<git-sha>)}
+    profiles: ["backup-secret-init"]
     user: "0:0"
     entrypoint: ["/bin/sh", "-c"]
     command:

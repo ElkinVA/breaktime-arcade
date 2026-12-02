@@ -429,6 +429,7 @@ def test_production_overlay_contract() -> None:
         assert "secrets" not in services[name]
         assert "backup_secret_data:/run/backup-secret:ro" in services[name]["volumes"]
     assert services["backup-secret-init"]["secrets"] == ["backup_passphrase"]
+    assert services["backup-secret-init"]["profiles"] == ["backup-secret-init"]
     assert services["backup-secret-init"]["volumes"] == ["backup_secret_data:/run/backup-secret"]
     assert "backup_secret_data" in prod["volumes"]
     assert prod["secrets"]["backup_passphrase"]["file"] == (
@@ -521,6 +522,8 @@ def test_compose_config_mounts_file_passphrase_as_secret(tmp_path: Path) -> None
             "backup",
             "--profile",
             "restore-check",
+            "--profile",
+            "backup-secret-init",
             "--project-directory",
             str(project),
             "-f",
@@ -562,6 +565,50 @@ def test_compose_config_mounts_file_passphrase_as_secret(tmp_path: Path) -> None
         assert all(mount["target"] != "/run/backup-secret" for mount in service.get("volumes", []))
 
 
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is required")
+def test_real_compose_normal_startup_excludes_secret_init(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    project = tmp_path / "project"
+    project.mkdir()
+    secret_dir = project / "infra/backup-secrets"
+    secret_dir.mkdir(parents=True)
+    (secret_dir / "empty").write_bytes(b"")
+    env = dict(os.environ)
+    env.update({"PROD_ENV_FILE": str(env_file), "IMAGE_TAG": f"sha-{PRODUCT_SHA}"})
+    common = [
+        "docker",
+        "compose",
+        "-p",
+        "breaktime-arcade-prod",
+        "--project-directory",
+        str(project),
+        "-f",
+        str(ROOT / "compose.yml"),
+        "-f",
+        str(ROOT / "compose.prod.yml"),
+        "--env-file",
+        str(env_file),
+    ]
+    normal = subprocess.run(
+        common + ["--profile", "beat", "config", "--services"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert normal.returncode == 0, normal.stderr
+    assert "backup-secret-init" not in normal.stdout.splitlines()
+    assert "web" in normal.stdout.splitlines()
+    explicit = subprocess.run(
+        common + ["--profile", "beat", "--profile", "backup-secret-init", "config", "--services"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert explicit.returncode == 0, explicit.stderr
+    assert "backup-secret-init" in explicit.stdout.splitlines()
+
+
 def test_gitignore_covers_production_artifacts() -> None:
     text = (ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "!.env.production.example" in text
@@ -597,6 +644,8 @@ def test_compose_config_does_not_inherit_dev_env(tmp_path: Path) -> None:
         "backup",
         "--profile",
         "restore-check",
+        "--profile",
+        "backup-secret-init",
         "--project-directory",
         str(project),
         "-f",
@@ -1486,6 +1535,12 @@ def test_release_success_records_immutable_state(tmp_path: Path) -> None:
     assert calls.count("manage.py collectstatic --noinput") == 1
     assert calls.count("--no-deps backup-secret-init") == 1
     assert calls.index("backup-secret-init") < calls.index("manage.py migrate --noinput")
+    prepare_line = next(line for line in calls.splitlines() if "backup-secret-init" in line)
+    assert "--profile backup-secret-init" in prepare_line
+    start_line = next(line for line in calls.splitlines() if "--profile beat up" in line)
+    assert "backup-secret-init" not in start_line
+    assert "--profile backup" not in start_line
+    assert "--profile restore-check" not in start_line
     assert "drill-only-passphrase" not in result.stdout
     assert "drill-only-passphrase" not in result.stderr
     assert "drill-only-passphrase" not in calls
