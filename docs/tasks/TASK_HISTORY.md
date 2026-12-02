@@ -3263,3 +3263,27 @@ tests: 1056 passed, 8 skipped, exit 0**.
 - **Модели:** implementation — `deepseek-flash[1m]`; review —
   `code-reviewer`, `security-auditor` (Pro, text-only).
 - **Commit:** `3ed4f6e` (docs-only record follows).
+
+### ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-001 — backup preflight and rollback profile consistency
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** `release.sh`/`rollback.sh`/`profile.sh` проверяют полный
+  production backup contract PR #4 (target s3 URI, passphrase/file, forced
+  encryption/upload/restore flags, key ID, HTTPS endpoint, optional credential
+  pair) до build/mutation; `.env.production.example` содержит контракт.
+  Rollback fail-closed до collectstatic/recreate/pending/history при
+  running/restarting/paused backup/restore-check, не останавливает job и не
+  запускает профили. `profile.sh` использует текущий immutable tag из
+  successful history. `release.sh --bootstrap` — явный первый deployment при
+  backup-degraded `/readyz`; обычный release по-прежнему требует `/readyz`.
+  PR #4 не изменялась.
+- **Проверки:** targeted **62 production + 13 ZIP** host passed; merged PR4
+  tree: production/ZIP **75 passed**, backup **92 passed**, Ruff/mypy/Django/
+  makemigrations clean; full merged fresh-DB **1633 tests: 1608 passed, 25 skipped, 0 failed/errors, exit 0**; reviews
+  **code ACCEPT + security ACCEPT**.
+- **Остаток:** real backup target/passphrase/credentials/restore drill,
+  domains/TLS/server/SMTP/S3/CDN; три docs-конфликта PR4/PR6 требуют ручного
+  разрешения; no production deployment.
+- **Модели:** implementation — `deepseek-flash[1m]`; review —
+  `code-reviewer`, `security-auditor` (Pro, text-only).
+- **Commit:** `568bf80` (docs-only record follows).

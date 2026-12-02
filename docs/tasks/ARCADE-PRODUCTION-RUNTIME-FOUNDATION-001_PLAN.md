@@ -4,8 +4,8 @@
 **Тип:** P0 / production launch blocker
 **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
-**Code HEAD:** `d61ef12` (backup preflight/profile rollback integration fix;
-docs-only result commit follows).
+**Code HEAD:** `568bf80` (backup preflight/bootstrap/profile rollback
+integration fix; docs-only result commit follows).
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437` (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Related PRs:** none changed; a new Draft PR is required if GitHub auth permits.
 

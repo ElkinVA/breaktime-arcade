@@ -17,8 +17,8 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 |---|---|
 | Цель | Закрыть два блокера интеграции PR #4/#6: backup contract не проверялся release preflight; rollback мог оставить активные backup/restore-check на candidate image |
 | Область | `infra/scripts/{production_lib.sh,release.sh,rollback.sh,profile.sh}`, `.env.production.example`, `docs/runbook/rollback.md`, tests; PR #4 не изменялась |
-| Итоговый статус | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE / not Production Ready; independent reviews pending** |
-| Доказательства | Mandatory backup contract (flags/URI/passphrase/file/key/S3 endpoint/credentials) fail-closed in release/rollback/profile; incomplete `release.sh --check` rc≠0 before Docker, complete synthetic rc0; rollback active backup/restore-check fails before collectstatic/recreate/state mutation; profile wrapper pins current immutable tag; PR #4 integration drill repeated in `/tmp/ba-integration-drill-002`; targeted 71 host tests + merged backup 92, full merged fresh-DB evidence in report |
+| Итоговый статус | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE / not Production Ready; CODE REVIEW ACCEPT; SECURITY ACCEPT; no blockers/majors** |
+| Доказательства | Mandatory backup contract (flags/URI/passphrase/file/key/S3 endpoint/credentials) fail-closed in release/rollback/profile; incomplete `release.sh --check` rc≠0 before Docker, complete synthetic rc0; rollback active backup/restore-check fails before collectstatic/recreate/state mutation; profile wrapper pins current immutable tag; PR #4 integration drill repeated in `/tmp/ba-integration-drill-003`; targeted 62 production + 13 ZIP host tests, merged backup 92, full merged fresh-DB **1633 tests: 1608 passed, 25 skipped, 0 failed/errors, exit 0**; explicit `--bootstrap` first deployment |
 | Остаётся | Owner target/passphrase/credentials/domain/TLS inputs; real production/staging not run; three docs conflicts remain for manual integration; PR #6 Draft/CI updates pending |
 | Документы | `docs/foundation/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_REPORT.md`, plan/runbook, NOW/status; R-080 |
 

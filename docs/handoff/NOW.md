@@ -2,6 +2,28 @@
 
 **Дата:** 2026-12-02
 
+## Production stack integration fix — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-001` on the same PR #6 branch,
+  base `662e5134`; PR #6 remains Draft/open; no merge.
+- `release.sh`/`rollback.sh`/`profile.sh` enforce the complete PR #4 backup
+  contract before build/mutation; `.env.production.example` contains it.
+  Rollback fails closed before collectstatic/recreate/state changes when
+  backup/restore-check is running/restarting/paused and never starts profile
+  services. `profile.sh` pins profile jobs to the current successful immutable
+  tag. `release.sh --bootstrap` is the supported one-time first-deployment
+  path while `/readyz` is still backup-degraded.
+- Verification: targeted 62 production + 13 ZIP host tests passed; merged
+  PR4 tree backup tests 92/92; full fresh-DB **1633 tests: 1608 passed, 25 skipped, 0 failed/errors, exit 0**;
+  reviews **code ACCEPT + security ACCEPT** (no blockers/majors; bootstrap
+  deadlock fixed).
+- GitHub/PR #6/CI: PR #6 remains Draft; branch push updates its head; exact
+  Actions status for the final SHA is reported in the final task report.
+  `gh`/write token are absent, so the PR description was not edited.
+- Owner inputs unchanged: real backup target/passphrase/credentials/restore
+  drill, domains/TLS/server/SMTP/S3/CDN. No production deployment.
+
 ## Failed release recovery — implemented 2026-12-02
 
 - **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**

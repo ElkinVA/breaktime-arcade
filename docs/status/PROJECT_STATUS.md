@@ -1,8 +1,8 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-02 (failed release recovery and production
-runtime foundation, not Production Ready; card experience and LR-3 option B;
-product completion mode;
+**Дата актуализации:** 2026-12-02 (production stack integration fix, failed
+release recovery and production runtime foundation, not Production Ready;
+card experience and LR-3 option B; product completion mode;
 Platform Integration Baseline; autonomous timer stopped; CRM/accounts browser
 E2E; player start-error i18n; email reset race; trusted sandbox config; owner
 checkpoint/notifications; autonomy heartbeat auth; player submit/restart
@@ -67,6 +67,30 @@ hardening; LR-3; LR-2b; CI restore).
 - No real production deployment, domains, certificates, SMTP, S3 or owner
   infrastructure values are available. Rollback remains application-only and
   does not touch DB/schema/data/volumes.
+
+## 0.0zt. Production stack integration fix — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-001` on PR #6 branch; PR #6
+  remains Draft/open, no merge.
+- Release/rollback/profile preflight now enforce the full PR #4 encrypted
+  off-site backup contract; `.env.production.example` contains target,
+  passphrase/file, forced flags, key ID and optional S3 credentials. Rollback
+  fail-closes before collectstatic/recreate/state changes when
+  backup/restore-check is running/restarting/paused, never stops the job and
+  never starts profile services. `profile.sh` pins future profile jobs to the
+  current immutable successful tag. `release.sh --bootstrap` is the explicit
+  one-time first-deployment path while `/readyz` is still backup-degraded;
+  normal releases still require `/readyz`.
+- Verification: targeted production **62 passed** host and **58 passed + 4
+  Docker-dependent skips** in the web container, ZIP compose **13 passed**;
+  merged PR4 tree backup tests **92 passed**; full merged fresh-DB
+  **1633 tests: 1608 passed, 25 skipped, 0 failed/errors, exit 0**; Ruff/mypy/Django/makemigrations clean; independent
+  reviews **code ACCEPT + security ACCEPT** (no blockers/majors; bootstrap
+  deadlock fixed).
+- Refs/CI: PR #4 read-only `1d304ac`; PR #6 head updates later; CI exact SHA
+  reported in final task report. Owner backup target/passphrase/credentials/
+  restore drill and domains/TLS/server/SMTP/S3 remain BLOCKED.
 
 ## 0.0za. CRM publish integration — completed 2026-11-29
 

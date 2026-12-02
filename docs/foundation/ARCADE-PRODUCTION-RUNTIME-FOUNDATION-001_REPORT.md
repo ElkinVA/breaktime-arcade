@@ -4,8 +4,8 @@
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437`
 (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
-**Code HEAD:** `d61ef12` (backup preflight and profile rollback safety
-remediation; docs-only result commit follows).
+**Code HEAD:** `568bf80` (backup preflight, bootstrap and profile rollback
+safety remediation; docs-only result commit follows).
 **Deployment:** none; no real production domain, TLS or server is available.
 GitHub Actions `pull_request` CI is triggered for the Draft PR.
 
@@ -97,14 +97,14 @@ Key design decisions:
   Compose merge cleanly, documentation-conflict files remain the three known
   registries. Incomplete backup env now fails `release.sh --check` before
   Docker; complete synthetic contract passes. See
-  `/tmp/ba-integration-drill-002/REPORT.md`.
+  `/tmp/ba-integration-drill-003/REPORT.md` (final drill).
 
 ## 2. Verification evidence
 
 | Check | Result |
 |---|---|
-| Targeted production tests (host, Docker) | **42 passed** |
-| Targeted production tests (web container) | **38 passed, 4 Docker-dependent skips** |
+| Targeted production tests (host, Docker) | **62 passed** |
+| Targeted production tests (web container) | **58 passed, 4 Docker-dependent skips** |
 | Existing ZIP compose tests | **13 passed** |
 | `docker compose config` with fake production env | **success**; no dev `.env` sentinel; only nginx ports |
 | `nginx -t` on rendered production config | **success** in pinned nginx image with test certificates |
@@ -123,6 +123,10 @@ Key design decisions:
 | `git diff --check`, secret scan | **pass**; scope scan shows no changes to `compose.yml`, `config/settings/prod.py`, `Dockerfile`, `infra/scripts/restore.sh`; secret-pattern hits 0 |
 | Independent code/security reviews (001) | **code-reviewer ACCEPT; security-auditor ACCEPT** (2nd pass at `d446a71`; N1 stale-upstream fixed and live-tested; `040f5db` adds only a test assertion; minors documented) |
 | Independent code/security reviews (002) | **code-reviewer ACCEPT; security-auditor ACCEPT** (no blockers/majors; M1 check-mode contract clarified, M2 stale same-tag test added; other minors documented) |
+| PR #4 merged-tree production/ZIP tests | **75 passed** |
+| PR #4 merged-tree backup/restore tests | **92 passed, 0 failed/errors/skipped (112.75 s)** |
+| Full merged fresh-DB pytest | **1633 tests: 1608 passed, 25 skipped, 0 failed/errors, exit 0** |
+| Independent reviews (integration fix) | **code-reviewer ACCEPT; security-auditor ACCEPT** (no blockers/majors; bootstrap deadlock resolved; passphrase floors added) |
 | GitHub CI / Draft PR | **PR #6 Draft; head updated by push; Actions `pull_request` run triggered.** `gh`/write token absent, so PR description/draft state cannot be edited via API; exact run status is in the task report |
 
 The local release preflight was exercised only with fake git/state and real
