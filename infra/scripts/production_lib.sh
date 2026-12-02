@@ -188,10 +188,12 @@ import ipaddress
 import sys
 ipaddress.IPv4Address(sys.argv[1])
 PY
-    "$PYTHON_BIN" - "$PROXY_SUBNET" <<'PY' || die "PROXY_SUBNET is not a valid CIDR"
+    "$PYTHON_BIN" - "$PROXY_SUBNET" <<'PY' || die "PROXY_SUBNET must be a private IPv4 CIDR"
 import ipaddress
 import sys
-ipaddress.ip_network(sys.argv[1], strict=False)
+network = ipaddress.ip_network(sys.argv[1], strict=False)
+if network.version != 4 or not network.is_private:
+    raise SystemExit(1)
 PY
     [[ "$TRUSTED_PROXY_IPS" == "$PROXY_SUBNET" ]] \
         || die "TRUSTED_PROXY_IPS must equal PROXY_SUBNET for the supported direct-nginx topology"
@@ -269,7 +271,8 @@ validate_git() {
     [[ "$sha" == "$ref" ]] || die "HEAD does not match RELEASE_GIT_REF"
     branch="$("$GIT_BIN" symbolic-ref --short -q HEAD || true)"
     case "$branch" in
-        feature/*|fix/*) die "refusing production release from branch $branch" ;;
+        ""|main|release/*) ;;
+        *) die "refusing production release from branch $branch (use main, release/*, or a detached release tag)" ;;
     esac
     RELEASE_SHA="$sha"
     export IMAGE_TAG="sha-$sha"
@@ -469,10 +472,9 @@ smoke_all() {
 
     local redirect_code
     redirect_code="$(http_code "$base_http/" "${resolve_http[@]}")"
-    case "$redirect_code" in
-        301|302|307|308) printf 'smoke: http-redirect HTTP %s\n' "$redirect_code" ;;
-        *) die "smoke http-redirect failed: HTTP $redirect_code" ;;
-    esac
+    [[ "$redirect_code" == "308" ]] \
+        || die "smoke http-redirect failed: expected HTTP 308, got $redirect_code"
+    printf 'smoke: http-redirect HTTP 308\n'
 
     local unknown_code
     unknown_code="$(http_code "http://unknown.invalid:${PROD_HTTP_PORT}/" \
@@ -485,8 +487,7 @@ smoke_all() {
     local games_code
     games_code="$(http_code "https://smoke.${GAMES_DOMAIN}:${PROD_HTTPS_PORT}/" \
         --resolve "smoke.${GAMES_DOMAIN}:${PROD_HTTPS_PORT}:${ip}")"
-    case "$games_code" in
-        200|403|404) printf 'smoke: games-host routed HTTP %s\n' "$games_code" ;;
-        *) die "smoke games-host failed: HTTP $games_code" ;;
-    esac
+    [[ "$games_code" == "404" ]] \
+        || die "smoke games-host failed: expected HTTP 404 for the runtime root, got $games_code"
+    printf 'smoke: games-host routed HTTP 404\n'
 }

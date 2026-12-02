@@ -370,7 +370,8 @@ def test_production_overlay_contract() -> None:
         assert services[name]["image"].startswith("ba/app:${IMAGE_TAG:?")
     assert services["zip-volume-init"]["image"].startswith("ba/app:${IMAGE_TAG:?")
     assert services["browser-autotest"]["image"].startswith("ba/app:${IMAGE_TAG:?")
-    assert "zip-worker" not in services
+    assert set(services["zip-worker"]) == {"image"}
+    assert services["zip-worker"]["image"].startswith("ba/app:${IMAGE_TAG:?")
     assert services["browser-autotest"]["environment"]["BROWSER_AUTOTEST_INSECURE_TLS"] == "false"
     assert services["nginx"]["image"].startswith("nginxinc/nginx-unprivileged:1.29-alpine@sha256:")
     assert services["db"]["image"].startswith("postgres:18@sha256:")
@@ -639,6 +640,7 @@ def test_live_nginx_rejects_unknown_host_and_separates_routes(tmp_path: Path) ->
         assert "content-security-policy" in header_text
         assert "frame-ancestors" in header_text
         assert "x-robots-tag: noindex" in header_text
+        assert "strict-transport-security" in header_text
 
         unknown_https = curl(
             "-k",
@@ -689,7 +691,8 @@ def test_nginx_renderer_allowlist_and_routing() -> None:
     assert "alias /app/media/;" in rendered
     assert "root /app/runtime;" in rendered
     assert "server_tokens off;" in rendered
-    assert "Strict-Transport-Security" not in rendered
+    # HSTS for game subdomains is nginx-only; portal HSTS remains in prod.py.
+    assert rendered.count("Strict-Transport-Security") >= 2
     assert '"uri":"$uri"' in rendered
     code = "\n".join(line for line in rendered.splitlines() if not line.lstrip().startswith("#"))
     assert "$args" not in code
@@ -762,6 +765,50 @@ def test_release_refuses_dev_domain_and_self_signed_cert(tmp_path: Path) -> None
     )
     assert result.returncode != 0
     assert "self-signed" in result.stderr
+
+
+def test_release_rejects_unsafe_cert_path_and_non_main_branch(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    unsafe = _write_env(
+        tmp_path,
+        certs,
+        SSL_CERT="/etc/nginx/certs/../etc/shadow",
+    )
+    result = _run_script(
+        "release.sh",
+        ["--check"],
+        _script_env(tmp_path, certs, unsafe, tools),
+    )
+    assert result.returncode != 0
+    assert "must not contain .." in result.stderr
+
+    env_file = _write_env(tmp_path, certs)
+    result = _run_script(
+        "release.sh",
+        ["--check"],
+        _script_env(tmp_path, certs, env_file, tools, FAKE_GIT_BRANCH="infra/unsafe"),
+    )
+    assert result.returncode != 0
+    assert "refusing production release from branch" in result.stderr
+
+
+def test_release_rejects_group_readable_state(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    state_path = _write_state(
+        tmp_path,
+        [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z"],
+    )
+    state_path.chmod(0o644)
+    result = _run_script(
+        "release.sh",
+        ["--check"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "must not be group/world readable" in result.stderr
 
 
 def test_release_success_records_immutable_state(tmp_path: Path) -> None:

@@ -147,6 +147,7 @@ http {
 
         root /app/runtime;
 
+        add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
         add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors ${PORTAL_ORIGIN}; form-action 'none'; object-src 'none'; base-uri 'self'" always;
         add_header X-Content-Type-Options nosniff always;
         add_header Referrer-Policy no-referrer always;
@@ -155,6 +156,7 @@ http {
         add_header Permissions-Policy "fullscreen=(self), gamepad=(self), autoplay=(self)" always;
 
         location ~ "^/v/(?<vhash>[0-9a-f]{12,64})/(?<vpath>.+)$" {
+            add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
             add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors ${PORTAL_ORIGIN}; form-action 'none'; object-src 'none'; base-uri 'self'" always;
             add_header X-Content-Type-Options nosniff always;
             add_header Referrer-Policy no-referrer always;

@@ -68,6 +68,12 @@ services:
   zip-volume-init:
     image: ba/app:${IMAGE_TAG:?IMAGE_TAG is required (release.sh sets sha-<git-sha>)}
 
+  # The base zip-worker has no env_file (secret-free allowlist); only its
+  # image is pinned here so a manual prod-overlay start cannot fall back to
+  # ba/app:dev. Its network/read-only/tmpfs isolation stays in compose.yml.
+  zip-worker:
+    image: ba/app:${IMAGE_TAG:?IMAGE_TAG is required (release.sh sets sha-<git-sha>)}
+
   # Secretless browser runner: explicit non-secret environment only.
   browser-autotest:
     image: ba/app:${IMAGE_TAG:?IMAGE_TAG is required (release.sh sets sha-<git-sha>)}
