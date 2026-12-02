@@ -63,11 +63,22 @@ http {
         return 444;
     }
 
-    # Explicit production hosts redirect HTTP to HTTPS.
+    # Explicit production hosts redirect HTTP to HTTPS. The internal metrics
+    # endpoint is never redirected or proxied: Nginx itself returns 404 for
+    # the exact path and every subpath, on both portal listeners.
     server {
         listen 8080;
         server_name ${PROD_DOMAIN};
-        return 308 https://$host:${PROD_HTTPS_PORT}$request_uri;
+
+        location = /internal/metrics { return 404; }
+        location ^~ /internal/metrics/ { return 404; }
+        # Contractual fallback for a literal encoded slash and case variants;
+        # regex locations match the normalized URI where %2F may stay literal.
+        location ~* ^/internal/metrics(?:/|%2f|$) { return 404; }
+
+        location / {
+            return 308 https://$host:${PROD_HTTPS_PORT}$request_uri;
+        }
     }
 
     server {
@@ -112,6 +123,14 @@ http {
             default_type text/plain;
             return 503 "Service temporarily unavailable\n";
         }
+
+        # Internal scrape endpoint: never proxy it to Django from a public
+        # portal request, including all subpaths.
+        location = /internal/metrics { return 404; }
+        location ^~ /internal/metrics/ { return 404; }
+        # Contractual fallback for a literal encoded slash and case variants;
+        # regex locations match the normalized URI where %2F may stay literal.
+        location ~* ^/internal/metrics(?:/|%2f|$) { return 404; }
 
         location /static/ {
             alias /app/staticfiles/;
