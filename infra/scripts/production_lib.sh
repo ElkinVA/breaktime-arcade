@@ -193,7 +193,7 @@ PY
     "$PYTHON_BIN" - "$PROXY_SUBNET" <<'PY' || die "PROXY_SUBNET must be a private IPv4 CIDR"
 import ipaddress
 import sys
-network = ipaddress.ip_network(sys.argv[1], strict=False)
+network = ipaddress.ip_network(sys.argv[1], strict=True)
 if network.version != 4 or not network.is_private:
     raise SystemExit(1)
 PY
@@ -302,7 +302,7 @@ PY
     "$PYTHON_BIN" - "$PROXY_SUBNET" <<'PY' || die "PROXY_SUBNET must be a private IPv4 CIDR"
 import ipaddress
 import sys
-network = ipaddress.ip_network(sys.argv[1], strict=False)
+network = ipaddress.ip_network(sys.argv[1], strict=True)
 if network.version != 4 or not network.is_private:
     raise SystemExit(1)
 PY
@@ -361,6 +361,13 @@ validate_certs() {
         issuer="$("$OPENSSL_BIN" x509 -in "$host_path" -noout -issuer -nameopt RFC2253)"
         [[ "${subject#subject=}" != "${issuer#issuer=}" ]] \
             || die "$cert_var is self-signed; production requires a CA-issued certificate"
+        local cert_pub key_pub
+        cert_pub="$("$OPENSSL_BIN" x509 -in "$host_path" -noout -pubkey)" \
+            || die "cannot read the public key from $cert_var"
+        key_pub="$("$OPENSSL_BIN" pkey -in "$key_path" -pubout 2>/dev/null)" \
+            || die "$key_var is not a readable private key"
+        [[ "$cert_pub" == "$key_pub" ]] \
+            || die "$key_var does not match $cert_var"
     done
 }
 

@@ -4,7 +4,8 @@
 **Тип:** P0 / production launch blocker
 **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
-**Code HEAD:** `04df375` (implementation; docs-only result commit follows)
+**Code HEAD:** `9404914` (implementation and hardening; docs-only result
+commit follows)
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437` (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Related PRs:** none changed; a new Draft PR is required if GitHub auth permits.
 

@@ -14,10 +14,12 @@
   migration/static release path), `infra/nginx/prod.conf.j2` with allowlist
   renderer, `.env.production.example`, release/rollback scripts/state and
   `docs/runbook/rollback.md`.
-- Verification: targeted production tests **19 passed** (host, including real
-  `docker compose config` and `nginx -t`), existing compose tests **13
-  passed**, JS **47/47**; full fresh-DB **@@FULL_SUITE@@**; ruff/mypy/Django/
-  makemigrations **@@STATIC@@**; independent reviews **@@REVIEWS@@**.
+- Verification: targeted production tests **25 passed** on host (including
+  real `docker compose config`, `nginx -t`, live Host/TLS routing and live
+  Nginx re-resolution after web recreation), **21 passed + 4 Docker-dependent
+  skips** in the web container; existing compose tests **13 passed**; JS
+  **47/47**; full fresh-DB **@@FULL_SUITE@@**; ruff/mypy/Django/makemigrations
+  **@@STATIC@@**; independent reviews **@@REVIEWS@@**.
 - GitHub CI/Draft PR: **@@CI@@**; no GitHub auth in this environment, so no
   PR or CI is claimed.
 - Owner inputs remain: real portal/games domains, TLS certificates/paths,

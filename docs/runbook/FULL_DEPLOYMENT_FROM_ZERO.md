@@ -272,7 +272,11 @@ make ps
 
 ## 10. Что пока не готово
 
-- `compose.prod.yml`, production Nginx/monitoring/WAL/PITR/S3 — не заполнены.
+- Production foundation (`compose.prod.yml`, Nginx template/release/rollback)
+  реализован как IMPLEMENTED / AWAITING OWNER ACCEPTANCE, но реально не
+  развёрнут: нужны домены, TLS, сервер, секреты и SMTP владельца.
+  Monitoring/alerting, WAL/PITR и S3/off-site DR остаются вне этого пакета
+  (backup/restore — зона PR #4).
 - Staging требует отдельных секретов и разрешения; staging.conf защищён.
 - SDK/iframe/EventLog и manifest/catalog/locales ждут утверждения
   BA-SDK/ENV/GAME. ZIP preflight/extract/worker реализованы и ожидают

@@ -56,6 +56,12 @@ def _renderer() -> Any:
     return module
 
 
+def _free_tcp_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
 RENDER_ENV = {
     "PROD_DOMAIN": PROD_DOMAIN,
     "GAMES_DOMAIN": GAMES_DOMAIN,
@@ -659,6 +665,135 @@ def test_live_nginx_rejects_unknown_host_and_separates_routes(tmp_path: Path) ->
         subprocess.run(["docker", "stop", name], capture_output=True, text=True)
 
 
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is required")
+def test_live_nginx_reresolves_recreated_web_container(tmp_path: Path) -> None:
+    """A release/rollback recreates web; nginx must not keep the old IP."""
+    certs = _certs(tmp_path)
+    template = (ROOT / "infra/nginx/prod.conf.j2").read_text(encoding="utf-8")
+    rendered = _renderer().render(template, RENDER_ENV).replace("valid=30s", "valid=2s")
+    config = tmp_path / "prod.conf"
+    config.write_text(rendered, encoding="utf-8")
+
+    def backend_config(name: str) -> Path:
+        path = tmp_path / f"backend-{name}.conf"
+        path.write_text(
+            "worker_processes 1; pid /tmp/nginx.pid; "
+            "events { worker_connections 64; } "
+            "http { server { listen 8000; location / { "
+            f"return 200 '{name}'; }} }} }}\n",
+            encoding="utf-8",
+        )
+        return path
+
+    image = (
+        "nginxinc/nginx-unprivileged:1.29-alpine@sha256:"
+        "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
+    )
+    network = f"ba-reresolve-{uuid.uuid4().hex[:8]}"
+    backend = f"{network}-backend"
+    frontend = f"{network}-frontend"
+    https_port = _free_tcp_port()
+    subprocess.run(["docker", "network", "create", network], check=True, capture_output=True)
+    try:
+        subprocess.run(
+            [
+                "docker",
+                "run",
+                "-d",
+                "--rm",
+                "--name",
+                backend,
+                "--network",
+                network,
+                "--network-alias",
+                "web-proxy",
+                "-v",
+                f"{backend_config('backend-a')}:/etc/nginx/nginx.conf:ro",
+                image,
+            ],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            [
+                "docker",
+                "run",
+                "-d",
+                "--rm",
+                "--name",
+                frontend,
+                "--network",
+                network,
+                "-p",
+                f"127.0.0.1:{https_port}:8443",
+                "-v",
+                f"{config}:/etc/nginx/nginx.conf:ro",
+                "-v",
+                f"{certs}:/etc/nginx/certs:ro",
+                image,
+            ],
+            check=True,
+            capture_output=True,
+        )
+
+        def body() -> str:
+            result = subprocess.run(
+                [
+                    "curl",
+                    "-k",
+                    "-sS",
+                    "--max-time",
+                    "5",
+                    "--resolve",
+                    f"{PROD_DOMAIN}:{https_port}:127.0.0.1",
+                    f"https://{PROD_DOMAIN}:{https_port}/healthz",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            return result.stdout.strip()
+
+        first = ""
+        for _ in range(50):
+            first = body()
+            if first == "backend-a":
+                break
+            time.sleep(0.2)
+        assert first == "backend-a"
+
+        subprocess.run(["docker", "rm", "-f", backend], check=True, capture_output=True)
+        subprocess.run(
+            [
+                "docker",
+                "run",
+                "-d",
+                "--rm",
+                "--name",
+                backend,
+                "--network",
+                network,
+                "--network-alias",
+                "web-proxy",
+                "-v",
+                f"{backend_config('backend-b')}:/etc/nginx/nginx.conf:ro",
+                image,
+            ],
+            check=True,
+            capture_output=True,
+        )
+        second = ""
+        for _ in range(50):
+            time.sleep(0.2)
+            second = body()
+            if second == "backend-b":
+                break
+        assert second == "backend-b"
+    finally:
+        subprocess.run(["docker", "rm", "-f", frontend], capture_output=True)
+        subprocess.run(["docker", "rm", "-f", backend], capture_output=True)
+        subprocess.run(["docker", "network", "rm", network], capture_output=True)
+
+
 # --- Renderer / routing ----------------------------------------------------
 
 
@@ -679,7 +814,8 @@ def test_nginx_renderer_allowlist_and_routing() -> None:
         "$vpath",
     ):
         assert native in rendered
-    assert "server web-proxy:8000" in rendered
+    assert "resolver 127.0.0.11" in rendered
+    assert "server web-proxy:8000 resolve;" in rendered
     assert "listen 8080 default_server;" in rendered
     assert "listen 8443 ssl default_server;" in rendered
     assert rendered.count("return 444;") >= 2
@@ -792,6 +928,22 @@ def test_release_refuses_dev_domain_and_self_signed_cert(tmp_path: Path) -> None
     assert "self-signed" in result.stderr
 
 
+def test_release_rejects_mismatched_cert_key(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    portal_key = certs / "portal/privkey.pem"
+    shutil.copyfile(certs / "games/privkey.pem", portal_key)
+    portal_key.chmod(0o644)
+    result = _run_script(
+        "release.sh",
+        ["--check"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "does not match" in result.stderr
+
+
 def test_release_rejects_unsafe_cert_path_and_non_main_branch(tmp_path: Path) -> None:
     certs = _certs(tmp_path)
     tools = _fake_tools(tmp_path)
@@ -886,6 +1038,59 @@ def test_rollback_requires_confirmation_before_docker(tmp_path: Path) -> None:
     result = _run_script("rollback.sh", [], _script_env(tmp_path, certs, env_file, tools))
     assert result.returncode == 2
     assert _calls(tmp_path) == ""
+
+
+def test_rollback_does_not_depend_on_readyz(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    _write_state(
+        tmp_path,
+        [
+            f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T00:00:00Z",
+            f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z",
+        ],
+    )
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools, FAKE_CURL_FAIL_ON="/readyz"),
+    )
+    assert result.returncode == 0, result.stderr
+    calls = _calls(tmp_path)
+    assert "/healthz" in calls
+    assert "/en/" in calls
+    assert "/readyz" not in calls
+
+
+def test_rollback_requires_prod_domain_for_smoke(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    env_file.write_text(
+        "\n".join(
+            line
+            for line in env_file.read_text().splitlines()
+            if not line.startswith("PROD_DOMAIN=")
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    env_file.chmod(0o600)
+    _write_state(
+        tmp_path,
+        [
+            f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T00:00:00Z",
+            f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z",
+        ],
+    )
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "PROD_DOMAIN" in result.stderr
 
 
 def test_rollback_does_not_require_certs_or_legal_env(tmp_path: Path) -> None:

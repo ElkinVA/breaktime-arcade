@@ -46,7 +46,15 @@ http {
         "~*/index\.html$"           "no-cache";
     }
 
-    upstream django { server web-proxy:8000; keepalive 16; }
+    # Docker's embedded DNS. Re-resolve web-proxy after a release or rollback
+    # recreates the web container with a new IP; a static upstream would keep
+    # proxying to the old address until nginx itself was restarted.
+    resolver 127.0.0.11 valid=30s ipv6=off;
+    upstream django {
+        zone django 64k;
+        server web-proxy:8000 resolve;
+        keepalive 16;
+    }
 
     # Unknown HTTP Host: no redirect, no information.
     server {

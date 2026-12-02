@@ -1,10 +1,11 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-29 (card experience and LR-3 option B;
-product completion mode; Platform Integration Baseline; autonomous timer
-stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
-trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
-auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
+**Дата актуализации:** 2026-12-02 (production runtime foundation, not
+Production Ready; card experience and LR-3 option B; product completion mode;
+Platform Integration Baseline; autonomous timer stopped; CRM/accounts browser
+E2E; player start-error i18n; email reset race; trusted sandbox config; owner
+checkpoint/notifications; autonomy heartbeat auth; player submit/restart
+hardening; LR-3; LR-2b; CI restore).
 
 ## 0.0zr. Production runtime foundation — implemented 2026-12-02
 
@@ -19,10 +20,11 @@ auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
   renderer with TLS/unknown-Host/portal-games separation; production env
   contract; protected release state; release and application-only rollback
   scripts/runbook.
-- Verification: targeted production tests **19 passed** on host (real
-  `docker compose config` + `nginx -t`), **14 passed + 2 docker skips** in the
-  web container, existing compose tests **13 passed**, JS **47/47**; full
-  fresh-DB **@@FULL_SUITE@@**; ruff/mypy/Django/makemigrations
+- Verification: targeted production tests **25 passed** on host (real
+  `docker compose config`, `nginx -t`, live Host/TLS routing and live Nginx
+  re-resolution after web recreation), **21 passed + 4 Docker-dependent
+  skips** in the web container; existing compose tests **13 passed**, JS
+  **47/47**; full fresh-DB **@@FULL_SUITE@@**; ruff/mypy/Django/makemigrations
   **@@STATIC@@**; reviews **@@REVIEWS@@**.
 - GitHub CI/Draft PR **@@CI@@**: no `gh`/GitHub token, so no PR or CI is
   claimed. No real production deployment, domains, certificates, SMTP, S3 or

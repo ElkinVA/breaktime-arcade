@@ -5,11 +5,22 @@
 Результаты тестов считаются техническими доказательствами, но не заменяют
 решение владельца.
 
-Дата фиксации: 2026-11-20 (актуализация BA-ZIP-PREFLIGHT-001).
+Дата фиксации: 2026-12-02 (актуализация ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001).
 Источник записей: отчёты аудитов в истории работ BA. Для BA-AUDIT-002/
 BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные файлы в проекте не
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
+
+## ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Production compose overlay, Nginx template/renderer, env contract, безопасный release и application-only rollback без изменения PR #4 и production deploy |
+| Область | `compose.prod.yml`, `infra/nginx/prod.conf.j2`, `infra/scripts/{render_prod_nginx.py,production_lib.sh,release.sh,rollback.sh}`, `.env.production.example`, tests/runbooks/registries; `compose.yml`/`prod.py`/`Dockerfile`/`restore.sh` не менялись |
+| Итоговый статус | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE / not Production Ready; CODE REVIEW ACCEPT; SECURITY ACCEPT (conditional) with N1 fixed** |
+| Доказательства | 25 production host tests + 13 existing compose tests passed; real `docker compose config`, `nginx -t`, live Host/TLS routing and nginx re-resolution after web recreation; `release.sh --check` exit 0 with real Docker/nginx/openssl/fake git; full fresh-DB pytest/ruff/mypy/Django/makemigrations/JS evidence in report; immutable `sha-*` tag, protected state, no destructive DB/volume commands |
+| Остаётся | Real domains/TLS/server/bind/trusted proxy/SMTP/secrets and production deployment are owner inputs; backup/DR/monitoring out of scope (PR #4); residual N4 XFP trust, N5 profile backup/restore containers, N6 db/redis log rotation documented in report/risk; no CI/Draft PR because no GitHub token |
+| Документы | `docs/foundation/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_REPORT.md`, `docs/tasks/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_PLAN.md`, `docs/status/BACKLOG.md`, R-078 |
 
 ## ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001
 
