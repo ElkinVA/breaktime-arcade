@@ -75,6 +75,14 @@ timestamp, и очищает устаревший pending, не считая е�
   collectstatic, пересоздания сервисов, очистки pending и изменения history.
 - Production backup contract полный: `release.sh`/`rollback.sh` проверяют
   target/passphrase/encryption/upload/restore flags до изменений.
+  В файловом режиме `BACKUP_PASSPHRASE_HOST_FILE` — абсолютный путь на хосте
+  (regular file, не symlink, mode <=0600), а `BACKUP_PASSPHRASE_FILE` —
+  фиксированный контейнерный путь `/run/backup-secret/backup_passphrase`.
+  Compose передаёт host-файл через secret только root-инициализатору; он
+  материализует его как 0600-файл, принадлежащий app UID, в read-only volume,
+  который монтируется только сервисам `web`, `worker`, `beat`, `backup`,
+  `restore-check`. `zip-worker`, `browser-autotest` и `nginx` его не получают.
+  В inline-режиме оба пути пусты и используется `BACKUP_PASSPHRASE`.
 - Понимание, что текущий код мог применить миграции вперёд (см. §5 и §6).
 
 ## 4. Запуск
@@ -92,12 +100,20 @@ timestamp, и очищает устаревший pending, не считая е�
 2. блокирует state lock, проверяет successful history и pending-state;
 3. **до любых мутаций** проверяет через Compose, что `backup` и
    `restore-check` не находятся в состояниях running/restarting/paused;
-   активный job → fail-closed без остановки job и без изменения state;
+   используется read-only `compose ps --all` с явными профилями, поэтому
+   job обнаруживается, даже если обычная rollback-команда запущена без
+   `--profile`, включая one-off `compose run`; активный job → fail-closed без
+   остановки job и без изменения state. Проверка мгновенная; штатные
+   cron/ручные запуски должны идти через `profile.sh`, который держит release
+   lock. Произвольный `docker compose exec web … backup_run` вне wrapper
+   невидим для этой проверки и не поддерживается;
 4. определяет target: при неразрешённом pending — `last_known_good` из
    pending; иначе — предыдущий успешный tag из history;
 5. проверяет наличие target image локально;
 6. выставляет `IMAGE_TAG` target-образа;
-7. проверяет `docker compose config`;
+7. проверяет `docker compose config` и материализует backup-secret volume
+   root-инициализатором (0600, app UID); при ошибке init fail-closed до
+   collectstatic/recreate;
 8. пересобирает static manifest target-образом (без `--clear`);
 9. пересоздаёт только `web`, `worker`, `zip-worker`, `browser-autotest` и
    один `beat` с `--no-deps --force-recreate`; profile-сервисы не

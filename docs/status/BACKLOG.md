@@ -1,6 +1,6 @@
 # BACKLOG — Breaktime Arcade
 
-**Дата:** 2026-12-02 (failed release recovery and production runtime foundation).
+**Дата:** 2026-12-02 (production runtime, integration fixes and failed-release recovery).
 Единый backlog. Статусы: `IN_PROGRESS`, `READY`, `BLOCKED`,
 `DONE_NOT_ACCEPTED`, `ACCEPTED`. Приоритет: `Blocker`, `Critical`, `Major`,
 `Minor`, `Improvement`.
@@ -10,6 +10,7 @@
 
 | ID | Пакет | Приоритет | Статус | Зависимости / границы |
 |---|---|---|---|---|
+| ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-002 | Passphrase file transport and real Compose active-job detection | Critical | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE; CODE+SECURITY ACCEPT after B1/B2 remediation; not Production Ready** | Same PR #6; host/file split + Compose secret + root init volume (0600 app UID); only five app services; inline mode preserved; read-only profile-aware `compose ps --all` rollback refusal before mutations. 83 production + 13 ZIP; merged drill 83+13; backup 92; full merged fresh DB 1631/1613/18/exit 0; real merged container `manage.py check`; owner target/passphrase/credentials/restore drill remain. |
 | ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-001 | Backup preflight and rollback profile-service consistency | Critical | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE; reviews CODE+SECURITY ACCEPT; not Production Ready** | Same PR #6; mandatory PR4 backup contract in release/rollback/profile, bootstrap first release, active backup/restore-check rollback refusal before mutations, tag-pinned profile wrapper. Targeted 62 production + 13 ZIP host; merged backup 92; full merged fresh DB 1633/1608 passed/25 skipped/exit 0; owner target/passphrase/credentials/restore drill remain. |
 | ARCADE-PRODUCTION-RUNTIME-FOUNDATION-002 | Failed-release recovery state and rollback consistency | Critical | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE; reviews CODE+SECURITY ACCEPT (no blockers/majors); not Production Ready** | Same branch/PR #6 (Draft; head updated, Actions run triggered); protected `pending-release` with candidate/last-known-good/phase, release refusal, pending rollback target, atomic commit/reconciliation, no auto DB/app rollback. Targeted 42 host + 38/4 container; full fresh DB 1550/1525 passed/25 skipped/exit 0; owner infra inputs unchanged. |
 | ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001 | Production compose, Nginx, environment contract, safe release/rollback | Critical | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE; reviews CODE+SECURITY ACCEPT (2nd pass); not Production Ready** | Branch `infra/ARCADE-PRODUCTION-RUNTIME-001`, base `662e5134`; Draft PR/CI not created (no gh/token). New `compose.prod.yml`, `prod.conf.j2`+allowlist renderer, `.env.production.example`, protected release history, `release.sh`/`rollback.sh`/runbook. Targeted 25 host (compose config + nginx -t + live routing/re-resolution), 13 existing compose, JS 47; full fresh DB 1533/1508 passed/25 skipped/exit 0; owner domains/TLS/server/proxy/SMTP/secret inputs remain; real deploy not performed. |

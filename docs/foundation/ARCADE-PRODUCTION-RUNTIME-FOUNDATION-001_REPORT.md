@@ -4,8 +4,9 @@
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437`
 (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
-**Code HEAD:** `568bf80` (backup preflight, bootstrap and profile rollback
-safety remediation; docs-only result commit follows).
+**Code HEAD:** `a84bf88f1592183193e6b992680e01dff4f745e2` (file passphrase
+transport, one-off/profile job detection and tests; docs-only result commit
+follows).
 **Deployment:** none; no real production domain, TLS or server is available.
 GitHub Actions `pull_request` CI is triggered for the Draft PR.
 
@@ -18,8 +19,9 @@ GitHub Actions `pull_request` CI is triggered for the Draft PR.
 | `infra/scripts/render_prod_nginx.py` | explicit allowlist renderer; native Nginx `$variables` untouched; rejects unknown/missing placeholders and unsafe values |
 | `.env.production.example` | required/optional production contract with empty secrets and explicit placeholders |
 | `infra/scripts/production_lib.sh` | env data parsing, preflight, cert validation, nginx, release state, smoke helpers |
-| `infra/scripts/release.sh` | strict preflight, immutable tag, compose/nginx checks, build, one migration, collectstatic, up-wait, smoke, protected state only on success |
-| `infra/scripts/rollback.sh` | explicit `--confirm`, previous successful immutable image, static manifest rebuild, app-only recreation, health, state rotation; no DB/volume/schema rollback |
+| `infra/scripts/release.sh` | strict preflight, immutable tag, compose/nginx checks, build, backup-secret init, one migration, collectstatic, up-wait, smoke, protected state only on success |
+| `infra/scripts/rollback.sh` | explicit `--confirm`, previous successful immutable image, active profile-job refusal, backup-secret init, static manifest rebuild, app-only recreation, health, state rotation; no DB/volume/schema rollback |
+| `infra/scripts/profile.sh` | immutable current-release tag, full backup contract, backup-secret init, selected profile only |
 | `docs/runbook/rollback.md` | rollback boundaries, migration incompatibility, PR #4 separation |
 | `docs/runbook/FULL_DEPLOYMENT_FROM_ZERO.md` | explicit dev/production separation only |
 | `.gitignore` | production env exception, rendered config and release state exclusions |
@@ -99,12 +101,52 @@ Key design decisions:
   Docker; complete synthetic contract passes. See
   `/tmp/ba-integration-drill-003/REPORT.md` (final drill).
 
+### 1c. Passphrase-file transport and real Compose job detection — ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-002
+
+- File-mode passphrases are now transported as a Docker Compose secret:
+  `BACKUP_PASSPHRASE_HOST_FILE` is the absolute host source (validated as a
+  regular, non-symlink, readable file with mode <=0600 and 16..1025 bytes),
+  while `BACKUP_PASSPHRASE_FILE=/run/backup-secret/backup_passphrase` is the
+  fixed in-container path. Compose file secrets are 0444 and non-Swarm Compose
+  ignores uid/gid/mode, while PR #4 deliberately rejects files wider than
+  0600. A root-only one-shot `backup-secret-init` therefore copies the secret
+  into a named volume as a 0600 file owned by app UID 10001. `release.sh`,
+  `rollback.sh` and `profile.sh` run that init explicitly because they use
+  `--no-deps`.
+- The read-only volume is mounted only on `web`, `worker`, `beat`, `backup`
+  and `restore-check`. `zip-worker`, `browser-autotest` and `nginx` receive no
+  secret and no passphrase environment. `BACKUP_PASSPHRASE_HOST_FILE` is
+  blanked in the container environment; the host path is used only for
+  Compose interpolation.
+- The committed `infra/backup-secrets/empty` default source keeps inline
+  `BACKUP_PASSPHRASE` mode and `docker compose config` working when no file
+  is configured. The host preflight accepts exactly one consistent mode and
+  still rejects missing, symlinked, group/world-readable, empty, short and
+  too-long files before any Docker build/up/migrate.
+- `assert_no_active_profile_jobs` explicitly selects the `backup` and
+  `restore-check` profiles for a read-only `compose ps --all`; it does not
+  enable or start them. `rollback.sh` resolves the immutable target and
+  exports `IMAGE_TAG` before this check, so real `${IMAGE_TAG:?}`
+  interpolation cannot turn the guard into a false failure. The real-Compose
+  test starts a profile `up` job, pauses it, and starts a one-off
+  `compose run -d` job; all prove `rollback.sh --confirm` fails before
+  collectstatic, image inspect, config, secret init, recreation, pending or
+  history changes.
+- `infra/scripts/cron/*.cron` now uses `profile.sh`, which holds the release
+  lock; arbitrary `compose exec` jobs remain unsupported and are documented
+  as R-081.
+- A real merged-tree container run executed `backup-secret-init` and then
+  `manage.py check` in the `web` container with the synthetic file-mode env;
+  PR #4 read the mounted 0600 secret successfully. No production passphrase or
+  credentials were used. Full drill evidence:
+  `/tmp/ba-integration-drill-004/REPORT.md`.
+
 ## 2. Verification evidence
 
 | Check | Result |
 |---|---|
-| Targeted production tests (host, Docker) | **62 passed** |
-| Targeted production tests (web container) | **58 passed, 4 Docker-dependent skips** |
+| Targeted production tests (host, Docker) | **83 passed** (includes real Compose active-job and file-secret tests) |
+| Targeted production tests (web container) | Docker-dependent tests skip there; the host-venv/Docker run above is the authoritative FIX-002 result |
 | Existing ZIP compose tests | **13 passed** |
 | `docker compose config` with fake production env | **success**; no dev `.env` sentinel; only nginx ports |
 | `nginx -t` on rendered production config | **success** in pinned nginx image with test certificates |
@@ -123,10 +165,14 @@ Key design decisions:
 | `git diff --check`, secret scan | **pass**; scope scan shows no changes to `compose.yml`, `config/settings/prod.py`, `Dockerfile`, `infra/scripts/restore.sh`; secret-pattern hits 0 |
 | Independent code/security reviews (001) | **code-reviewer ACCEPT; security-auditor ACCEPT** (2nd pass at `d446a71`; N1 stale-upstream fixed and live-tested; `040f5db` adds only a test assertion; minors documented) |
 | Independent code/security reviews (002) | **code-reviewer ACCEPT; security-auditor ACCEPT** (no blockers/majors; M1 check-mode contract clarified, M2 stale same-tag test added; other minors documented) |
-| PR #4 merged-tree production/ZIP tests | **75 passed** |
+| PR #4 merged-tree production/ZIP tests | **83 + 13 passed (drill-004)** |
 | PR #4 merged-tree backup/restore tests | **92 passed, 0 failed/errors/skipped (112.75 s)** |
-| Full merged fresh-DB pytest | **1633 tests: 1608 passed, 25 skipped, 0 failed/errors, exit 0** |
+| Full merged fresh-DB pytest | **1631 tests: 1613 passed, 18 skipped, 0 failed/errors, exit 0** (run before the final test-only additions; final targeted is 83 + 13) (web container; Docker-dependent tests are host-run above) |
+| Merged drill-004 production + ZIP tests | **83 + 13 passed** |
+| Merged drill-004 backup/restore subset | **92 passed, 0 failed/errors/skipped** |
+| Real merged container file-mode check | **`manage.py check` passed; secret file 0600 UID/GID 10001 regular file** |
 | Independent reviews (integration fix) | **code-reviewer ACCEPT; security-auditor ACCEPT** (no blockers/majors; bootstrap deadlock resolved; passphrase floors added) |
+| Independent reviews (FIX-002) | **code ACCEPT after B1/B2 remediation; security ACCEPT** (B1 one-off `--all`, B2 IMAGE_TAG-before-guard; minors M1-M4 addressed; R-081 residual) |
 | GitHub CI / Draft PR | **PR #6 Draft; head updated by push; Actions `pull_request` run triggered.** `gh`/write token absent, so PR description/draft state cannot be edited via API; exact run status is in the task report |
 
 The local release preflight was exercised only with fake git/state and real
@@ -170,6 +216,18 @@ images, uv version, legal Terms/Privacy published version labels.
   auth and CSRF. Fixing this is outside this task and documented as R-078.
 - Profile `backup`/`restore-check` containers are not recreated by rollback;
   stop them or restart them on the previous image manually.
+- In file mode the `backup-secret-init` one-shot must run before any
+  `--no-deps` app or profile start; the wrappers do this. A direct
+  `docker compose run --no-deps` that bypasses the wrappers will not have the
+  0600 volume file and must fail closed rather than fall back to inline/empty.
+  The host file remains operator-owned; Docker reads it as a secret and the
+  init service copies it; the host file is never bind-mounted directly into
+  the app.
+- `infra/scripts/cron/*.cron` now invokes `profile.sh` for backup/restore-check;
+  an arbitrary `docker compose exec web manage.py backup_run` bypasses the
+  release lock and active-job detection and is unsupported. The guard is a
+  point-in-time read-only `ps --all`; cron/profile jobs hold the release lock,
+  but an out-of-band exec job can still race it (R-081).
 - Nginx re-resolves `web-proxy` with a 30 s validity window. Immediately after
   a release/rollback recreates web, the first smoke request can still hit the
   old IP and fail closed with state unchanged; rerunning the operation after

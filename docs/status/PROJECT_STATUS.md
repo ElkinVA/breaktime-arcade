@@ -68,6 +68,32 @@ hardening; LR-3; LR-2b; CI restore).
   infrastructure values are available. Rollback remains application-only and
   does not touch DB/schema/data/volumes.
 
+## 0.0zu. Production stack integration fix 002 — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-002` on PR #6 branch; PR #6
+  remains Draft/open, no merge or deployment.
+- File passphrase mode now uses `BACKUP_PASSPHRASE_HOST_FILE` (absolute host
+  source) and `BACKUP_PASSPHRASE_FILE=/run/backup-secret/backup_passphrase`
+  (container path). A root-only `backup-secret-init` copies the Compose secret
+  to a named volume as 0600 owned by app UID 10001; only `web`, `worker`,
+  `beat`, `backup`, `restore-check` mount it read-only. `zip-worker`,
+  `browser-autotest`, `nginx` get neither the secret nor the volume. Inline
+  mode remains supported and the empty secret placeholder keeps config valid.
+- Rollback now performs a read-only profile-aware Compose `ps` and fails
+  closed on running/restarting/paused `backup`/`restore-check` before
+  collectstatic, image inspect, init, recreation, pending or history changes;
+  it never stops the job or starts profiles. Normal rollback still selects
+  the previous immutable successful tag.
+- Verification: 83 production + 13 ZIP tests; merged drill-004 production +
+  ZIP 83 + 13; backup/restore subset 92; real merged container file-mode
+  `manage.py check` passed; full merged fresh-DB **1631 tests: 1613 passed, 18
+  skipped, 0 failed/errors, exit 0**. Independent reviews: **code ACCEPT after
+  B1/B2 remediation; security ACCEPT;** exact SHAs/CI are in the final task
+  report.
+- Owner inputs remain unchanged and BLOCKED: real backup target/passphrase/
+  credentials/restore drill, domains/TLS/server/SMTP/S3/CDN.
+
 ## 0.0zt. Production stack integration fix — implemented 2026-12-02
 
 - **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**

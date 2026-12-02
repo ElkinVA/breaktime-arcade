@@ -2,6 +2,34 @@
 
 **Дата:** 2026-12-02
 
+## Production stack integration fix 002 — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-002` on PR #6 branch, base
+  `662e5134`; PR #6 remains Draft/open; no merge or deployment.
+- File-mode backup passphrase is now transmitted via a Docker Compose secret
+  and a root-only `backup-secret-init` one-shot, which copies it to a named
+  volume as a 0600 regular file owned by app UID 10001. The read-only volume
+  is mounted only on `web`, `worker`, `beat`, `backup` and `restore-check`;
+  `zip-worker`, `browser-autotest` and `nginx` receive no secret. Inline
+  `BACKUP_PASSPHRASE` mode remains supported; the committed empty secret
+  source keeps Compose config valid when no file is configured.
+- Rollback detects active `backup`/`restore-check` jobs through a read-only
+  Compose `ps --all` with explicit profiles, including running/restarting/
+  paused and one-off `compose run` jobs, before collectstatic, image inspect,
+  secret init, recreation, pending or history changes. A real Docker Compose
+  test starts and pauses profile jobs and starts a one-off run job; normal
+  rollback still uses the previous immutable tag and starts no profiles.
+- Verification: 83 production-runtime + 13 ZIP tests passed on the PR #6 tree;
+  merged PR #4 drill-004 production + ZIP 83 + 13, backup/restore 92; real
+  merged container `manage.py check` passed with the 0600 synthetic file; full
+  merged fresh-DB **1631 tests: 1613 passed, 18 skipped, 0 failed/errors,
+  exit 0**; CI status is in the final task report. Independent reviews:
+  **code ACCEPT after B1/B2 remediation; security ACCEPT; minors addressed
+  (cron profile wrapper, `.gitignore`, passphrase-mode exclusivity, R-081).**
+- Owner inputs unchanged: real backup target/passphrase/credentials/restore
+  drill, domains/TLS/server/SMTP/S3/CDN. No production deployment.
+
 ## Production stack integration fix — implemented 2026-12-02
 
 - **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**

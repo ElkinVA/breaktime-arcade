@@ -11,6 +11,17 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-002
+
+| Поле | Значение |
+|---|---|
+| Цель | Закрыть передачу file-mode passphrase с хоста в production-контейнеры и доказать реальным Compose отказ rollback при активных backup/restore-check |
+| Область | `compose.prod.yml`, `.env.production.example`, `infra/scripts/{production_lib.sh,release.sh,rollback.sh,profile.sh}`, `infra/backup-secrets/empty`, tests/runbook/report; PR #4 не изменялась |
+| Итоговый статус | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE / not Production Ready; CODE REVIEW ACCEPT after B1/B2 remediation; SECURITY ACCEPT with minors addressed; no blockers/majors remaining** |
+| Доказательства | Host/passphrase source split; Compose secret + root `backup-secret-init` → named 0600 volume UID/GID 10001; only web/worker/beat/backup/restore-check mount it; inline mode/default empty source; preflight rejects missing/symlink/mode/empty/short/too-long before Docker; real merged container `manage.py check` passed with 0600 file; read-only profile-aware `compose ps --all` refusal before collectstatic/image inspect/init/recreate/pending/history; real Docker Compose running/paused and one-off `run` tests; targeted 83 production + 13 ZIP; merged 83 + 13 and backup 92; full merged fresh-DB **1631 tests: 1613 passed, 18 skipped, 0 failed/errors, exit 0** |
+| Остаётся | CI/final SHA; owner target/passphrase/credentials/restore drill, domains/TLS/server/SMTP/S3/CDN; direct `--no-deps` bypass can use stale volume (R-081); no production deployment |
+| Документы | `docs/foundation/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_REPORT.md`, runbook, NOW/status/history; R-081 |
+
 ## ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-001
 
 | Поле | Значение |

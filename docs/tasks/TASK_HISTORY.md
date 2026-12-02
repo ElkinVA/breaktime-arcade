@@ -3287,3 +3287,32 @@ tests: 1056 passed, 8 skipped, exit 0**.
 - **Модели:** implementation — `deepseek-flash[1m]`; review —
   `code-reviewer`, `security-auditor` (Pro, text-only).
 - **Commit:** `568bf80` (docs-only record follows).
+
+### ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-002 — passphrase file transport and real Compose job detection
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** file-mode passphrase передаётся через Compose secret и
+  root-only `backup-secret-init`, который копирует его в named volume как
+  regular 0600 файл UID/GID 10001. Read-only volume монтируется только
+  `web`/`worker`/`beat`/`backup`/`restore-check`; `zip-worker`,
+  `browser-autotest`, `nginx` не получают secret/volume/env. `web`/`worker`/
+  `beat`/`backup`/`restore-check` читают
+  `/run/backup-secret/backup_passphrase`; inline `BACKUP_PASSPHRASE` и пустой
+  secret source для Compose config сохранены. Rollback выполняет read-only
+  `compose ps` с явными профилями и fail-closed на running/restarting/paused
+  job до collectstatic, image inspect, init, recreate, pending/history; job не
+  останавливается, профили не запускаются. PR #4 не изменялась.
+- **Проверки:** PR #6 production-runtime **83 passed** + ZIP **13 passed**;
+  merged drill-004 production + ZIP **83 + 13**, backup/restore subset
+  **92 passed**; real merged container file-mode `manage.py check` — success,
+  secret `600 10001:10001 regular file`; inline container check also success;
+  real Docker Compose rollback job test; full merged fresh-DB **1631 tests:
+  1613 passed, 18 skipped, 0 failed/errors, exit 0**; CI in final task report.
+- **Остаток:** real backup target/passphrase/credentials/restore drill,
+  domains/TLS/server/SMTP/S3/CDN; три docs-конфликта PR4/PR6 остаются; no
+  production deployment; file mode requires the wrapper/init step.
+- **Модели:** implementation — `deepseek-flash[1m]`; review —
+  `code-reviewer` (Pro, text-only; first pass rejected B1/B2, second pass
+  accepted after remediation) and `security-auditor` (Pro, text-only; accepted
+  with minors addressed).
+- **Commit:** `a84bf88` (docs-only record follows).
