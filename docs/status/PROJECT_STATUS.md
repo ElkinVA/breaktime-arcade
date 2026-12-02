@@ -60,8 +60,10 @@ hardening; LR-3; LR-2b; CI restore).
   ruff **pass**, mypy **414 files success**, Django check **no issues**,
   makemigrations **no changes**; reviews **code ACCEPT + security ACCEPT
   (no blockers/majors; M1/M2 addressed)**.
-- GitHub: branch pushed; Draft PR #6 update/CI **not updated/verified (no
-  gh/API token)** because `gh` and GitHub API token remain absent.
+- GitHub: branch pushed; PR #6 remains Draft and its head is updated; the
+  Actions `pull_request` run is triggered. `gh`/write-capable token are absent,
+  so the PR description/draft state cannot be edited via API; exact CI status
+  is in the task report.
 - No real production deployment, domains, certificates, SMTP, S3 or owner
   infrastructure values are available. Rollback remains application-only and
   does not touch DB/schema/data/volumes.

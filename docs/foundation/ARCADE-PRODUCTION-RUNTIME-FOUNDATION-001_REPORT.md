@@ -6,8 +6,8 @@
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
 **Code HEAD:** `3ed4f6e` (failed-release recovery remediation `002`; docs-only
 result commit follows).
-**Deployment:** none; no real production domain, TLS, server or CI was
-available.
+**Deployment:** none; no real production domain, TLS or server is available.
+GitHub Actions `pull_request` CI is triggered for the Draft PR.
 
 ## 1. Implemented
 
@@ -102,7 +102,7 @@ Key design decisions:
 | `git diff --check`, secret scan | **pass**; scope scan shows no changes to `compose.yml`, `config/settings/prod.py`, `Dockerfile`, `infra/scripts/restore.sh`; secret-pattern hits 0 |
 | Independent code/security reviews (001) | **code-reviewer ACCEPT; security-auditor ACCEPT** (2nd pass at `d446a71`; N1 stale-upstream fixed and live-tested; `040f5db` adds only a test assertion; minors documented) |
 | Independent code/security reviews (002) | **code-reviewer ACCEPT; security-auditor ACCEPT** (no blockers/majors; M1 check-mode contract clarified, M2 stale same-tag test added; other minors documented) |
-| GitHub CI / Draft PR | **not created/verified** — SSH push auth exists, but no `gh`/API token; workflow runs only on `main` push or pull_request |
+| GitHub CI / Draft PR | **PR #6 Draft; head updated by push; Actions `pull_request` run triggered.** `gh`/write token absent, so PR description/draft state cannot be edited via API; exact run status is in the task report |
 
 The local release preflight was exercised only with fake git/state and real
 Docker/nginx; no production deployment, DNS, public certificates, SMTP, S3 or

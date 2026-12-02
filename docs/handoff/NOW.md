@@ -22,9 +22,11 @@
   ruff **pass**, mypy **414 files success**, Django check **no issues**,
   makemigrations **no changes**; independent reviews **code ACCEPT + security
   ACCEPT (no blockers/majors; M1/M2 addressed)**.
-- GitHub: branch pushed; Draft PR #6 update/CI **not updated/verified (no
-  gh/API token)** because `gh` and a GitHub API token remain absent. Owner
-  infrastructure inputs are unchanged.
+- GitHub: branch pushed; PR #6 remains Draft and its head is updated by the
+  push; the Actions `pull_request` run is triggered. `gh`/write-capable token
+  are absent, so the PR description/draft state cannot be edited via API;
+  exact CI status is recorded in the task report. Owner infrastructure inputs
+  are unchanged.
 - Models: implementation — deepseek-flash[1m]; independent review —
   code-reviewer and security-auditor (Pro, text-only).
 

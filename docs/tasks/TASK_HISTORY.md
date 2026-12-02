@@ -3255,7 +3255,8 @@ tests: 1056 passed, 8 skipped, exit 0**.
   **1550 tests: 1525 passed, 25 skipped, 0 failed/errors, exit 0**; ruff **pass**, mypy **414 files success**,
   Django check **no issues**, makemigrations **no changes**;
   reviews **code ACCEPT + security ACCEPT (no blockers/majors; M1/M2
-  addressed)**; CI/PR #6 update **not updated/verified (no gh/API token)**.
+  addressed)**; PR #6 head updated by push, Actions run triggered; PR
+  description not editable (no gh/write token).
 - **Остаток:** нет production server/доменов/TLS/SMTP/S3 и реального
   deployment; owner inputs обязательны; rollback application-only, миграции
   могут быть несовместимы.

@@ -19,7 +19,7 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 | Область | `infra/scripts/{production_lib.sh,release.sh,rollback.sh}`, `tests/unit/test_production_runtime.py`, runbook/registries; PR #4 файлы не менялись |
 | Итоговый статус | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE / not Production Ready; CODE REVIEW ACCEPT; SECURITY ACCEPT; no blockers/majors** |
 | Доказательства | Protected `pending-release` (candidate tag/SHA, last-known-good, timestamp, phases pre_migrate/migrating/post_migrate/switching/post_services/committed); release refusal; pending rollback targets last-good; clear only after health; no auto DB/app rollback; interrupted commit reconciliation; 42 production host tests + 13 compose tests passed; fake Docker asserts actual recreate IMAGE_TAG; full fresh-DB **1550 tests: 1525 passed, 25 skipped, 0 failed/errors, exit 0** |
-| Остаётся | Owner inputs/deployment unchanged; migration compatibility still operator decision; pending/history durability same class as existing state (no fsync); no CI/Draft PR update because no GitHub token |
+| Остаётся | Owner inputs/deployment unchanged; migration compatibility still operator decision; pending/history durability same class as existing state (no fsync); PR #6 Draft head updated and Actions run triggered, but no write token for PR description/API edits |
 | Документы | `docs/foundation/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_REPORT.md`, `docs/tasks/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_PLAN.md`, runbook, NOW/status; R-079 |
 
 ## ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001
