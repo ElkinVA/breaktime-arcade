@@ -3226,11 +3226,14 @@ tests: 1056 passed, 8 skipped, exit 0**.
   `docker compose config`, `nginx -t`, live routing и re-resolution после
   пересоздания web), **21 passed + 4 Docker-dependent skips** в контейнере,
   existing compose **13 passed**, JS **47/47**;
-  full fresh-DB **@@FULL_SUITE@@**; ruff/mypy/Django/makemigrations
-  **@@STATIC@@**; reviews **@@REVIEWS@@**; CI/PR **@@CI@@**.
+  full fresh-DB **1533 tests: 1508 passed, 25 skipped, 0 failed/errors,
+  exit 0**; ruff **pass**, mypy **414 files success**,
+  Django check **no issues**, makemigrations **no changes**; reviews **code
+  ACCEPT + security ACCEPT (2nd pass; N1 fixed)**; CI/PR not created/
+  verified (no gh/API token).
 - **Остаток:** нет реального сервера/доменов/TLS/SMTP/S3 и production
   deployment; owner inputs обязательны; поддерживается только прямой nginx
   для XFF.
 - **Модели:** plan — `architect` (Pro); implementation — `deepseek-flash[1m]`;
   review — `code-reviewer`, `security-auditor` (Pro, text-only).
-- **Commit:** `9404914`; docs-only record follows.
+- **Commit:** `040f5db`; docs-only record follows.

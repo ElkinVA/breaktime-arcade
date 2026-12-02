@@ -18,10 +18,13 @@
   real `docker compose config`, `nginx -t`, live Host/TLS routing and live
   Nginx re-resolution after web recreation), **21 passed + 4 Docker-dependent
   skips** in the web container; existing compose tests **13 passed**; JS
-  **47/47**; full fresh-DB **@@FULL_SUITE@@**; ruff/mypy/Django/makemigrations
-  **@@STATIC@@**; independent reviews **@@REVIEWS@@**.
-- GitHub CI/Draft PR: **@@CI@@**; no GitHub auth in this environment, so no
-  PR or CI is claimed.
+  **47/47**; full fresh-DB **1533 tests: 1508 passed, 25 skipped, 0
+  failed/errors, exit 0**; ruff **pass**, mypy **414
+  files success**, Django check **no issues**, makemigrations **no changes**;
+  independent reviews **code ACCEPT + security ACCEPT (2nd pass; N1 fixed)**.
+- GitHub CI/Draft PR: **not created/verified**; SSH push auth exists, but
+  `gh` and a GitHub API token are absent, so a Draft PR cannot be created and
+  CI (workflow `push: main` / `pull_request`) cannot be triggered/verified.
 - Owner inputs remain: real portal/games domains, TLS certificates/paths,
   server IP/ingress, trusted proxy CIDRs/XFF policy, production secrets, SMTP,
   and S3/CDN if required. Only direct public nginx is supported for XFF.

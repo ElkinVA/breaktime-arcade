@@ -1,0 +1,147 @@
+# ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001 — report
+
+**Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+**Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437`
+(`feature/ARCADE-HOME-DISCOVERY-001`)
+**Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
+**Code HEAD:** `040f5db` (implementation and hardening; docs-only result
+commit follows)
+**Deployment:** none; no real production domain, TLS, server or CI was
+available.
+
+## 1. Implemented
+
+| File | Purpose |
+|---|---|
+| `compose.prod.yml` | production overlay over the unmodified `compose.yml`; isolated project, env-file override, immutable image tag, digest-pinned nginx/postgres, nginx-only published ports, proxy/autotestnet isolation, production settings, single-migration contract |
+| `infra/nginx/prod.conf.j2` | production Nginx template: TLS 1.2/1.3, HTTP→HTTPS, unknown Host rejection, portal/games split, static/media/runtime volumes, game CSP/frame-ancestors/cache/security headers, request-ID logs without query strings |
+| `infra/scripts/render_prod_nginx.py` | explicit allowlist renderer; native Nginx `$variables` untouched; rejects unknown/missing placeholders and unsafe values |
+| `.env.production.example` | required/optional production contract with empty secrets and explicit placeholders |
+| `infra/scripts/production_lib.sh` | env data parsing, preflight, cert validation, nginx, release state, smoke helpers |
+| `infra/scripts/release.sh` | strict preflight, immutable tag, compose/nginx checks, build, one migration, collectstatic, up-wait, smoke, protected state only on success |
+| `infra/scripts/rollback.sh` | explicit `--confirm`, previous successful immutable image, static manifest rebuild, app-only recreation, health, state rotation; no DB/volume/schema rollback |
+| `docs/runbook/rollback.md` | rollback boundaries, migration incompatibility, PR #4 separation |
+| `docs/runbook/FULL_DEPLOYMENT_FROM_ZERO.md` | explicit dev/production separation only |
+| `.gitignore` | production env exception, rendered config and release state exclusions |
+| `tests/unit/test_production_runtime.py` | production contract and release/rollback tests |
+| `tests/unit/test_zip_worker_compose.py` | Compose `!override` loader; existing isolation assertions preserved |
+
+Key design decisions:
+
+- `env_file: !override` on the five app services replaces the base dev
+  `env_file`; the release wrapper always passes `--env-file .env.production`
+  and exports the validated file values. Tests prove no dev sentinel reaches
+  the rendered environment.
+- `name: breaktime-arcade-prod` plus an explicit `-p breaktime-arcade-prod` in
+  the wrappers isolates networks and volumes from dev.
+- App image tag is `sha-<full Git SHA>`; `latest`/`dev` are refused. Nginx
+  and PostgreSQL are digest-pinned.
+- Nginx is on `edge` (Docker requires a non-internal network for published
+  ports), the internal `proxy` network with the `web-proxy` alias, and
+  `autotestnet`; it never joins the database/cache/internal network. The
+  nginx upstream uses Docker DNS (`resolver 127.0.0.11`) and the upstream
+  `resolve` parameter, so a release/rollback that recreates `web` with a new
+  IP is re-resolved without restarting nginx; this was proven live by replacing
+  the upstream container in a test network.
+- `TRUSTED_PROXY_IPS` must equal `PROXY_SUBNET`; nginx overwrites
+  `X-Forwarded-For` with `$remote_addr`. Only direct public nginx is
+  supported; external LB/CDN client-IP handling is not claimed.
+- Release preflight rejects dev/test domains, placeholder values, expired or
+  self-signed certificates, mismatched certificate/key pairs and non-network
+  proxy CIDRs before any container starts.
+- Release state is a protected history (`tag|sha|timestamp`, 0600 in a 0700
+  directory, default `/var/lib/breaktime-arcade/releases`), created only
+  after all checks. A failed release leaves it unchanged.
+- Rollback never removes volumes, never touches PostgreSQL/schema/data and
+  never calls `pg_restore`, `migrate --fake` or `restore.sh`.
+
+## 2. Verification evidence
+
+| Check | Result |
+|---|---|
+| Targeted production tests (host, Docker) | **25 passed** |
+| Targeted production tests (web container) | **21 passed, 4 Docker-dependent skips** |
+| Existing ZIP compose tests | **13 passed** |
+| `docker compose config` with fake production env | **success**; no dev `.env` sentinel; only nginx ports |
+| `nginx -t` on rendered production config | **success** in pinned nginx image with test certificates |
+| Live nginx re-resolution after replacing `web-proxy` | **success** (`backend-a` → `backend-b`, Docker DNS) |
+| Cert/key pair mismatch rejection | **success** in release preflight |
+| Actual release `--check` with real Docker/nginx and fake git | **success** |
+| Fake release/rollback/smoke-failure/confirmation/state tests | **passed** |
+| Full fresh-DB pytest | **1533 tests: 1508 passed, 25 skipped, 0 failed/errors, exit 0 (1271.12 s)** |
+| Ruff check/format | **pass** (`ruff check` apps/config/tests/devcontrol/autonomy/scripts/infra; 562 files formatted check) |
+| mypy | **Success: no issues found in 414 source files** |
+| Django check / `makemigrations --check` | **no issues; no changes detected** |
+| JS check/test | **check:js pass; 47/47 tests passed** |
+| `bash -n` release/rollback/lib | **pass** |
+| `git diff --check`, secret scan | **pass**; scope scan shows no changes to `compose.yml`, `config/settings/prod.py`, `Dockerfile`, `infra/scripts/restore.sh`; secret-pattern hits 0 |
+| Independent code/security reviews | **code-reviewer ACCEPT; security-auditor ACCEPT** (2nd pass at `d446a71`; N1 stale-upstream fixed and live-tested; `040f5db` adds only a test assertion; minors documented) |
+| GitHub CI / Draft PR | **not created/verified** — SSH push auth exists, but no `gh`/API token; workflow runs only on `main` push or pull_request |
+
+The local release preflight was exercised only with fake git/state and real
+Docker/nginx; no production deployment, DNS, public certificates, SMTP, S3 or
+database was used.
+
+## 3. Owner inputs still required
+
+1. Real production portal domain.
+2. Games wildcard domain.
+3. TLS certificates and host paths; certificate hostnames/expiry/CA issuance.
+4. Server IP and ingress/bind address.
+5. Trusted proxy CIDRs and XFF policy for the chosen topology.
+6. Production `.env.production` secrets.
+7. SMTP provider and sending parameters.
+8. S3/CDN details if that delivery/storage mode is selected.
+
+Additional operational values: internal proxy subnet (network address, host
+bits zero), HTTP/HTTPS ports, release Git ref, digest-pinned Python/Node base
+images, uv version, legal Terms/Privacy published version labels.
+
+## 4. Not verified / limitations
+
+- No real production server, DNS, TLS, SMTP, S3/CDN, firewall or load balancer
+  was available.
+- No real deployment or production smoke test was executed.
+- Only direct public nginx is supported for client-IP trust; adding an
+  external LB/CDN requires owner topology and a future `real_ip` change.
+- Rollback is application-only; data/schema rollback and backup/restore remain
+  PR #4 scope. A previous image may be incompatible with migrations already
+  applied by the newer release; see `docs/runbook/rollback.md`.
+- Digest-pinned base images and dependencies require an owner update policy.
+- The production `.env` is intentionally absent; only the example is tracked.
+- Access logs exclude query strings, but Nginx `error_log` can include a
+  failing request line on upstream errors. Applications must not put secrets
+  in URLs; this residual Nginx behavior is documented, not hidden.
+- Pre-existing `SECURE_PROXY_SSL_HEADER` trusts `X-Forwarded-Proto` from any
+  direct web client. In production only nginx (proxy subnet) and the
+  secretless `browser-autotest` container can reach web; a compromised
+  autotest container could spoof the scheme but still faces ALLOWED_HOSTS,
+  auth and CSRF. Fixing this is outside this task and documented as R-078.
+- Profile `backup`/`restore-check` containers are not recreated by rollback;
+  stop them or restart them on the previous image manually.
+- Nginx re-resolves `web-proxy` with a 30 s validity window. Immediately after
+  a release/rollback recreates web, the first smoke request can still hit the
+  old IP and fail closed with state unchanged; rerunning the operation after
+  the window is safe. A future improvement is a bounded smoke retry or a
+  shorter resolver validity.
+- Base db/redis services have no log rotation (pre-existing); only app
+  services and nginx are bounded here.
+- Production private keys must be unencrypted/without a passphrase; nginx
+  cannot prompt, and the preflight compares certificate/key public keys.
+- Rollback rewrites the shared static volume before app services are
+  recreated, so a brief mixed-asset window is possible; it is accepted for the
+  emergency rollback path and does not touch data.
+
+## 5. PR #4 integration conditions
+
+- `compose.yml`, `config/settings/prod.py`, `Dockerfile` and
+  `infra/scripts/restore.sh` were not modified.
+- PR #4 restore/backup work must use the same production project/env contract
+  and must not be invoked by application rollback.
+- After a DB restore, release state should be treated as stale until schema
+  and migrations are rechecked; rollback refuses only on missing/invalid
+  state, so the operator must verify database compatibility manually.
+- If an unavoidable dependency on a forbidden PR #4 file appears, stop and
+  escalate for written approval instead of editing it.
+
+**Not Production Ready.**

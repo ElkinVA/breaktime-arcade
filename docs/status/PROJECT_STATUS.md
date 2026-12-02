@@ -24,11 +24,15 @@ hardening; LR-3; LR-2b; CI restore).
   `docker compose config`, `nginx -t`, live Host/TLS routing and live Nginx
   re-resolution after web recreation), **21 passed + 4 Docker-dependent
   skips** in the web container; existing compose tests **13 passed**, JS
-  **47/47**; full fresh-DB **@@FULL_SUITE@@**; ruff/mypy/Django/makemigrations
-  **@@STATIC@@**; reviews **@@REVIEWS@@**.
-- GitHub CI/Draft PR **@@CI@@**: no `gh`/GitHub token, so no PR or CI is
-  claimed. No real production deployment, domains, certificates, SMTP, S3 or
-  server were available.
+  **47/47**; full fresh-DB **1533 tests: 1508 passed, 25 skipped, 0
+  failed/errors, exit 0**; ruff **pass**, mypy **414
+  files success**, Django check **no issues**, makemigrations **no changes**;
+  reviews **code ACCEPT + security ACCEPT (2nd pass; N1 fixed)**.
+- GitHub CI/Draft PR **not created/verified**: SSH push auth exists, but
+  `gh`/GitHub API token are absent, so a Draft PR cannot be created and CI
+  (only `main` push or pull_request) cannot be triggered/verified. No real
+  production deployment, domains, certificates, SMTP, S3 or server were
+  available.
 - PR #4 files were not modified; backup/restore remains separate. Rollback is
   application-only and never removes volumes, touches DB/schema/data or calls
   `pg_restore`/`migrate --fake`.

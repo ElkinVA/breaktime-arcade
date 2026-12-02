@@ -4,7 +4,7 @@
 **Тип:** P0 / production launch blocker
 **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
-**Code HEAD:** `9404914` (implementation and hardening; docs-only result
+**Code HEAD:** `040f5db` (implementation and hardening; docs-only result
 commit follows)
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437` (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Related PRs:** none changed; a new Draft PR is required if GitHub auth permits.
@@ -88,9 +88,11 @@ strictly production:
 - HTTPS listener 8443: default server returns 444; portal server with TLS 1.2/
   1.3, nosniff/referrer/permissions headers (HSTS is emitted by prod.py and
   is not duplicated), static/media aliases from
-  read-only volumes, upstream `http://django` (web:8000), overwritten
-  `X-Forwarded-For`, `X-Forwarded-Proto https`, `X-Request-ID`, and a generic
-  503 for upstream errors.
+  read-only volumes, upstream `http://django` (web-proxy:8000) with Docker
+  DNS `resolver` + upstream `resolve` so a recreated web container is picked
+  up without restarting nginx, overwritten `X-Forwarded-For`,
+  `X-Forwarded-Proto https`, `X-Request-ID`, and a generic 503 for upstream
+  errors.
 - Games TLS server for the wildcard host: runtime root `/app/runtime`,
   `/v/<hash>/...` `try_files`, the existing game CSP with
   `frame-ancestors ${PORTAL_ORIGIN}`, cache/security headers, no
@@ -138,7 +140,8 @@ renderer):
    `HEAD == RELEASE_GIT_REF^{commit}`;
 4. export `IMAGE_TAG=sha-<full SHA>`;
 5. render nginx with the allowlist renderer, verify no unresolved `${...}`,
-   check cert files/hostnames/expiry/non-self-signed, run `nginx -t`;
+   check cert files/hostnames/expiry/non-self-signed/key-pair match, run
+   `nginx -t`;
 6. run `docker compose ... config --quiet`;
 7. build the production image;
 8. start DB/Redis infrastructure, run exactly one `manage.py migrate`, one
