@@ -233,6 +233,7 @@ def _valid_env(certs: Path) -> dict[str, str]:
         "BACKUP_REQUIRE_RESTORE_VERIFICATION": "True",
         "BACKUP_TARGET_URI": "s3://drill-bucket/backups",
         "BACKUP_PASSPHRASE": "drill-only-passphrase",
+        "BACKUP_PASSPHRASE_HOST_FILE": "",
         "BACKUP_PASSPHRASE_FILE": "",
         "BACKUP_KEY_ID": "v1",
         "BACKUP_COMMAND_TIMEOUT_SECONDS": "3600",
@@ -285,7 +286,7 @@ def _fake_tools(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
         """#!/usr/bin/env bash
 printf 'IMAGE_TAG=%s %s\\n' "${IMAGE_TAG:-}" "$*" >> "$FAKE_CALL_LOG"
 if [[ "$*" == "compose version --short" ]]; then printf '5.7.1\\n'; exit 0; fi
-if [[ "$*" == *" ps --status "* && "$*" == *" --services"* ]]; then
+if [[ "$*" == *" ps "* && "$*" == *" --status "* && "$*" == *" --services"* ]]; then
   for service in ${FAKE_RUNNING_SERVICES:-}; do printf '%s\\n' "$service"; done
   exit 0
 fi
@@ -425,6 +426,17 @@ def test_production_overlay_contract() -> None:
     for name in ("web", "worker", "beat", "backup", "restore-check"):
         assert services[name]["env_file"] == ["${PROD_ENV_FILE:-.env.production}"]
         assert services[name]["image"].startswith("ba/app:${IMAGE_TAG:?")
+        assert "secrets" not in services[name]
+        assert "backup_secret_data:/run/backup-secret:ro" in services[name]["volumes"]
+    assert services["backup-secret-init"]["secrets"] == ["backup_passphrase"]
+    assert services["backup-secret-init"]["volumes"] == ["backup_secret_data:/run/backup-secret"]
+    assert "backup_secret_data" in prod["volumes"]
+    assert prod["secrets"]["backup_passphrase"]["file"] == (
+        "${BACKUP_PASSPHRASE_HOST_FILE:-./infra/backup-secrets/empty}"
+    )
+    for name in ("zip-worker", "browser-autotest", "nginx"):
+        assert "secrets" not in services[name]
+        assert "backup_secret_data:/run/backup-secret:ro" not in services[name].get("volumes", [])
     assert services["zip-volume-init"]["image"].startswith("ba/app:${IMAGE_TAG:?")
     assert services["browser-autotest"]["image"].startswith("ba/app:${IMAGE_TAG:?")
     assert set(services["zip-worker"]) == {"image"}
@@ -455,6 +467,7 @@ def test_production_env_template_has_no_secrets_and_warns() -> None:
         "EMAIL_PASSWORD",
         "NICKNAME_HMAC_KEY",
         "BACKUP_PASSPHRASE",
+        "BACKUP_PASSPHRASE_HOST_FILE",
         "BACKUP_PASSPHRASE_FILE",
         "S3_SECRET_KEY",
     ):
@@ -478,10 +491,83 @@ def test_production_env_template_has_no_secrets_and_warns() -> None:
         assert required in text
 
 
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is required")
+def test_compose_config_mounts_file_passphrase_as_secret(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    secret_file = tmp_path / "backup-passphrase"
+    secret_value = "file-mode-synthetic-passphrase"
+    secret_file.write_text(secret_value + "\n", encoding="utf-8")
+    secret_file.chmod(0o600)
+    env_file = _write_env(
+        tmp_path,
+        certs,
+        BACKUP_PASSPHRASE="",
+        BACKUP_PASSPHRASE_HOST_FILE=str(secret_file),
+        BACKUP_PASSPHRASE_FILE="/run/backup-secret/backup_passphrase",
+    )
+    project = tmp_path / "project"
+    project.mkdir()
+    env = dict(os.environ)
+    env.update({"PROD_ENV_FILE": str(env_file), "IMAGE_TAG": f"sha-{PRODUCT_SHA}"})
+    result = subprocess.run(
+        [
+            "docker",
+            "compose",
+            "-p",
+            "breaktime-arcade-prod",
+            "--profile",
+            "beat",
+            "--profile",
+            "backup",
+            "--profile",
+            "restore-check",
+            "--project-directory",
+            str(project),
+            "-f",
+            str(ROOT / "compose.yml"),
+            "-f",
+            str(ROOT / "compose.prod.yml"),
+            "--env-file",
+            str(env_file),
+            "config",
+            "--format",
+            "json",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert data["secrets"]["backup_passphrase"]["file"] == str(secret_file)
+    assert data["services"]["backup-secret-init"]["secrets"] == [
+        {"source": "backup_passphrase", "target": "/run/secrets/backup_passphrase"}
+    ]
+    for name in ("web", "worker", "beat", "backup", "restore-check"):
+        assert "secrets" not in data["services"][name]
+        assert data["services"][name]["environment"]["BACKUP_PASSPHRASE_FILE"] == (
+            "/run/backup-secret/backup_passphrase"
+        )
+        assert any(
+            mount["type"] == "volume"
+            and mount["target"] == "/run/backup-secret"
+            and mount.get("read_only") is True
+            for mount in data["services"][name]["volumes"]
+        )
+    assert secret_value not in result.stdout
+    assert secret_value not in result.stderr
+    for name in ("zip-worker", "browser-autotest", "nginx"):
+        service = data["services"][name]
+        assert "secrets" not in service
+        assert all(mount["target"] != "/run/backup-secret" for mount in service.get("volumes", []))
+
+
 def test_gitignore_covers_production_artifacts() -> None:
     text = (ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "!.env.production.example" in text
     assert "infra/nginx/prod.conf" in text
+    assert "infra/backup-secrets/*" in text
+    assert "!infra/backup-secrets/empty" in text
 
 
 # --- Docker-backed compose/nginx checks ------------------------------------
@@ -493,6 +579,9 @@ def test_compose_config_does_not_inherit_dev_env(tmp_path: Path) -> None:
     env_file = _write_env(tmp_path, certs, PROD_SENTINEL="prod")
     project = tmp_path / "project"
     project.mkdir()
+    secret_dir = project / "infra/backup-secrets"
+    secret_dir.mkdir(parents=True)
+    (secret_dir / "empty").write_bytes(b"")
     (project / ".env").write_text(
         "DEV_SENTINEL=dev\nUV_VERSION=0.9.0\nPOSTGRES_DB=ba\nPOSTGRES_USER=ba\nPOSTGRES_PASSWORD=ba\n",
         encoding="utf-8",
@@ -524,6 +613,10 @@ def test_compose_config_does_not_inherit_dev_env(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     data = json.loads(result.stdout)
     assert data["name"] == "breaktime-arcade-prod"
+    assert data["secrets"]["backup_passphrase"]["file"].endswith("infra/backup-secrets/empty")
+    assert data["services"]["backup-secret-init"]["secrets"] == [
+        {"source": "backup_passphrase", "target": "/run/secrets/backup_passphrase"}
+    ]
     for name in ("web", "worker", "beat", "backup", "restore-check"):
         service = data["services"][name]
         environment = service["environment"]
@@ -531,7 +624,22 @@ def test_compose_config_does_not_inherit_dev_env(tmp_path: Path) -> None:
         assert "DEV_SENTINEL" not in environment
         assert environment["RUN_MIGRATIONS"] == "0"
         assert environment["DJANGO_SETTINGS_MODULE"] == "config.settings.prod"
+        assert environment["BACKUP_PASSPHRASE_HOST_FILE"] == ""
+        assert environment["BACKUP_PASSPHRASE_FILE"] == ""
         assert service["image"] == f"ba/app:sha-{PRODUCT_SHA}"
+        assert "secrets" not in service
+        assert any(
+            mount["type"] == "volume"
+            and mount["target"] == "/run/backup-secret"
+            and mount.get("read_only") is True
+            for mount in service["volumes"]
+        )
+    for name in ("zip-worker", "browser-autotest", "nginx"):
+        assert "secrets" not in data["services"][name]
+        assert all(
+            mount["target"] != "/run/backup-secret"
+            for mount in data["services"][name].get("volumes", [])
+        )
     assert "PROD_SENTINEL" not in data["services"]["zip-worker"].get("environment", {})
     assert "PROD_SENTINEL" not in data["services"]["browser-autotest"].get("environment", {})
     for name in (
@@ -1043,10 +1151,66 @@ def test_release_backup_empty_passphrase_file_rejected(tmp_path: Path) -> None:
         certs,
         tools,
         BACKUP_PASSPHRASE="",
-        BACKUP_PASSPHRASE_FILE=str(secret_file),
+        BACKUP_PASSPHRASE_HOST_FILE=str(secret_file),
+        BACKUP_PASSPHRASE_FILE="/run/backup-secret/backup_passphrase",
+    )
+    assert result.returncode != 0
+    assert "BACKUP_PASSPHRASE_HOST_FILE" in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+def test_release_backup_both_passphrase_modes_rejected(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    secret_file = tmp_path / "backup-passphrase"
+    secret_file.write_text("drill-only-passphrase\n", encoding="utf-8")
+    secret_file.chmod(0o600)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BACKUP_PASSPHRASE="drill-inline-passphrase",
+        BACKUP_PASSPHRASE_HOST_FILE=str(secret_file),
+        BACKUP_PASSPHRASE_FILE="/run/backup-secret/backup_passphrase",
+    )
+    assert result.returncode != 0
+    assert "mutually exclusive" in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+def test_release_backup_passphrase_host_path_requires_file_mode(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    secret_file = tmp_path / "backup-passphrase"
+    secret_file.write_text("drill-only-passphrase\n", encoding="utf-8")
+    secret_file.chmod(0o600)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BACKUP_PASSPHRASE="",
+        BACKUP_PASSPHRASE_HOST_FILE=str(secret_file),
+        BACKUP_PASSPHRASE_FILE="",
     )
     assert result.returncode != 0
     assert "BACKUP_PASSPHRASE_FILE" in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+def test_release_backup_passphrase_file_requires_host_path(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BACKUP_PASSPHRASE="",
+        BACKUP_PASSPHRASE_HOST_FILE="",
+        BACKUP_PASSPHRASE_FILE="/run/backup-secret/backup_passphrase",
+    )
+    assert result.returncode != 0
+    assert "BACKUP_PASSPHRASE_HOST_FILE" in result.stderr
+    assert _calls(tmp_path) == ""
 
 
 def test_release_backup_passphrase_file_accepted(tmp_path: Path) -> None:
@@ -1060,9 +1224,86 @@ def test_release_backup_passphrase_file_accepted(tmp_path: Path) -> None:
         certs,
         tools,
         BACKUP_PASSPHRASE="",
-        BACKUP_PASSPHRASE_FILE=str(secret_file),
+        BACKUP_PASSPHRASE_HOST_FILE=str(secret_file),
+        BACKUP_PASSPHRASE_FILE="/run/backup-secret/backup_passphrase",
     )
     assert result.returncode == 0, result.stderr
+    assert "drill-only-passphrase" not in result.stdout
+    assert "drill-only-passphrase" not in result.stderr
+    assert "drill-only-passphrase" not in _calls(tmp_path)
+
+
+def test_release_backup_passphrase_file_short_rejected(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    secret_file = tmp_path / "backup-passphrase"
+    secret_file.write_text("short\n", encoding="utf-8")
+    secret_file.chmod(0o600)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BACKUP_PASSPHRASE="",
+        BACKUP_PASSPHRASE_HOST_FILE=str(secret_file),
+        BACKUP_PASSPHRASE_FILE="/run/backup-secret/backup_passphrase",
+    )
+    assert result.returncode != 0
+    assert "BACKUP_PASSPHRASE_HOST_FILE" in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+def test_release_backup_passphrase_file_too_long_rejected(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    secret_file = tmp_path / "backup-passphrase"
+    secret_file.write_text("x" * 1026, encoding="utf-8")
+    secret_file.chmod(0o600)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BACKUP_PASSPHRASE="",
+        BACKUP_PASSPHRASE_HOST_FILE=str(secret_file),
+        BACKUP_PASSPHRASE_FILE="/run/backup-secret/backup_passphrase",
+    )
+    assert result.returncode != 0
+    assert "BACKUP_PASSPHRASE_HOST_FILE" in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+def test_release_backup_passphrase_missing_file_rejected(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BACKUP_PASSPHRASE="",
+        BACKUP_PASSPHRASE_HOST_FILE=str(tmp_path / "missing-passphrase"),
+        BACKUP_PASSPHRASE_FILE="/run/backup-secret/backup_passphrase",
+    )
+    assert result.returncode != 0
+    assert "BACKUP_PASSPHRASE_HOST_FILE" in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+def test_release_backup_passphrase_file_container_path_rejected(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    secret_file = tmp_path / "backup-passphrase"
+    secret_file.write_text("drill-only-passphrase\n", encoding="utf-8")
+    secret_file.chmod(0o600)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BACKUP_PASSPHRASE="",
+        BACKUP_PASSPHRASE_HOST_FILE=str(secret_file),
+        BACKUP_PASSPHRASE_FILE="/run/secrets/other",
+    )
+    assert result.returncode != 0
+    assert "BACKUP_PASSPHRASE_FILE" in result.stderr
+    assert _calls(tmp_path) == ""
 
 
 def test_release_backup_passphrase_file_mode_rejected(tmp_path: Path) -> None:
@@ -1076,10 +1317,12 @@ def test_release_backup_passphrase_file_mode_rejected(tmp_path: Path) -> None:
         certs,
         tools,
         BACKUP_PASSPHRASE="",
-        BACKUP_PASSPHRASE_FILE=str(secret_file),
+        BACKUP_PASSPHRASE_HOST_FILE=str(secret_file),
+        BACKUP_PASSPHRASE_FILE="/run/backup-secret/backup_passphrase",
     )
     assert result.returncode != 0
-    assert "BACKUP_PASSPHRASE_FILE" in result.stderr
+    assert "BACKUP_PASSPHRASE_HOST_FILE" in result.stderr
+    assert _calls(tmp_path) == ""
 
 
 def test_release_backup_passphrase_file_symlink_rejected(tmp_path: Path) -> None:
@@ -1095,10 +1338,12 @@ def test_release_backup_passphrase_file_symlink_rejected(tmp_path: Path) -> None
         certs,
         tools,
         BACKUP_PASSPHRASE="",
-        BACKUP_PASSPHRASE_FILE=str(link),
+        BACKUP_PASSPHRASE_HOST_FILE=str(link),
+        BACKUP_PASSPHRASE_FILE="/run/backup-secret/backup_passphrase",
     )
     assert result.returncode != 0
     assert "symlink" in result.stderr
+    assert _calls(tmp_path) == ""
 
 
 def test_release_backup_http_s3_endpoint_rejected(tmp_path: Path) -> None:
@@ -1239,6 +1484,11 @@ def test_release_success_records_immutable_state(tmp_path: Path) -> None:
     calls = _calls(tmp_path)
     assert calls.count("manage.py migrate --noinput") == 1
     assert calls.count("manage.py collectstatic --noinput") == 1
+    assert calls.count("--no-deps backup-secret-init") == 1
+    assert calls.index("backup-secret-init") < calls.index("manage.py migrate --noinput")
+    assert "drill-only-passphrase" not in result.stdout
+    assert "drill-only-passphrase" not in result.stderr
+    assert "drill-only-passphrase" not in calls
     assert history[0].startswith(f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|")
     assert ":latest" not in calls and ":dev" not in calls
     assert "--scale beat=1" in calls
@@ -1795,6 +2045,219 @@ def test_rollback_refuses_active_profile_job_before_mutations(tmp_path: Path, se
     assert "manage.py collectstatic" not in calls
     assert "--force-recreate" not in calls
     assert "image inspect" not in calls
+    assert "backup-secret-init" not in calls
+    for status in ("running", "restarting", "paused"):
+        assert f"--status {status}" in calls
+    ps_line = next(line for line in calls.splitlines() if " ps " in line)
+    assert ps_line.startswith(f"IMAGE_TAG=sha-{SECOND_SHA} ")
+    assert "--all" in ps_line
+
+
+@pytest.mark.parametrize(
+    ("service", "status", "start"),
+    (
+        ("backup", "running", "up"),
+        ("restore-check", "paused", "up"),
+        ("backup", "running", "run"),
+    ),
+)
+def test_rollback_detects_real_compose_profile_job(
+    tmp_path: Path, service: str, status: str, start: str
+) -> None:
+    """Real Docker Compose proof for active backup/restore-check detection."""
+    if shutil.which("docker") is None:
+        pytest.skip("docker is required")
+    if subprocess.run(["docker", "info"], capture_output=True, text=True).returncode != 0:
+        pytest.skip("docker daemon is unavailable")
+
+    project = f"ba-profile-{uuid.uuid4().hex[:12]}"
+    compose_root = tmp_path / "real-compose"
+    compose_root.mkdir()
+    image = (
+        "nginxinc/nginx-unprivileged:1.29-alpine@sha256:"
+        "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
+    )
+    (compose_root / "compose.yml").write_text(
+        f"""services:
+  {service}:
+    image: {image}
+    profiles: ["{service}"]
+    command: ["sleep", "300"]
+""",
+        encoding="utf-8",
+    )
+    (compose_root / "compose.prod.yml").write_text("services: {}\n", encoding="utf-8")
+    base = [
+        "docker",
+        "compose",
+        "-p",
+        project,
+        "-f",
+        str(compose_root / "compose.yml"),
+        "--profile",
+        service,
+    ]
+    try:
+        if start == "run":
+            subprocess.run(
+                base + ["run", "-d", "--no-deps", service],
+                cwd=compose_root,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+        else:
+            subprocess.run(
+                base + ["up", "-d", service],
+                cwd=compose_root,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+        running = ""
+        for _ in range(30):
+            check = subprocess.run(
+                base + ["ps", "--all", "--status", "running", "--services"],
+                cwd=compose_root,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            running = check.stdout
+            if service in running.splitlines():
+                break
+            time.sleep(0.5)
+        assert service in running.splitlines()
+        if status == "paused":
+            container = subprocess.run(
+                base + ["ps", "-q", service],
+                cwd=compose_root,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            assert container
+            subprocess.run(["docker", "pause", container], check=True)
+            paused = subprocess.run(
+                base + ["ps", "--all", "--status", "paused", "--services"],
+                cwd=compose_root,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            assert service in paused.stdout.splitlines()
+
+        env = dict(os.environ)
+        certs = _certs(tmp_path)
+        env_file = _write_env(tmp_path, certs)
+        history = [
+            f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T00:00:00Z",
+            f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z",
+        ]
+        state_path = _write_state(tmp_path, history)
+        call_log = tmp_path / "rollback-calls.log"
+        real_docker = shutil.which("docker")
+        assert real_docker
+        wrapper = tmp_path / "docker-real-ps"
+        _write_exe(
+            wrapper,
+            """#!/usr/bin/env bash
+printf 'IMAGE_TAG=%s %s\\n' "${IMAGE_TAG:-}" "$*" >> "$ROLLBACK_CALL_LOG"
+if [[ "$*" == "compose version --short" ]]; then
+    exec "$REAL_DOCKER_BIN" "$@"
+fi
+if [[ "$*" == *" ps "* && "$*" == *" --status "* && "$*" == *" --services"* ]]; then
+    exec "$REAL_DOCKER_BIN" "$@"
+fi
+exit 0
+""",
+        )
+        env.update(
+            {
+                "BA_REPO_ROOT": str(compose_root),
+                "PROD_COMPOSE_PROJECT": project,
+                "PROD_ENV_FILE": str(env_file),
+                "RELEASE_STATE_DIR": str(tmp_path / "state"),
+                "DOCKER_BIN": str(wrapper),
+                "REAL_DOCKER_BIN": real_docker,
+                "ROLLBACK_CALL_LOG": str(call_log),
+                "PYTHON_BIN": sys.executable,
+            }
+        )
+        result = subprocess.run(
+            ["bash", str(ROOT / "infra/scripts/rollback.sh"), "--confirm"],
+            cwd=compose_root,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        assert result.returncode != 0
+        assert service in result.stderr
+        assert "wait for it to finish" in result.stderr
+        assert state_path.read_text(encoding="utf-8").splitlines() == history
+        assert not (tmp_path / "state/pending-release").exists()
+        calls = call_log.read_text(encoding="utf-8")
+        assert "compose version --short" in calls
+        assert " ps " in calls
+        assert "--status" in calls
+        ps_line = next(line for line in calls.splitlines() if " ps " in line)
+        assert ps_line.startswith(f"IMAGE_TAG=sha-{SECOND_SHA} ")
+        assert "--all" in ps_line
+        assert "manage.py collectstatic" not in calls
+        assert "--force-recreate" not in calls
+        assert "image inspect" not in calls
+        assert "backup-secret-init" not in calls
+        assert " config --quiet" not in calls
+        for status in ("running", "restarting", "paused"):
+            assert f"--status {status}" in calls
+    finally:
+        subprocess.run(
+            base + ["down", "--remove-orphans"],
+            cwd=compose_root,
+            capture_output=True,
+            text=True,
+        )
+        ids = subprocess.run(
+            base + ["ps", "-aq"],
+            cwd=compose_root,
+            capture_output=True,
+            text=True,
+        ).stdout.split()
+        if ids:
+            subprocess.run(
+                ["docker", "rm", "-f", *ids],
+                capture_output=True,
+                text=True,
+            )
+
+
+def test_rollback_fails_closed_when_secret_init_fails(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [
+        f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T00:00:00Z",
+        f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z",
+    ]
+    state_path = _write_state(tmp_path, history)
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(
+            tmp_path,
+            certs,
+            env_file,
+            tools,
+            FAKE_DOCKER_FAIL_ON="backup-secret-init",
+        ),
+    )
+    assert result.returncode != 0
+    assert "failed to materialize the backup passphrase secret" in result.stderr
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+    calls = _calls(tmp_path)
+    assert "backup-secret-init" in calls
+    assert "manage.py collectstatic" not in calls
+    assert "--force-recreate" not in calls
 
 
 def test_rollback_does_not_start_profile_services(tmp_path: Path) -> None:
@@ -1815,8 +2278,14 @@ def test_rollback_does_not_start_profile_services(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, result.stderr
     calls = _calls(tmp_path)
-    assert "--profile backup" not in calls
-    assert "--profile restore-check" not in calls
+    assert "--profile backup up" not in calls
+    assert "--profile restore-check up" not in calls
+    assert "--profile backup run" not in calls
+    assert "--profile restore-check run" not in calls
+    assert "--profile backup stop" not in calls
+    assert "--profile restore-check stop" not in calls
+    assert calls.count("--no-deps backup-secret-init") == 1
+    assert calls.index("backup-secret-init") < calls.index("manage.py collectstatic")
     up = next(line for line in calls.splitlines() if "--force-recreate" in line)
     assert up.startswith(f"IMAGE_TAG=sha-{SECOND_SHA} ")
 
@@ -1837,6 +2306,8 @@ def test_profile_uses_current_immutable_release_image(tmp_path: Path, service: s
     )
     assert result.returncode == 0, result.stderr
     calls = _calls(tmp_path)
+    assert calls.count("--no-deps backup-secret-init") == 1
+    assert calls.index("backup-secret-init") < calls.index(f"--profile {service} run")
     run = next(
         line for line in calls.splitlines() if f"--profile {service} run --rm {service}" in line
     )
@@ -1868,6 +2339,8 @@ def test_profile_after_rollback_uses_rolled_back_image(tmp_path: Path) -> None:
     )
     assert profile.returncode == 0, profile.stderr
     calls = _calls(tmp_path)
+    assert calls.count("--no-deps backup-secret-init") == 2
+    assert calls.index("backup-secret-init") < calls.index("--profile backup run")
     run = next(line for line in calls.splitlines() if "--profile backup run --rm backup" in line)
     assert run.startswith(f"IMAGE_TAG=sha-{SECOND_SHA} ")
 

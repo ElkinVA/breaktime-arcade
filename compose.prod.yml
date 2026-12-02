@@ -14,6 +14,17 @@
 
 name: breaktime-arcade-prod
 
+secrets:
+  backup_passphrase:
+    # Docker copies the host file into the init container's secret mount
+    # (read-only, root-owned 0444); the init service re-materializes it as
+    # 0600 for the unprivileged app. The committed empty file is used only in
+    # inline-passphrase mode.
+    file: ${BACKUP_PASSPHRASE_HOST_FILE:-./infra/backup-secrets/empty}
+
+volumes:
+  backup_secret_data:
+
 x-prod-app: &prod-app
   image: ba/app:${IMAGE_TAG:?IMAGE_TAG is required (release.sh sets sha-<git-sha>)}
   env_file: !override ["${PROD_ENV_FILE:-.env.production}"]
@@ -22,9 +33,18 @@ x-prod-app: &prod-app
     DEBUG: "False"
     RUN_MIGRATIONS: "0"
     RUN_COLLECTSTATIC: "0"
+    # Host-side source path is for Compose interpolation only; the container
+    # reads the mounted secret via BACKUP_PASSPHRASE_FILE.
+    BACKUP_PASSPHRASE_HOST_FILE: ""
   build:
     args:
       INSTALL_DEV: "false"
+  volumes:
+    # The root-only init service materializes the Docker secret into this
+    # volume with mode 0600 owned by the app UID. The secret mount itself is
+    # 0444 in Compose (Swarm-only uid/gid/mode options are ignored by
+    # non-Swarm Compose), which the PR #4 runtime rightly rejects.
+    - backup_secret_data:/run/backup-secret:ro
 
 services:
   web:
@@ -62,6 +82,30 @@ services:
 
   restore-check:
     <<: *prod-app
+
+  # Root-only one-shot: copy the Compose secret into a 0600 file owned by the
+  # unprivileged app UID. Wrappers run this before migrations/services/profile
+  # jobs because they use --no-deps and therefore do not start dependencies.
+  backup-secret-init:
+    image: ba/app:${IMAGE_TAG:?IMAGE_TAG is required (release.sh sets sha-<git-sha>)}
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        umask 077
+        install -d -m 0700 -o 10001 -g 10001 /run/backup-secret
+        install -m 0600 -o 10001 -g 10001 /run/secrets/backup_passphrase /run/backup-secret/backup_passphrase
+    volumes:
+      - backup_secret_data:/run/backup-secret
+    secrets:
+      - backup_passphrase
+    network_mode: "none"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "FOWNER"]
+    restart: "no"
 
   # Keep the base one-shot initializer on the same immutable release image;
   # it stays root-only for volume ownership and has no network access.

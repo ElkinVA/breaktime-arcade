@@ -60,6 +60,7 @@ fi
 
 pending_started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 build_image
+prepare_backup_secret
 start_infra
 check_deploy
 

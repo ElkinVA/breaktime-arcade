@@ -44,5 +44,6 @@ tag="$(last_successful_release)"
 
 export IMAGE_TAG="$tag"
 compose config --quiet
+prepare_backup_secret
 compose --profile "$SERVICE" run --rm "$SERVICE"
 printf 'profile %s completed on %s\n' "$SERVICE" "$tag"

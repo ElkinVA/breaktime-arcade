@@ -1,2 +1,4 @@
 # Ежемесячная проверка восстановления — 1-е число, 04:00 UTC (§2.5).
-0 4 1 * * root cd /app && docker compose -f compose.prod.yml exec -T web python manage.py restore_check >> /var/log/ba-restore-check.log 2>&1
+# Run through the immutable-tag wrapper; do not exec inside web. The wrapper
+# holds the release lock and is visible to rollback active-job checks.
+0 4 1 * * root cd /app && ./infra/scripts/profile.sh restore-check >> /var/log/ba-restore-check.log 2>&1

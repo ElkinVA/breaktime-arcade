@@ -133,7 +133,8 @@ validate_backup_contract() {
         BACKUP_REQUIRE_RESTORE_VERIFICATION BA_BACKUP_CHECK_ENABLED \
         BACKUP_TARGET_URI
 
-    local flag key_id passphrase passphrase_file mode
+    local flag key_id passphrase passphrase_file passphrase_host_file mode
+    local container_passphrase_file="/run/backup-secret/backup_passphrase"
     for flag in BACKUP_ENCRYPTION_REQUIRED BACKUP_UPLOAD_REQUIRED \
         BACKUP_REQUIRE_RESTORE_VERIFICATION BA_BACKUP_CHECK_ENABLED; do
         is_true "${!flag:-}" || die "$flag must be True in production"
@@ -169,28 +170,41 @@ PY
 
     passphrase="${BACKUP_PASSPHRASE:-}"
     passphrase_file="${BACKUP_PASSPHRASE_FILE:-}"
+    passphrase_host_file="${BACKUP_PASSPHRASE_HOST_FILE:-}"
     if [[ -n "$passphrase" ]]; then
         reject_placeholder BACKUP_PASSPHRASE
         (( ${#passphrase} >= 16 && ${#passphrase} <= 1024 )) \
             || die "BACKUP_PASSPHRASE must contain 16..1024 characters"
     fi
+    if [[ -n "$passphrase" && -n "$passphrase_file" ]]; then
+        die "BACKUP_PASSPHRASE and BACKUP_PASSPHRASE_FILE are mutually exclusive"
+    fi
     if [[ -n "$passphrase_file" ]]; then
         reject_placeholder BACKUP_PASSPHRASE_FILE
-        [[ ! -L "$passphrase_file" ]] \
-            || die "BACKUP_PASSPHRASE_FILE must not be a symlink"
-        [[ -f "$passphrase_file" && -r "$passphrase_file" ]] \
-            || die "BACKUP_PASSPHRASE_FILE must be a readable regular file"
-        [[ -s "$passphrase_file" ]] \
-            || die "BACKUP_PASSPHRASE_FILE must not be empty"
+        [[ "$passphrase_file" == "$container_passphrase_file" ]] \
+            || die "BACKUP_PASSPHRASE_FILE must be $container_passphrase_file in production"
+        [[ -n "$passphrase_host_file" ]] \
+            || die "BACKUP_PASSPHRASE_HOST_FILE is required when BACKUP_PASSPHRASE_FILE is set"
+        reject_placeholder BACKUP_PASSPHRASE_HOST_FILE
+        [[ "$passphrase_host_file" == /* ]] \
+            || die "BACKUP_PASSPHRASE_HOST_FILE must be an absolute host path"
+        [[ ! -L "$passphrase_host_file" ]] \
+            || die "BACKUP_PASSPHRASE_HOST_FILE must not be a symlink"
+        [[ -f "$passphrase_host_file" && -r "$passphrase_host_file" ]] \
+            || die "BACKUP_PASSPHRASE_HOST_FILE must be a readable regular file"
+        [[ -s "$passphrase_host_file" ]] \
+            || die "BACKUP_PASSPHRASE_HOST_FILE must not be empty"
         local file_size
-        file_size="$(stat -c '%s' "$passphrase_file" 2>/dev/null || true)"
-        [[ -n "$file_size" ]] || die "cannot inspect BACKUP_PASSPHRASE_FILE size"
+        file_size="$(stat -c '%s' "$passphrase_host_file" 2>/dev/null || true)"
+        [[ -n "$file_size" ]] || die "cannot inspect BACKUP_PASSPHRASE_HOST_FILE size"
         (( file_size >= 16 && file_size <= 1025 )) \
-            || die "BACKUP_PASSPHRASE_FILE size is outside the allowed range"
-        mode="$(stat -c '%a' "$passphrase_file" 2>/dev/null || true)"
-        [[ -n "$mode" ]] || die "cannot inspect BACKUP_PASSPHRASE_FILE permissions"
+            || die "BACKUP_PASSPHRASE_HOST_FILE size is outside the allowed range"
+        mode="$(stat -c '%a' "$passphrase_host_file" 2>/dev/null || true)"
+        [[ -n "$mode" ]] || die "cannot inspect BACKUP_PASSPHRASE_HOST_FILE permissions"
         (( (8#$mode & 077) == 0 )) \
-            || die "BACKUP_PASSPHRASE_FILE must have mode 0600 or stricter"
+            || die "BACKUP_PASSPHRASE_HOST_FILE must have mode 0600 or stricter"
+    elif [[ -n "$passphrase_host_file" ]]; then
+        die "BACKUP_PASSPHRASE_HOST_FILE requires BACKUP_PASSPHRASE_FILE=$container_passphrase_file"
     fi
     [[ -n "$passphrase" || -n "$passphrase_file" ]] \
         || die "BACKUP_PASSPHRASE or BACKUP_PASSPHRASE_FILE is required"
@@ -668,14 +682,27 @@ assert_no_unresolved_pending() {
 assert_no_active_profile_jobs() {
     # Do not stop or interrupt a running backup/restore-check job. The
     # operator must wait for completion or stop it explicitly, then rerun.
+    # Profiles are selected explicitly for read-only `ps`; this does not start
+    # either service and keeps detection independent of the operator's
+    # ordinary rollback command, where profiles are not enabled.
     local running service
-    running="$(compose ps --status running --status restarting --status paused --services)" \
+    running="$(compose --profile backup --profile restore-check \
+        ps --all --status running --status restarting --status paused --services)" \
         || die "cannot determine active backup/restore-check services"
     for service in backup restore-check; do
         if grep -qx "$service" <<< "$running"; then
             die "active $service service detected; wait for it to finish or stop it explicitly, then rerun rollback"
         fi
     done
+}
+
+prepare_backup_secret() {
+    # Docker Compose file secrets are 0444 inside the container, but PR #4
+    # deliberately rejects passphrase files wider than 0600. The root-only
+    # init service copies the secret into a named volume as 0600 owned by the
+    # app UID; wrappers call this explicitly because they use --no-deps.
+    compose run --rm --no-deps backup-secret-init \
+        || die "failed to materialize the backup passphrase secret"
 }
 
 record_release() {

@@ -1,3 +1,5 @@
 # Ежедневный полный бэкап в 03:00 UTC (§2.5). Для прода — через
 # sidecar crond, systemd timer или cron на хосте (см. runbook/backup.md).
-0 3 * * * root cd /app && docker compose -f compose.prod.yml exec -T web python manage.py backup_run >> /var/log/ba-backup.log 2>&1
+# Run through the immutable-tag wrapper; do not exec inside web. The wrapper
+# holds the release lock and is visible to rollback active-job checks.
+0 3 * * * root cd /app && ./infra/scripts/profile.sh backup >> /var/log/ba-backup.log 2>&1

@@ -59,6 +59,10 @@ Thumbs.db
 creds/staging_basic_auth.txt
 certs/htpasswd
 infra/nginx/staging.conf
+# Production passphrase secret source directory (the committed empty file is
+# only the inline-mode Compose secret placeholder).
+infra/backup-secrets/*
+!infra/backup-secrets/empty
 # --- локальные артефакты аудита/диагностики (файлы остаются на месте) ---
 ba_audit.sh
 ba_audit_report.txt
