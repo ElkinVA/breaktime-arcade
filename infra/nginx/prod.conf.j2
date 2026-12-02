@@ -150,6 +150,7 @@ http {
         add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors ${PORTAL_ORIGIN}; form-action 'none'; object-src 'none'; base-uri 'self'" always;
         add_header X-Content-Type-Options nosniff always;
         add_header Referrer-Policy no-referrer always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
         add_header Cross-Origin-Resource-Policy cross-origin always;
         add_header Permissions-Policy "fullscreen=(self), gamepad=(self), autoplay=(self)" always;
 
@@ -157,6 +158,7 @@ http {
             add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors ${PORTAL_ORIGIN}; form-action 'none'; object-src 'none'; base-uri 'self'" always;
             add_header X-Content-Type-Options nosniff always;
             add_header Referrer-Policy no-referrer always;
+            add_header X-Robots-Tag "noindex, nofollow" always;
             add_header Cross-Origin-Resource-Policy cross-origin always;
             add_header Permissions-Policy "fullscreen=(self), gamepad=(self), autoplay=(self)" always;
             add_header Cache-Control $game_cache always;

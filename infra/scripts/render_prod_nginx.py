@@ -62,8 +62,12 @@ def render(template: str, environ: dict[str, str]) -> str:
         )
     for name in ALLOWED:
         value = values.get(name, "")
-        if "\n" in value or "\r" in value or "\x00" in value:
+        if any(character in value for character in "\n\r\x00"):
             raise SystemExit(f"production nginx value {name} contains a control character")
+        if name != "GAMES_DOMAIN_REGEX" and any(
+            character in value for character in " \t;{}\"'\\$"
+        ):
+            raise SystemExit(f"production nginx value {name} contains an unsafe character")
 
     rendered = TOKEN.sub(lambda match: values[match.group(1)], template)
     if "${" in rendered:

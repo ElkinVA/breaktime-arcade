@@ -200,8 +200,9 @@ PY
     [[ -d "$TLS_CERT_DIR" ]] || die "TLS_CERT_DIR does not exist or is not a directory"
     local cert_var
     for cert_var in SSL_CERT SSL_KEY GAMES_SSL_CERT GAMES_SSL_KEY; do
-        [[ "${!cert_var}" == /etc/nginx/certs/* ]] \
-            || die "$cert_var must be under /etc/nginx/certs/"
+        [[ "${!cert_var}" =~ ^/etc/nginx/certs/[A-Za-z0-9._/-]+$ ]] \
+            || die "$cert_var must be a safe path under /etc/nginx/certs/"
+        [[ "${!cert_var}" != *".."* ]] || die "$cert_var must not contain .."
     done
 
     [[ "$DATABASE_URL" =~ ^postgres(ql)?:// ]] || die "DATABASE_URL must use postgres://"
@@ -212,6 +213,12 @@ PY
 
     [[ "$EMAIL_PORT" =~ ^[0-9]+$ ]] || die "EMAIL_PORT must be numeric"
     [[ "$DEFAULT_FROM_EMAIL" == *@* ]] || die "DEFAULT_FROM_EMAIL must be an email address"
+    if [[ -n "${EMAIL_USER:-}" ]]; then
+        reject_placeholder EMAIL_USER
+    fi
+    if [[ -n "${EMAIL_PASSWORD:-}" ]]; then
+        reject_placeholder EMAIL_PASSWORD
+    fi
     if [[ -n "${EMAIL_USER:-}" && -z "${EMAIL_PASSWORD:-}" ]]; then
         die "EMAIL_PASSWORD is required when EMAIL_USER is set"
     fi
@@ -348,6 +355,11 @@ acquire_state_lock() {
 
 validate_state() {
     [[ -f "$STATE_FILE" ]] || return 0
+    local mode
+    mode="$(stat -c '%a' "$STATE_FILE" 2>/dev/null || true)"
+    if [[ -n "$mode" ]] && (( (8#$mode & 077) != 0 )); then
+        die "release state must not be group/world readable (chmod 600): $STATE_FILE"
+    fi
     local line
     while IFS= read -r line || [[ -n "$line" ]]; do
         [[ -z "$line" ]] && continue
