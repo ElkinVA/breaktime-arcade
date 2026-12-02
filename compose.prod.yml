@@ -103,6 +103,9 @@ services:
       - "10002"
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
     healthcheck:
       # AD-001: real listeners, not only config syntax.
       test: ["CMD-SHELL", "nc -z -w 3 127.0.0.1 8080 && nc -z -w 3 127.0.0.1 8443"]

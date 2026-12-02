@@ -23,7 +23,7 @@ fi
 trap 'printf "FAIL: rollback aborted; release state was not changed\n" >&2' ERR
 
 parse_env_file
-validate_release_env
+validate_rollback_env
 validate_compose_version
 acquire_state_lock
 validate_state
@@ -46,7 +46,7 @@ collect_static_previous
 compose --profile beat up -d --no-deps --force-recreate --wait --wait-timeout 300 \
     --scale beat=1 web worker zip-worker browser-autotest beat
 
-smoke_health
+smoke_rollback_health
 drop_current_release
 
 printf 'rollback OK: application is now %s (previous release)\n' "$previous_tag"

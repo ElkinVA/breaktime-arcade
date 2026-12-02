@@ -2,8 +2,9 @@
 
 **Дата:** 2026-12-02
 **Тип:** P0 / production launch blocker
-**Статус:** PLAN / READY FOR IMPLEMENTATION
+**Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
+**Code HEAD:** `04df375` (implementation; docs-only result commit follows)
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437` (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Related PRs:** none changed; a new Draft PR is required if GitHub auth permits.
 
@@ -46,12 +47,14 @@ CIDRs/XFF policy, production secrets, SMTP provider, S3/CDN if required.
 - Pin `nginx` and `postgres` by digest; keep the Redis/ZIP images already
   pinned in the base.
 - Keep `zip-worker` on `zipnet` only, with its explicit secret-free
-  environment; production does not add a `zip-worker` section (existing
-  compose isolation tests stay valid).
+  environment; production adds only the required immutable image tag for
+  `zip-worker`, not an env_file or environment change, so the existing
+  compose isolation tests stay valid.
 - `browser-autotest` stays secretless on `autotestnet`, with
   `BROWSER_AUTOTEST_INSECURE_TLS=false`.
 - A dedicated internal `proxy` network (required `PROXY_SUBNET`) carries
-  nginx↔web. Nginx is on `edge`, `proxy`, `autotestnet` only, never
+  nginx↔web, with the `web-proxy` alias visible only there. Nginx is on
+  `edge` (required for published ports), `proxy`, `autotestnet`; never
   `internal`. Its only published ports are
   `${PROD_BIND_IP:?}:${PROD_HTTP_PORT:-80}:8080` and
   `${PROD_BIND_IP:?}:${PROD_HTTPS_PORT:-443}:8443`. DB/Redis/web/worker/
@@ -82,7 +85,8 @@ strictly production:
   `https://$host:${PROD_HTTPS_PORT}$request_uri` (port variable allows a
   non-standard public port).
 - HTTPS listener 8443: default server returns 444; portal server with TLS 1.2/
-  1.3, HSTS, nosniff, referrer/permissions headers, static/media aliases from
+  1.3, nosniff/referrer/permissions headers (HSTS is emitted by prod.py and
+  is not duplicated), static/media aliases from
   read-only volumes, upstream `http://django` (web:8000), overwritten
   `X-Forwarded-For`, `X-Forwarded-Proto https`, `X-Request-ID`, and a generic
   503 for upstream errors.
@@ -153,10 +157,13 @@ renderer):
 - reads the protected history; requires at least a previous successful tag;
 - requires `ba/app:<previous>` to exist locally and `IMAGE_TAG` to be a valid
   `sha-*` tag; refuses an invalid/missing state;
-- runs compose with the previous `IMAGE_TAG` and recreates only app services
-  (web, worker, zip-worker, browser-autotest, one beat), not nginx/DB/Redis;
-- waits for health and checks `/healthz` + `/readyz`; only then drops the
-  current line from history (previous becomes current);
+- runs compose with the previous `IMAGE_TAG`, rebuilds the static manifest
+  with the previous image, and recreates only app services (web, worker,
+  zip-worker, browser-autotest, one beat), not nginx/DB/Redis;
+- waits for health and checks `/healthz` + the localized home page (not
+  `/readyz`, whose backup-readiness gate belongs to PR #4 and must not block
+  an application rollback); only then drops the current line from history
+  (previous becomes current);
 - never removes volumes, never runs `down -v`, `DROP DATABASE`, `pg_restore`,
   `migrate --fake`, schema rollback or automatic data rollback.
 

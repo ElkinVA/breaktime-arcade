@@ -52,21 +52,17 @@ def render(template: str, environ: dict[str, str]) -> str:
     unknown = sorted(set(TOKEN.findall(template)) - ALLOWED)
     if missing:
         raise SystemExit(
-            "production nginx environment is incomplete: "
-            + ", ".join(sorted(set(missing)))
+            "production nginx environment is incomplete: " + ", ".join(sorted(set(missing)))
         )
     if unknown:
         raise SystemExit(
-            "production nginx template contains unallowed placeholders: "
-            + ", ".join(unknown)
+            "production nginx template contains unallowed placeholders: " + ", ".join(unknown)
         )
     for name in ALLOWED:
         value = values.get(name, "")
         if any(character in value for character in "\n\r\x00"):
             raise SystemExit(f"production nginx value {name} contains a control character")
-        if name != "GAMES_DOMAIN_REGEX" and any(
-            character in value for character in " \t;{}\"'\\$"
-        ):
+        if name != "GAMES_DOMAIN_REGEX" and any(character in value for character in " \t;{}\"'\\$"):
             raise SystemExit(f"production nginx value {name} contains an unsafe character")
 
     rendered = TOKEN.sub(lambda match: values[match.group(1)], template)

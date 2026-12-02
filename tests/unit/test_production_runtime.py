@@ -220,6 +220,7 @@ def _valid_env(certs: Path) -> dict[str, str]:
         "LEGAL_PRIVACY_URL": "/legal/privacy/",
         "NICKNAME_HMAC_KEY": "0123456789abcdef" * 2,
         "HIBP_ENABLED": "True",
+        "BA_BACKUP_CHECK_ENABLED": "False",
         "SENTRY_DSN": "",
         "SENTRY_ENV": "production",
         "CDN_BASE_URL": "",
@@ -409,6 +410,7 @@ def test_production_env_template_has_no_secrets_and_warns() -> None:
         "TRUSTED_PROXY_IPS",
         "TERMS_VERSION",
         "PRIVACY_VERSION",
+        "BA_BACKUP_CHECK_ENABLED",
     ):
         assert required in text
 
@@ -861,6 +863,43 @@ def test_rollback_requires_confirmation_before_docker(tmp_path: Path) -> None:
     result = _run_script("rollback.sh", [], _script_env(tmp_path, certs, env_file, tools))
     assert result.returncode == 2
     assert _calls(tmp_path) == ""
+
+
+def test_rollback_does_not_require_certs_or_legal_env(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    filtered = [
+        line
+        for line in env_file.read_text().splitlines()
+        if not line.startswith(
+            (
+                "EMAIL_HOST=",
+                "RELEASE_GIT_REF=",
+                "TERMS_VERSION=",
+                "PRIVACY_VERSION=",
+                "SSL_CERT=",
+                "SSL_KEY=",
+                "GAMES_SSL_CERT=",
+                "GAMES_SSL_KEY=",
+            )
+        )
+    ]
+    env_file.write_text("\n".join(filtered) + "\n", encoding="utf-8")
+    env_file.chmod(0o600)
+    _write_state(
+        tmp_path,
+        [
+            f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T00:00:00Z",
+            f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-12-01T00:00:00Z",
+        ],
+    )
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_rollback_uses_previous_tag_and_checks_health(tmp_path: Path) -> None:

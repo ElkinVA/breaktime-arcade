@@ -3212,3 +3212,24 @@ tests: 1056 passed, 8 skipped, exit 0**.
 - **Модели:** реализация — `deepseek-flash[1m]`; review — `code-reviewer`
   (text-only); QA — `qa-engineer`.
 - **Commit:** `b2309a7`; docs-only record follows.
+
+### ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001 — production runtime foundation
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** production overlay `compose.prod.yml` с отдельным project,
+  `.env.production` override, immutable `sha-<git SHA>` tag, digest-пинами,
+  nginx-only публичными портами и одним migration/static путём; production
+  Nginx template + allowlist renderer; `.env.production.example`; защищённая
+  история релизов; release/rollback скрипты и runbook. Rollback — только
+  приложение, без volumes/DB/schema; PR #4 файлы не изменялись.
+- **Проверки:** targeted production tests **19 passed** на host (реальные
+  `docker compose config` и `nginx -t`), **14 passed + 2 docker skips** в
+  контейнере, existing compose **13 passed**, JS **47/47**;
+  full fresh-DB **@@FULL_SUITE@@**; ruff/mypy/Django/makemigrations
+  **@@STATIC@@**; reviews **@@REVIEWS@@**; CI/PR **@@CI@@**.
+- **Остаток:** нет реального сервера/доменов/TLS/SMTP/S3 и production
+  deployment; owner inputs обязательны; поддерживается только прямой nginx
+  для XFF.
+- **Модели:** plan — `architect` (Pro); implementation — `deepseek-flash[1m]`;
+  review — `code-reviewer`, `security-auditor` (Pro, text-only).
+- **Commit:** `04df375`; docs-only record follows.

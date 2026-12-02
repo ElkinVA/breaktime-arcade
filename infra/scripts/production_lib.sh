@@ -110,7 +110,7 @@ reject_placeholder() {
 validate_domain() {
     local name="$1" value="${!1:-}"
     [[ "$value" == "${value,,}" ]] || die "$name must be lowercase"
-    [[ "$value" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$ ]] \
+    [[ "$value" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] \
         || die "$name is not a valid production domain"
     case "$value" in
         *.test|*.local|localhost|127.*|*..*) die "$name uses a dev/test/local address" ;;
@@ -127,7 +127,8 @@ validate_release_env() {
         DATABASE_URL REDIS_CACHE_URL REDIS_BROKER_URL CELERY_BROKER_URL \
         REDIS_THROTTLE_URL CELERY_ZIP_BROKER_URL EMAIL_HOST EMAIL_PORT \
         EMAIL_USE_TLS DEFAULT_FROM_EMAIL TERMS_VERSION PRIVACY_VERSION \
-        NICKNAME_HMAC_KEY HIBP_ENABLED RELEASE_GIT_REF UV_VERSION PYTHON_IMAGE NODE_IMAGE
+        NICKNAME_HMAC_KEY HIBP_ENABLED BA_BACKUP_CHECK_ENABLED RELEASE_GIT_REF \
+        UV_VERSION PYTHON_IMAGE NODE_IMAGE
 
     local name
     for name in DJANGO_SETTINGS_MODULE DJANGO_SECRET_KEY DJANGO_ALLOWED_HOSTS \
@@ -138,7 +139,8 @@ validate_release_env() {
         DATABASE_URL REDIS_CACHE_URL REDIS_BROKER_URL CELERY_BROKER_URL \
         REDIS_THROTTLE_URL CELERY_ZIP_BROKER_URL EMAIL_HOST EMAIL_PORT \
         EMAIL_USE_TLS DEFAULT_FROM_EMAIL TERMS_VERSION PRIVACY_VERSION \
-        NICKNAME_HMAC_KEY HIBP_ENABLED RELEASE_GIT_REF UV_VERSION PYTHON_IMAGE NODE_IMAGE; do
+        NICKNAME_HMAC_KEY HIBP_ENABLED BA_BACKUP_CHECK_ENABLED RELEASE_GIT_REF \
+        UV_VERSION PYTHON_IMAGE NODE_IMAGE; do
         reject_placeholder "$name"
     done
 
@@ -214,6 +216,7 @@ PY
     done
 
     [[ "$EMAIL_PORT" =~ ^[0-9]+$ ]] || die "EMAIL_PORT must be numeric"
+    (( EMAIL_PORT >= 1 && EMAIL_PORT <= 65535 )) || die "EMAIL_PORT must be in 1..65535"
     [[ "$DEFAULT_FROM_EMAIL" == *@* ]] || die "DEFAULT_FROM_EMAIL must be an email address"
     if [[ -n "${EMAIL_USER:-}" ]]; then
         reject_placeholder EMAIL_USER
@@ -235,6 +238,10 @@ PY
         1|true|yes|on) ;;
         *) die "HIBP_ENABLED must stay enabled in production" ;;
     esac
+    case "${BA_BACKUP_CHECK_ENABLED,,}" in
+        1|true|yes|on|0|false|no|off) ;;
+        *) die "BA_BACKUP_CHECK_ENABLED must be an explicit True/False value" ;;
+    esac
 
     local legal_var
     for legal_var in TERMS_VERSION PRIVACY_VERSION; do
@@ -255,6 +262,57 @@ PY
     fi
     if [[ -n "${SENTRY_DSN:-}" && "$SENTRY_DSN" != https://* ]]; then
         die "SENTRY_DSN must use https:// when set"
+    fi
+}
+
+validate_rollback_env() {
+    # Emergency application rollback does not need TLS files, SMTP, legal
+    # labels or a release Git ref. It does need the env values Compose uses to
+    # render the app services safely.
+    require_env \
+        DJANGO_SETTINGS_MODULE DJANGO_SECRET_KEY DJANGO_ALLOWED_HOSTS \
+        POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD DATABASE_URL \
+        REDIS_CACHE_URL REDIS_BROKER_URL CELERY_BROKER_URL \
+        REDIS_THROTTLE_URL CELERY_ZIP_BROKER_URL UV_VERSION \
+        PROD_DOMAIN PROD_BIND_IP PROD_HTTP_PORT PROD_HTTPS_PORT TLS_CERT_DIR PROXY_SUBNET
+
+    local name
+    for name in DJANGO_SETTINGS_MODULE DJANGO_SECRET_KEY DJANGO_ALLOWED_HOSTS \
+        POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD DATABASE_URL \
+        REDIS_CACHE_URL REDIS_BROKER_URL CELERY_BROKER_URL \
+        REDIS_THROTTLE_URL CELERY_ZIP_BROKER_URL UV_VERSION \
+        PROD_DOMAIN PROD_BIND_IP PROD_HTTP_PORT PROD_HTTPS_PORT TLS_CERT_DIR PROXY_SUBNET; do
+        reject_placeholder "$name"
+    done
+
+    [[ "$DJANGO_SETTINGS_MODULE" == "config.settings.prod" ]] \
+        || die "DJANGO_SETTINGS_MODULE must be config.settings.prod"
+    [[ -n "$DJANGO_SECRET_KEY" ]] || die "DJANGO_SECRET_KEY must not be empty"
+    validate_domain PROD_DOMAIN
+    [[ "$TLS_CERT_DIR" == /* ]] || die "TLS_CERT_DIR must be an absolute host path"
+    [[ "$PROD_HTTP_PORT" =~ ^[0-9]+$ && "$PROD_HTTPS_PORT" =~ ^[0-9]+$ ]] \
+        || die "PROD_HTTP_PORT and PROD_HTTPS_PORT must be numeric"
+    (( PROD_HTTP_PORT >= 1 && PROD_HTTP_PORT <= 65535 )) || die "invalid PROD_HTTP_PORT"
+    (( PROD_HTTPS_PORT >= 1 && PROD_HTTPS_PORT <= 65535 )) || die "invalid PROD_HTTPS_PORT"
+    "$PYTHON_BIN" - "$PROD_BIND_IP" <<'PY' || die "PROD_BIND_IP must be an IPv4 address"
+import ipaddress
+import sys
+ipaddress.IPv4Address(sys.argv[1])
+PY
+    "$PYTHON_BIN" - "$PROXY_SUBNET" <<'PY' || die "PROXY_SUBNET must be a private IPv4 CIDR"
+import ipaddress
+import sys
+network = ipaddress.ip_network(sys.argv[1], strict=False)
+if network.version != 4 or not network.is_private:
+    raise SystemExit(1)
+PY
+    [[ "$DATABASE_URL" =~ ^postgres(ql)?:// ]] || die "DATABASE_URL must use postgres://"
+    local url_var
+    for url_var in REDIS_CACHE_URL REDIS_BROKER_URL CELERY_BROKER_URL REDIS_THROTTLE_URL CELERY_ZIP_BROKER_URL; do
+        [[ "${!url_var}" =~ ^redis:// ]] || die "$url_var must use redis://"
+    done
+    if [[ ! "$UV_VERSION" =~ ^[0-9]+\.[0-9]+ ]]; then
+        die "UV_VERSION must be a concrete version"
     fi
 }
 
@@ -316,6 +374,7 @@ render_nginx() {
 
 check_nginx() {
     "$DOCKER_BIN" run --rm --add-host web-proxy:127.0.0.1 \
+        --group-add 10002 \
         -v "$RENDER_PATH:/etc/nginx/nginx.conf:ro" \
         -v "$TLS_CERT_DIR:/etc/nginx/certs:ro" \
         --entrypoint nginx "$NGINX_IMAGE" -t
@@ -455,6 +514,18 @@ smoke_health() {
     local resolve=(--resolve "${PROD_DOMAIN}:${PROD_HTTPS_PORT}:${ip}")
     smoke_check_200 healthz "$base/healthz" "${resolve[@]}"
     smoke_check_200 readyz "$base/readyz" "${resolve[@]}"
+}
+
+smoke_rollback_health() {
+    # readyz intentionally includes the backup-readiness gate (PR #4 scope).
+    # An application rollback must not be blocked by backup staleness, so the
+    # rollback health gate checks Django liveness and a DB-backed home page.
+    local ip
+    ip="$(smoke_connect_ip)"
+    local base="https://${PROD_DOMAIN}:${PROD_HTTPS_PORT}"
+    local resolve=(--resolve "${PROD_DOMAIN}:${PROD_HTTPS_PORT}:${ip}")
+    smoke_check_200 healthz "$base/healthz" "${resolve[@]}"
+    smoke_check_200 home "$base/en/" "${resolve[@]}"
 }
 
 smoke_all() {

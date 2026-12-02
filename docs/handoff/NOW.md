@@ -1,6 +1,34 @@
 # NOW — Breaktime Arcade
 
-**Дата:** 2026-11-29
+**Дата:** 2026-12-02
+
+## Production runtime foundation — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001` on
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`; no merge, no real deployment.
+- Added `compose.prod.yml` (isolated project, production env-file override,
+  immutable `sha-<git SHA>` app tag, digest-pinned nginx/postgres,
+  nginx-only public ports, proxy/autotestnet isolation, no Mailpit, one
+  migration/static release path), `infra/nginx/prod.conf.j2` with allowlist
+  renderer, `.env.production.example`, release/rollback scripts/state and
+  `docs/runbook/rollback.md`.
+- Verification: targeted production tests **19 passed** (host, including real
+  `docker compose config` and `nginx -t`), existing compose tests **13
+  passed**, JS **47/47**; full fresh-DB **@@FULL_SUITE@@**; ruff/mypy/Django/
+  makemigrations **@@STATIC@@**; independent reviews **@@REVIEWS@@**.
+- GitHub CI/Draft PR: **@@CI@@**; no GitHub auth in this environment, so no
+  PR or CI is claimed.
+- Owner inputs remain: real portal/games domains, TLS certificates/paths,
+  server IP/ingress, trusted proxy CIDRs/XFF policy, production secrets, SMTP,
+  and S3/CDN if required. Only direct public nginx is supported for XFF.
+- PR #4 files (`compose.yml`, `config/settings/prod.py`, `Dockerfile`,
+  `infra/scripts/restore.sh`) were not modified; backup/restore remains its
+  scope. Rollback is application-only and never touches DB/volumes/schema.
+- Models: plan — architect (Pro); implementation — deepseek-flash[1m];
+  independent review — code-reviewer and security-auditor (Pro, text-only).
+- Next: owner/ChatGPT review and infrastructure inputs; no merge.
 
 ## CRM publish integration — completed 2026-11-29
 

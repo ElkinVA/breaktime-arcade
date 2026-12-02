@@ -6,6 +6,34 @@ stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
 trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
 auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
 
+## 0.0zr. Production runtime foundation — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001` on
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`; no merge, no real deployment.
+- Added a production compose overlay with isolated project/volumes,
+  `.env.production` override, immutable `sha-<git SHA>` app image, digest
+  pins, nginx-only public ports, proxy/autotestnet isolation and one
+  migration/static release path; production Nginx template + allowlist
+  renderer with TLS/unknown-Host/portal-games separation; production env
+  contract; protected release state; release and application-only rollback
+  scripts/runbook.
+- Verification: targeted production tests **19 passed** on host (real
+  `docker compose config` + `nginx -t`), **14 passed + 2 docker skips** in the
+  web container, existing compose tests **13 passed**, JS **47/47**; full
+  fresh-DB **@@FULL_SUITE@@**; ruff/mypy/Django/makemigrations
+  **@@STATIC@@**; reviews **@@REVIEWS@@**.
+- GitHub CI/Draft PR **@@CI@@**: no `gh`/GitHub token, so no PR or CI is
+  claimed. No real production deployment, domains, certificates, SMTP, S3 or
+  server were available.
+- PR #4 files were not modified; backup/restore remains separate. Rollback is
+  application-only and never removes volumes, touches DB/schema/data or calls
+  `pg_restore`/`migrate --fake`.
+- Owner inputs: real portal/games domains, TLS certificates/paths, server
+  IP/ingress, trusted proxy CIDRs/XFF policy, production secrets, SMTP, S3/CDN
+  if required. Only direct public nginx XFF is supported.
+
 ## 0.0za. CRM publish integration — completed 2026-11-29
 
 - **Status: COMPLETED (technical); not owner-accepted.**
