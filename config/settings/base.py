@@ -68,6 +68,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # Scrape path must stay available without DB/session/i18n middleware.
+    "apps.core.metrics.MetricsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "apps.core.middleware.ClientIPMiddleware",
     "apps.core.middleware.RequestIDMiddleware",

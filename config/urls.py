@@ -7,7 +7,7 @@ from django.conf.urls.i18n import i18n_patterns
 from django.conf.urls.static import static
 from django.urls import include, path
 
-from apps.core import health, sitemap
+from apps.core import health, metrics, sitemap
 from apps.i18n.views import root_redirect
 
 handler404 = "apps.core.views.page_not_found"
@@ -16,6 +16,8 @@ urlpatterns = [
     # Пробы живучести без языкового префикса
     path("healthz", health.healthz, name="healthz"),
     path("readyz", health.readyz, name="readyz"),
+    # Internal Prometheus scrape; source-CIDR checked and disabled by default.
+    path("internal/metrics", metrics.metrics_view, name="internal_metrics"),
     # SEO: sitemap-index и robots.txt без языкового префикса (§2.19)
     path("sitemap.xml", sitemap.sitemap_index, name="sitemap_index"),
     path("robots.txt", sitemap.robots_txt, name="robots_txt"),
