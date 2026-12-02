@@ -1345,6 +1345,82 @@ def test_interrupted_success_commit_is_reconciled_before_normal_rollback(tmp_pat
     assert recreate.startswith(f"IMAGE_TAG=sha-{SECOND_SHA} ")
 
 
+def test_release_reconciles_committed_pending_before_preflight(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [
+        f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-12-02T01:00:00Z",
+        f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z",
+    ]
+    state_path = _write_state(tmp_path, history)
+    _write_pending(
+        tmp_path,
+        tag=f"sha-{PRODUCT_SHA}",
+        sha=PRODUCT_SHA,
+        last_good=f"sha-{SECOND_SHA}",
+        phase="post_services",
+        started="2026-12-02T00:00:00Z",
+    )
+    result = _run_script(
+        "release.sh",
+        ["--check"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode == 0, result.stderr
+    assert not (tmp_path / "state/pending-release").exists()
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+
+
+def test_stale_same_tag_pending_is_not_treated_as_committed(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    _write_state(
+        tmp_path,
+        [
+            f"sha-{PRODUCT_SHA}|{PRODUCT_SHA}|2026-11-01T00:00:00Z",
+            f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-10-01T00:00:00Z",
+        ],
+    )
+    pending_path = _write_pending(
+        tmp_path,
+        tag=f"sha-{PRODUCT_SHA}",
+        sha=PRODUCT_SHA,
+        last_good=f"sha-{SECOND_SHA}",
+        phase="post_services",
+        started="2026-12-02T00:00:00Z",
+    )
+    result = _run_script(
+        "release.sh",
+        ["--check"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "unresolved pending release" in result.stderr
+    assert pending_path.exists()
+
+
+def test_switching_failure_keeps_pending_phase(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    history = [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"]
+    state_path = _write_state(tmp_path, history)
+    result = _run_script(
+        "release.sh",
+        [],
+        _script_env(tmp_path, certs, env_file, tools, FAKE_DOCKER_FAIL_ON="--profile beat up"),
+    )
+    assert result.returncode != 0
+    pending = _pending(tmp_path)
+    assert pending["phase"] == "switching"
+    assert pending["tag"] == f"sha-{PRODUCT_SHA}"
+    assert state_path.read_text(encoding="utf-8").splitlines() == history
+    up = next(line for line in _calls(tmp_path).splitlines() if "--profile beat up" in line)
+    assert up.startswith(f"IMAGE_TAG=sha-{PRODUCT_SHA} ")
+
+
 def test_group_readable_pending_state_fails_closed(tmp_path: Path) -> None:
     certs = _certs(tmp_path)
     tools = _fake_tools(tmp_path)
@@ -1364,6 +1440,28 @@ def test_group_readable_pending_state_fails_closed(tmp_path: Path) -> None:
     )
     assert result.returncode != 0
     assert "pending release state must not be group/world readable" in result.stderr
+    assert pending_path.exists()
+
+
+def test_pending_last_good_missing_from_history_fails_closed(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    _write_state(tmp_path, [f"sha-{SECOND_SHA}|{SECOND_SHA}|2026-11-01T00:00:00Z"])
+    pending_path = _write_pending(
+        tmp_path,
+        tag=f"sha-{PRODUCT_SHA}",
+        sha=PRODUCT_SHA,
+        last_good=f"sha-{THIRD_SHA}",
+    )
+    result = _run_script(
+        "rollback.sh",
+        ["--confirm"],
+        _script_env(tmp_path, certs, env_file, tools),
+    )
+    assert result.returncode != 0
+    assert "last-known-good" in result.stderr
+    assert "is not in successful history" in result.stderr
     assert pending_path.exists()
 
 

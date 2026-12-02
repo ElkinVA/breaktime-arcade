@@ -535,6 +535,10 @@ write_pending() {
 
 pending_is_committed() {
     [[ -n "$PENDING_TAG" ]] || return 1
+    case "$PENDING_PHASE" in
+        post_services|committed) ;;
+        *) return 1 ;;
+    esac
     read_history
     (( ${#HISTORY[@]} > 0 )) || return 1
     local top="${HISTORY[0]}" top_tag top_sha top_timestamp

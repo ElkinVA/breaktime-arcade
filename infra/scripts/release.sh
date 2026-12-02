@@ -3,7 +3,8 @@
 #
 # Usage:
 #   ./infra/scripts/release.sh            # full release
-#   ./infra/scripts/release.sh --check    # preflight only (no build/up/state)
+#   ./infra/scripts/release.sh --check    # preflight only (no build/up/app switch;
+#                                         # may clear a stale committed pending marker)
 #
 # The environment defaults to .env.production and is parsed as data, never
 # sourced. A real deployment is an owner action; this script refuses unsafe
@@ -48,11 +49,11 @@ if [[ "$MODE" == "check" ]]; then
     exit 0
 fi
 
+pending_started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 build_image
 start_infra
 check_deploy
 
-pending_started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 write_pending "$IMAGE_TAG" "$RELEASE_SHA" "$last_known_good" "pre_migrate" "$pending_started"
 write_pending "$IMAGE_TAG" "$RELEASE_SHA" "$last_known_good" "migrating" "$pending_started"
 migrate_once
