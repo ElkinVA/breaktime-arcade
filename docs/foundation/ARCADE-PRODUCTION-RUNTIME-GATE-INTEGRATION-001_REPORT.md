@@ -17,7 +17,10 @@ implemented.
 - Integration branch: `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`
 - Local merge commit: `3c5b28c`
 - Implementation commit: `62bccdbef76847bd8338b290bd4ef0252c1d2a23`
-- Final docs HEAD: recorded in the PR/final handoff.
+- Integration HEAD: `6bc7969bf16210df49d90e7180e00be909708c19`; this
+  docs record commit is the pushed branch tip.
+- Draft PR/CI creation: **BLOCKED** — this environment has SSH push only; no
+  `gh`/GitHub write token is available. Existing PRs were not modified.
 - Method: branch from exact PR #6 HEAD, `git merge --no-ff` exact PR #10 HEAD.
   No PR base/head, `main`, or historical branch was changed; no force-push,
   merge of PRs, or production deployment.
