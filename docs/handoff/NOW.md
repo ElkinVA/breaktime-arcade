@@ -10,8 +10,9 @@
   continues Part A on the existing branch
   `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`, existing Draft PR #10;
   base `957dd92608b2c0214ea91d4dae4ef4ce56191bea`; original HEAD
-  `6ce830dca76df38f3556157e09a6b1c0684552e3`; review-fix commit
-  `9b302e70e638cafd4b3a02a91383ac6d3bf54ef6`; docs closeout commit follows.
+  `6ce830dca76df38f3556157e09a6b1c0684552e3`; review-fix commits
+  `9b302e70e638cafd4b3a02a91383ac6d3bf54ef6` and
+  `f89e64cdd122092cd1b513f59c1ef9736180f311`; docs closeout commit follows.
   No merge/rebase/force-push/retarget, no PR #11, no `main` change, no
   production deploy.
 - Effective snapshot hash now covers all five snapshot entities, effective
@@ -48,7 +49,10 @@
   **1591 passed, 11 skipped, exit 0** (1602 collected);
   ruff/format, mypy 422, Django check, `makemigrations --check`, JS 47/47 and
   dev/e2e `nginx -t` passed locally; populated-DB upgrade rehearsal
-  `UPGRADE_REHEARSAL_OK`; GitHub CI on PR #10 exact HEAD **PENDING**.
+  `UPGRADE_REHEARSAL_OK`; GitHub CI run **47103471099** on
+  `f89e64cdd122092cd1b513f59c1ef9736180f311` — all five jobs **success**.
+  A docs-only closeout commit follows; its exact-head CI is recorded in the
+  final handoff.
 - R-085/R-086 remain open/partial; owner lifecycle decisions remain approved
   2026-12-03; no owner acceptance or Production Ready claim. Part B stays
   proposed/not implemented. Report:

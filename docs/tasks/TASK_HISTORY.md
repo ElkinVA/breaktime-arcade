@@ -42,16 +42,18 @@ E2E, player start-error i18n, email reset race, trusted sandbox).
   11 skipped, exit 0** (1602 collected); ruff check/format (576 files), mypy
   422, Django check, `makemigrations --check`, JS 47/47 и dev/e2e `nginx -t`
   passed locally; populated-DB upgrade rehearsal `UPGRADE_REHEARSAL_OK`;
-  GitHub CI exact HEAD **PENDING**. Local and GitHub evidence are separate;
-  no CI PASS before all five jobs.
+  GitHub CI run **47103471099** on `f89e64c` — all five jobs **success**.
+  A docs-only closeout commit follows; local and GitHub evidence remain
+  separate.
 - **Модели:** implementation/checks `deepseek-flash[1m]`; independent
   code review `deepseek-v4-pro` text-only **accept + delta accept**;
   independent security audit `deepseek-v4-pro` text-only initial **reject**
   (nginx-normalization gate bypass, portal capability logs) → **delta
   accept** after fixes; mixed-case minor fixed and tested. Owner acceptance
   pending; verdicts are technical, not owner acceptance.
-- **Commit:** review-fix `9b302e70e638cafd4b3a02a91383ac6d3bf54ef6`; docs
-  closeout follows.
+- **Commit:** review-fix `9b302e70e638cafd4b3a02a91383ac6d3bf54ef6`;
+  runtime-gate fix `f89e64cdd122092cd1b513f59c1ef9736180f311`; docs closeout
+  follows.
 - **Отчёт:**
   `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001_REPORT.md`.
 

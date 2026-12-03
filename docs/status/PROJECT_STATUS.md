@@ -13,8 +13,9 @@ heartbeat, player submit/restart hardening, LR-3, LR-2b, CI restore).
   `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001`
   continues Part A on branch `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`,
   existing Draft PR #10, base `957dd92608b2c0214ea91d4dae4ef4ce56191bea`,
-  original HEAD `6ce830dca76df38f3556157e09a6b1c0684552e3`; review-fix commit
-  `9b302e70e638cafd4b3a02a91383ac6d3bf54ef6`; docs closeout follows.
+  original HEAD `6ce830dca76df38f3556157e09a6b1c0684552e3`; review-fix commits
+  `9b302e70e638cafd4b3a02a91383ac6d3bf54ef6` and
+  `f89e64cdd122092cd1b513f59c1ef9736180f311`; docs closeout follows.
 - Effective hash integrity: canonical SHA-256 covers all snapshot entities
   (catalog, translations, genres, tags, assets with metadata/declared SHA),
   effective tags/assets, live override flags/decisions and active additional
@@ -46,7 +47,9 @@ heartbeat, player submit/restart hardening, LR-3, LR-2b, CI restore).
   11 skipped, exit 0** (1602 collected); ruff check/format,
   mypy 422, Django check, `makemigrations --check`, JS 47/47 and dev/e2e
   `nginx -t` passed locally; populated-DB upgrade rehearsal
-  `UPGRADE_REHEARSAL_OK`; GitHub CI exact HEAD **PENDING**.
+  `UPGRADE_REHEARSAL_OK`; GitHub CI run **47103471099** on `f89e64c` — all
+  five jobs **success**. A docs-only closeout commit follows; its CI is
+  recorded in the final handoff.
 - R-085/R-086 remain open/partial; no owner acceptance or Production Ready
   claim. Part B is not implemented. Report:
   `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001_REPORT.md`.

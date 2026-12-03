@@ -9,6 +9,7 @@ review fixes only; Part B remains proposed and not implemented.
 **Exact base:** `957dd92608b2c0214ea91d4dae4ef4ce56191bea`
 **Original Part A HEAD:** `6ce830dca76df38f3556157e09a6b1c0684552e3`
 **Review-fix implementation commit:** `9b302e70e638cafd4b3a02a91383ac6d3bf54ef6`
+**Runtime-gate host-label fix commit:** `f89e64cdd122092cd1b513f59c1ef9736180f311`
 **Documentation closeout commit:** follows this report; the final branch HEAD
 is recorded in `NOW.md`, `TASK_HISTORY.md` and the PR body.
 **Owner authorization:** all `PROP-LIFECYCLE-001…012` approved 2026-12-03.
@@ -231,8 +232,26 @@ not GitHub CI results.
 
 ## 10. GitHub CI — exact HEAD
 
-**PENDING**: five jobs on PR #10 exact HEAD are recorded after push and
-completion. No CI PASS is claimed until all five jobs complete successfully.
+Run **47103471099** on `f89e64cdd122092cd1b513f59c1ef9736180f311`
+(PR #10, Draft): all five jobs **success**:
+
+- quality — success (https://github.com/ElkinVA/breaktime-arcade/actions/runs/47103471099/job/144242982769)
+- django-next — success (https://github.com/ElkinVA/breaktime-arcade/actions/runs/47103471099/job/144242982896)
+- frontend — success (https://github.com/ElkinVA/breaktime-arcade/actions/runs/47103471099/job/144242982687)
+- e2e — success (https://github.com/ElkinVA/breaktime-arcade/actions/runs/47103471099/job/144242982579)
+- image — success (https://github.com/ElkinVA/breaktime-arcade/actions/runs/47103471099/job/144242982174)
+
+Run URL: `https://github.com/ElkinVA/breaktime-arcade/actions/runs/47103471099`.
+
+An earlier run on `a73f4d9` passed four jobs; e2e failed because
+`probe_seed` stores the full `host_label="probe.games.test"` while the runtime
+gate resolved only the first label. The gate now matches either the first
+label or the full Host, with a regression test; the full fresh-DB suite was
+rerun and the e2e job passed on `f89e64c`.
+
+A docs-only closeout commit follows this report; its exact-head CI run is
+recorded in the final handoff/PR body. No CI PASS is claimed beyond the run
+above.
 
 ## 11. Residual risks and open items
 
