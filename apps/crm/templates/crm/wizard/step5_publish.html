@@ -5,6 +5,22 @@
 {% block crm_content %}
 {% include "crm/wizard/stepper.html" with current_step=current_step %}
 
+{% if candidate %}
+<div class="mb-6 p-4 rounded-card border border-text/10 bg-surface" data-testid="crm-candidate-publish-status">
+    <p class="text-sm"><span class="text-muted">Candidate:</span> <strong>{{ candidate.status }}</strong>
+    {% if candidate.effective_catalog_hash %}<span class="text-muted">· effective {{ candidate.effective_catalog_hash|slice:":12" }}</span>{% endif %}</p>
+    <div class="flex flex-wrap gap-3 mt-2">
+        <a class="text-accent text-sm hover:underline" href="{% url 'crm:wizard_preview' draft.id %}">Preview кандидата</a>
+        {% if candidate.status != 'published' and candidate.status != 'cancelled' %}
+        <form method="post" action="{% url 'crm:wizard_cancel' draft.id %}">
+            {% csrf_token %}
+            <button type="submit" class="text-sm text-red-300 hover:underline">Отменить кандидата</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
 <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
     <div>
         <h1 class="text-3xl font-display font-bold">Публикация</h1>

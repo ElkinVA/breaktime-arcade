@@ -22,10 +22,9 @@ from apps.accounts.models import StaffRole, User
 from apps.catalog.models import Game, GameVersion, Genre
 from apps.crm.services.reports import csv_cell
 from apps.i18n.models import Language
-from apps.pipeline.models import GameImportDraft, ZipExtractionJob
+from apps.pipeline.models import GameImportDraft, GameVersionCandidate, ZipExtractionJob
 from apps.pipeline.validation.codes import (
     V_ARCHIVE_BAD,
-    V_PUBLISHED_UPDATE_BLOCKED,
     V_SCORE_SCHEMA_VERSION,
 )
 
@@ -37,6 +36,8 @@ def wizard_env(db, tmp_path, settings, inline_zip_worker):
     settings.MEDIA_ROOT = str(tmp_path / "media")
     settings.ZIP_PIPELINE_STORAGE_ROOT = str(tmp_path / "store")
     settings.ZIP_PUBLIC_RUNTIME_ROOT = str(tmp_path / "runtime")
+    settings.ZIP_CANDIDATE_RUNTIME_ROOT = str(tmp_path / "candidate-runtime")
+    settings.ZIP_CANDIDATE_ASSET_ROOT = str(tmp_path / "candidate-assets")
     settings.SDK_SOURCE_ROOT = str(tmp_path / "sdk")
     settings.ZIP_UPLOADS_ROOT = str(tmp_path / "zip-uploads")
     settings.ZIP_ARTIFACTS_ROOT = str(tmp_path / "zip-artifacts")
@@ -303,7 +304,8 @@ def test_wizard_accepts_score_schema_version_boundaries(
     assert draft.game is not None
     assert draft.version is not None
     draft.game.refresh_from_db()
-    assert draft.game.score_schema_version == schema_version
+    assert draft.game.score_schema_version == 1
+    assert draft.version.catalog.score_schema_version == schema_version
 
 
 @pytest.mark.parametrize("schema_version", [0, -1, 32768, 1.5, "1", True])
@@ -803,25 +805,32 @@ def test_owner_full_wizard_publish_public_runtime_and_rollback(wizard_env: Path)
     assert rolled_play.status_code == 200
     assert first_version.runtime_hash[:12] in rolled_play.content.decode()
 
-    # Published/hidden/archived cards are protected from import mutation.
-    blocked_upload = _upload(
+    # Published cards accept updates only as a private candidate; the public
+    # card and runtime stay on the current version until explicit publication.
+    candidate_upload = _upload(
         client,
         _package(version="1.2.0", name="Journey Game"),
         game=game,
     )
-    assert blocked_upload.status_code == 302
-    blocked_draft = GameImportDraft.objects.exclude(pk__in=[first_draft.pk, second_draft.pk]).get()
-    assert blocked_draft.status == GameImportDraft.STATUS_REJECTED
-    assert blocked_draft.version is None
-    codes = {item["code"] for item in blocked_draft.validation_report["diagnostics"]}
-    assert V_PUBLISHED_UPDATE_BLOCKED in codes
+    assert candidate_upload.status_code == 302
+    candidate_draft = GameImportDraft.objects.exclude(
+        pk__in=[first_draft.pk, second_draft.pk]
+    ).get()
+    assert candidate_draft.status == GameImportDraft.STATUS_IMPORTED
+    assert candidate_draft.version is not None
+    candidate = GameVersionCandidate.objects.get(version=candidate_draft.version)
+    assert candidate.status == GameVersionCandidate.STATUS_READY
     game.refresh_from_db()
     assert game.current_version_id == first_version.id
+    assert game.translations.get().name == "Journey Game"
+    still_public = public.get(reverse("catalog:game_play", args=[game.slug]))
+    assert still_public.status_code == 200
+    assert first_version.runtime_hash[:12] in still_public.content.decode()
 
     invalid_upload = _upload(client, b"this is not a zip")
     assert invalid_upload.status_code == 302
     invalid_draft = GameImportDraft.objects.exclude(
-        pk__in=[first_draft.pk, second_draft.pk, blocked_draft.pk]
+        pk__in=[first_draft.pk, second_draft.pk, candidate_draft.pk]
     ).get()
     assert invalid_draft.status == GameImportDraft.STATUS_REJECTED
     invalid_codes = {item["code"] for item in invalid_draft.validation_report["diagnostics"]}

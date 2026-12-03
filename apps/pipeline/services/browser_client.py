@@ -44,6 +44,7 @@ def run_browser_autotest(
     timeout_seconds: int = 30,
     resolver: str = "",
     headless: bool = True,
+    runtime_url: str | None = None,
 ) -> BrowserAutotestResult:
     """Run the remote browser check; transport failures are failed reports.
 
@@ -63,6 +64,7 @@ def run_browser_autotest(
         "game_version": game_version,
         "portal_origin": portal_origin,
         "games_domain": games_domain,
+        **({"runtime_url": runtime_url} if runtime_url else {}),
         "timeout_seconds": timeout_seconds,
         "request_id": str(uuid4()),
     }

@@ -16,18 +16,29 @@ card cannot be applied to a newer game state.
 
 from __future__ import annotations
 
+import shutil
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.catalog.models import Game, GameVersion
+from apps.pipeline.models import GameVersionCandidate
+from apps.pipeline.services.artifacts import runtime_path as artifact_runtime_path
 from apps.pipeline.services.review import (
     V_MANUAL_REVIEW_EVIDENCE_INVALID,
     inspect_manual_review,
+)
+from apps.pipeline.services.snapshot import (
+    MaterializationError,
+    effective_catalog_hash,
+    materialize_version,
+    promote_candidate_runtime,
+    unresolved_conflicts,
 )
 from apps.pipeline.validation.codes import (
     V_EPOCH_DECISION_CANCELLED,
@@ -37,6 +48,13 @@ from apps.pipeline.validation.codes import (
     V_PUBLISH_STATE_CHANGED,
 )
 from apps.pipeline.validation.score import normalize_score_schema_version
+
+V_CANDIDATE_NOT_READY = "V_CANDIDATE_NOT_READY"
+V_CANDIDATE_CONFLICT_UNRESOLVED = "V_CANDIDATE_CONFLICT_UNRESOLVED"
+V_CANDIDATE_OVERRIDE_CHANGED = "V_CANDIDATE_OVERRIDE_CHANGED"
+V_RUNTIME_UNAVAILABLE = "V_RUNTIME_UNAVAILABLE"
+V_SLUG_CONFLICT = "V_SLUG_CONFLICT"
+V_LEGACY_SNAPSHOT_INCOMPLETE = "V_LEGACY_SNAPSHOT_INCOMPLETE"
 
 EPOCH_DECISION_NEW = "new_epoch"
 EPOCH_DECISION_CANCEL = "cancel"
@@ -286,6 +304,7 @@ def publish_version(
     ip: str | None = None,
     epoch_decision: str | None = None,
     expected_state: ExpectedPublishState | None = None,
+    publish_publicly: bool = False,
 ) -> PublishResult:
     if version.game_id != game.id:
         return PublishResult(ok=False, reason="V_VERSION_NOT_IN_GAME", game=game, version=version)
@@ -319,6 +338,33 @@ def publish_version(
         blocked = _mandatory_gates(game=locked, version=current, epoch_decision=decision)
         if blocked is not None:
             return blocked
+        candidate = GameVersionCandidate.objects.select_for_update().filter(version=current).first()
+        if candidate is not None:
+            if candidate.status != GameVersionCandidate.STATUS_READY:
+                return PublishResult(
+                    ok=False,
+                    reason=V_CANDIDATE_NOT_READY,
+                    game=locked,
+                    version=current,
+                )
+            if unresolved_conflicts(candidate):
+                return PublishResult(
+                    ok=False,
+                    reason=V_CANDIDATE_CONFLICT_UNRESOLVED,
+                    game=locked,
+                    version=current,
+                )
+            current_hash = effective_catalog_hash(locked, current, candidate)
+            if (
+                candidate.effective_catalog_hash
+                and candidate.effective_catalog_hash != current_hash
+            ):
+                return PublishResult(
+                    ok=False,
+                    reason=V_CANDIDATE_OVERRIDE_CHANGED,
+                    game=locked,
+                    version=current,
+                )
         if not force:
             if _validation_blockers(current):
                 return PublishResult(
@@ -381,25 +427,102 @@ def publish_version(
                 }
             )
 
-        locked.current_version = current
-        locked.status = Game.STATUS_PUBLISHED
-        if locked.published_at is None:
-            locked.published_at = timestamp
-        locked.score_direction = rules_after[0]
-        locked.score_schema_version = rules_after[1]
-        if rules_changed and decision == EPOCH_DECISION_NEW:
-            locked.leaderboard_epoch = new_epoch
-        locked.save(
-            update_fields=[
-                "current_version",
-                "status",
-                "published_at",
-                "score_direction",
-                "score_schema_version",
-                "leaderboard_epoch",
-                "updated_at",
-            ]
-        )
+        catalog = getattr(current, "catalog", None)
+        if catalog is not None:
+            promoted_path: Path | None = None
+            promoted_existed = False
+            try:
+                if candidate is not None:
+                    if not candidate.private_runtime_path:
+                        raise MaterializationError("V_RUNTIME_UNAVAILABLE")
+                    promoted_path = artifact_runtime_path(
+                        Path(settings.ZIP_PUBLIC_RUNTIME_ROOT),
+                        current.runtime_hash,
+                        locked.host_label,
+                    )
+                    promoted_existed = promoted_path.exists()
+                    promote_candidate_runtime(candidate, current, locked)
+                with transaction.atomic():
+                    materialize_version(
+                        locked,
+                        current,
+                        candidate,
+                        publish_publicly=publish_publicly,
+                    )
+            except IntegrityError:
+                transaction.set_rollback(True)
+                if promoted_path is not None and not promoted_existed:
+                    shutil.rmtree(promoted_path, ignore_errors=True)
+                return PublishResult(
+                    ok=False,
+                    reason=V_SLUG_CONFLICT,
+                    game=locked,
+                    version=current,
+                )
+            except MaterializationError as exc:
+                transaction.set_rollback(True)
+                if promoted_path is not None and not promoted_existed:
+                    shutil.rmtree(promoted_path, ignore_errors=True)
+                return PublishResult(
+                    ok=False,
+                    reason=exc.code,
+                    game=locked,
+                    version=current,
+                )
+            locked.score_direction = rules_after[0]
+            locked.score_schema_version = rules_after[1]
+            if rules_changed and decision == EPOCH_DECISION_NEW:
+                locked.leaderboard_epoch = new_epoch
+            locked.save(
+                update_fields=[
+                    "score_direction",
+                    "score_schema_version",
+                    "leaderboard_epoch",
+                    "updated_at",
+                ]
+            )
+        else:
+            locked.current_version = current
+            locked.status = Game.STATUS_PUBLISHED
+            if locked.published_at is None:
+                locked.published_at = timestamp
+            locked.score_direction = rules_after[0]
+            locked.score_schema_version = rules_after[1]
+            if rules_changed and decision == EPOCH_DECISION_NEW:
+                locked.leaderboard_epoch = new_epoch
+            locked.save(
+                update_fields=[
+                    "current_version",
+                    "status",
+                    "published_at",
+                    "score_direction",
+                    "score_schema_version",
+                    "leaderboard_epoch",
+                    "updated_at",
+                ]
+            )
+        if candidate is not None:
+            candidate.status = GameVersionCandidate.STATUS_PUBLISHED
+            candidate.save(update_fields=["status", "updated_at"])
+            from apps.crm.models import AdminAuditLog
+            from apps.crm.services.audit import record_audit
+
+            record_audit(
+                actor=actor,
+                action=AdminAuditLog.ACTION_GAME_CANDIDATE_PUBLISHED,
+                object_type="game",
+                object_id=locked.id,
+                before={
+                    "candidate_id": str(candidate.id),
+                    "status": GameVersionCandidate.STATUS_READY,
+                },
+                after={
+                    "candidate_id": str(candidate.id),
+                    "version_id": str(current.id),
+                    "status": candidate.status,
+                },
+                ip=ip,
+            )
         _record_publication(
             action="game.published",
             game=locked,

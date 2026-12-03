@@ -11,10 +11,12 @@ CRM нет; неавторизованные и не-персонал напра
 
 from __future__ import annotations
 
+import mimetypes
 from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout as auth_logout
 from django.core.exceptions import ValidationError
@@ -22,6 +24,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
 from django.http import (
+    FileResponse,
     Http404,
     HttpRequest,
     HttpResponse,
@@ -76,6 +79,7 @@ from apps.crm.permissions import (
     GAMES_VIEW,
     MODERATION_MANAGE,
     USERS_MANAGE,
+    has_capability,
     role_home_name,
 )
 from apps.crm.services.access import safe_next_path
@@ -152,8 +156,12 @@ from apps.moderation.services.ratings import (
     set_rating_visibility,
     summarize_rating_votes,
 )
-from apps.pipeline.models import GameImportDraft
+from apps.pipeline.models import GameImportDraft, GameVersionCandidate
 from apps.pipeline.services.artifacts import ArtifactError
+from apps.pipeline.services.candidate_runtime import draft_runtime_file, validate_draft_token
+from apps.pipeline.services.candidate_runtime import runtime_file as candidate_runtime_file
+from apps.pipeline.services.candidate_runtime import runtime_url as candidate_runtime_url
+from apps.pipeline.services.candidate_runtime import validate_token as candidate_token_valid
 from apps.pipeline.services.publishing import (
     ALREADY_CURRENT,
     ExpectedPublishState,
@@ -165,6 +173,11 @@ from apps.pipeline.services.review import (
     record_manual_review,
 )
 from apps.pipeline.services.rollback import rollback_version
+from apps.pipeline.services.snapshot import (
+    SnapshotError,
+    cancel_candidate,
+    decide_conflict,
+)
 
 _ACTION_ERRORS = {
     "V_VERSION_NOT_IN_GAME": "Версия не принадлежит этой игре.",
@@ -461,6 +474,7 @@ def game_publish(request: HttpRequest, game_id: UUID) -> HttpResponseRedirect:
         ip=request.META.get("REMOTE_ADDR"),
         epoch_decision=_epoch_decision(request),
         expected_state=expected,
+        publish_publicly=request.POST.get("publish_publicly") == "1",
     )
     if result.ok:
         if result.reason == ALREADY_CURRENT:
@@ -721,6 +735,7 @@ def wizard_card(request: HttpRequest, draft_id: UUID) -> TemplateResponse:
             "manifest": manifest,
             "game": draft.game,
             "version": draft.version,
+            "candidate": _draft_candidate(draft),
             "diff_rows": build_diff(draft),
             "applied_fields": updated_fields(draft),
             "current_step": 3,
@@ -826,6 +841,77 @@ def _draft_version(request: HttpRequest, draft: GameImportDraft) -> GameVersion 
     return version
 
 
+def _draft_candidate(draft: GameImportDraft) -> GameVersionCandidate | None:
+    return draft.candidates.select_related("game", "version").order_by("-created_at").first()
+
+
+@role_required(GAMES_IMPORT)
+@require_POST
+def wizard_conflict_decision(request: HttpRequest, draft_id: UUID) -> HttpResponseRedirect:
+    draft = _draft_or_404(draft_id)
+    candidate = _draft_candidate(draft)
+    if candidate is None:
+        messages.error(request, "Кандидат не найден.")
+        return redirect("crm:wizard_card", draft_id=draft.id)
+    try:
+        decide_conflict(
+            candidate,
+            key=str(request.POST.get("key") or ""),
+            decision=str(request.POST.get("decision") or ""),
+            actor=_staff_user(request),
+            ip=request.META.get("REMOTE_ADDR"),
+        )
+        messages.success(request, "Решение по конфликту сохранено.")
+    except SnapshotError as exc:
+        messages.error(request, exc.code)
+    return redirect("crm:wizard_card", draft_id=draft.id)
+
+
+@role_required(GAMES_PUBLISH)
+@require_POST
+def wizard_cancel(request: HttpRequest, draft_id: UUID) -> HttpResponseRedirect:
+    draft = _draft_or_404(draft_id)
+    candidate = _draft_candidate(draft)
+    if candidate is None:
+        messages.error(request, "Кандидат не найден.")
+        return redirect("crm:wizard_check", draft_id=draft.id)
+    allowed, reason = _authorize_step_up(request)
+    if not allowed:
+        if reason == _STEP_UP_REQUIRED:
+            return _step_up_redirect(reverse("crm:wizard_check", args=[draft.id]))
+        messages.error(request, reason)
+        return redirect("crm:wizard_check", draft_id=draft.id)
+    try:
+        cancel_candidate(
+            candidate,
+            actor=_staff_user(request),
+            ip=request.META.get("REMOTE_ADDR"),
+        )
+        messages.success(request, "Кандидат отменён; активная карточка не изменена.")
+    except SnapshotError as exc:
+        messages.error(request, exc.code)
+    return redirect("crm:wizard_check", draft_id=draft.id)
+
+
+@role_required(GAMES_VIEW)
+@require_GET
+def wizard_preview(request: HttpRequest, draft_id: UUID) -> TemplateResponse:
+    draft = _draft_or_404(draft_id)
+    candidate = _draft_candidate(draft)
+    if candidate is None or candidate.version is None:
+        raise Http404("Candidate preview is not available")
+    return TemplateResponse(
+        request,
+        "crm/wizard/preview.html",
+        {
+            "title": "Preview · CRM",
+            "draft": draft,
+            "candidate": candidate,
+            "runtime_url": candidate_runtime_url(candidate),
+        },
+    )
+
+
 @role_required(GAMES_PUBLISH)
 @require_http_methods(["GET", "POST"])
 def wizard_publish(request: HttpRequest, draft_id: UUID) -> TemplateResponse | HttpResponseRedirect:
@@ -854,6 +940,7 @@ def wizard_publish(request: HttpRequest, draft_id: UUID) -> TemplateResponse | H
                         ip=request.META.get("REMOTE_ADDR"),
                         epoch_decision=decision,
                         expected_state=expected,
+                        publish_publicly=request.POST.get("publish_publicly") == "1",
                     )
                     if result.ok:
                         decisions = draft.decisions if isinstance(draft.decisions, dict) else {}
@@ -902,12 +989,81 @@ def wizard_publish(request: HttpRequest, draft_id: UUID) -> TemplateResponse | H
         {
             "title": "Публикация · CRM",
             "draft": draft,
+            "candidate": _draft_candidate(draft),
             "readiness": publish_readiness(draft),
             "error": error,
             "form": StepUpForm(),
             "current_step": 5,
         },
     )
+
+
+def _require_candidate_preview_host(request: HttpRequest) -> None:
+    host = request.get_host().split(":", 1)[0].lower()
+    if host != settings.CANDIDATE_PREVIEW_HOST.lower():
+        raise Http404("Candidate preview origin is not available on this host")
+
+
+def _candidate_runtime_csp() -> str:
+    portal = settings.PORTAL_ORIGIN.rstrip("/")
+    return (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; "
+        "connect-src 'self'; worker-src 'self' blob:; "
+        f"frame-ancestors {portal}; form-action 'none'; object-src 'none'; base-uri 'self'"
+    )
+
+
+def _apply_runtime_headers(response: HttpResponseBase) -> None:
+    response["Referrer-Policy"] = "no-referrer"
+    # The runtime is served from the cookie-free preview game origin, so it may
+    # be framed by the portal CRM while remaining cross-origin to it.
+    response.xframe_options_exempt = True  # type: ignore[attr-defined]
+    response.csp_policy = _candidate_runtime_csp()  # type: ignore[attr-defined]
+
+
+@require_GET
+def candidate_runtime(
+    request: HttpRequest, candidate_id: UUID, token: str, asset_path: str
+) -> HttpResponseBase:
+    """Serve a private candidate runtime only to a path-token holder."""
+    _require_candidate_preview_host(request)
+    candidate = get_object_or_404(GameVersionCandidate, pk=candidate_id)
+    token = str(token or "")
+    staff_allowed = has_capability(request.user, GAMES_VIEW)
+    token_ok = candidate_token_valid(token, candidate)
+    if not staff_allowed and not token_ok:
+        return HttpResponse(status=403)
+    path = candidate_runtime_file(candidate, asset_path)
+    if path is None:
+        raise Http404("Candidate runtime file not found")
+    content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    response = FileResponse(path.open("rb"), content_type=content_type)
+    response["Cache-Control"] = "private, no-store"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    response["X-Content-Type-Options"] = "nosniff"
+    _apply_runtime_headers(response)
+    return response
+
+
+@require_GET
+def draft_runtime(request: HttpRequest, token: str, asset_path: str) -> HttpResponseBase:
+    """Serve a private pre-persist runtime to the short-lived autotest ticket."""
+    _require_candidate_preview_host(request)
+    token = str(token or "")
+    payload = validate_draft_token(token)
+    if payload is None:
+        return HttpResponse(status=403)
+    path = draft_runtime_file(payload, asset_path)
+    if path is None:
+        raise Http404("Draft runtime file not found")
+    content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    response = FileResponse(path.open("rb"), content_type=content_type)
+    response["Cache-Control"] = "private, no-store"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    response["X-Content-Type-Options"] = "nosniff"
+    _apply_runtime_headers(response)
+    return response
 
 
 @staff_required
