@@ -5,6 +5,8 @@ from django.conf import settings
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
+from publish_fixtures import attach_snapshot
+from publish_fixtures import mark_reviewed as _mark_reviewed
 
 from apps.accounts.models import StaffRole, User
 from apps.catalog.models import Game, GameTranslation, GameVersion, Genre
@@ -48,7 +50,7 @@ def _version(
     blockers: int = 0,
     autotest_passed: bool = False,
 ) -> GameVersion:
-    return GameVersion.objects.create(
+    version = GameVersion.objects.create(
         game=game,
         semver=semver,
         package_hash=("a" * 64),
@@ -60,6 +62,8 @@ def _version(
         validation_report={"ok": blockers == 0, "summary": {"blocker": blockers}},
         e2e_report={"passed": autotest_passed},
     )
+    attach_snapshot(version, game)
+    return version
 
 
 def _translation(game: Game, name: str) -> GameTranslation:
@@ -77,6 +81,17 @@ def _set_current(game: Game, version: GameVersion) -> Game:
     game.current_version = version
     game.save(update_fields=["current_version"])
     return game
+
+
+def _expected(game: Game, version: GameVersion) -> dict[str, str]:
+    """Hidden expected-state token as rendered by the game-card forms."""
+    return {
+        "expected_target_version_id": str(version.id),
+        "expected_current_version_id": (
+            str(game.current_version_id) if game.current_version_id else ""
+        ),
+        "expected_leaderboard_epoch": str(game.leaderboard_epoch),
+    }
 
 
 def _staff(role: str = StaffRole.OWNER) -> User:
@@ -234,6 +249,7 @@ def test_publish_and_rollback_are_post_only_and_switch_current_version() -> None
     game = _game(technical_id="action_game", status=Game.STATUS_PUBLISHED)
     old = _version(game, "1.0.0", autotest_passed=True)
     new = _version(game, "2.0.0", autotest_passed=True)
+    _mark_reviewed(new)
     from apps.pipeline.services.publishing import publish_version
 
     assert publish_version(game, new).ok
@@ -246,12 +262,18 @@ def test_publish_and_rollback_are_post_only_and_switch_current_version() -> None
     assert client.get(publish_url).status_code == 405
     assert client.get(rollback_url).status_code == 405
 
-    response = client.post(publish_url, {"version_id": str(old.id)})
+    response = client.post(
+        publish_url,
+        {"version_id": str(old.id), **_expected(game, old)},
+    )
     assert response.status_code == 302
     game.refresh_from_db()
     assert game.current_version_id == old.id
 
-    response = client.post(rollback_url, {"version_id": str(new.id)})
+    response = client.post(
+        rollback_url,
+        {"version_id": str(new.id), **_expected(game, new)},
+    )
     assert response.status_code == 302
     game.refresh_from_db()
     assert game.current_version_id == new.id
@@ -315,7 +337,7 @@ def test_game_card_uses_bounded_queries(django_assert_num_queries) -> None:
     old = _version(game, "1.0.0")
     _set_current(game, _version(game, "2.0.0"))
 
-    with django_assert_num_queries(4):
+    with django_assert_num_queries(5):
         card = load_game_card(game.id, ("en", "de"))
 
     assert card is not None

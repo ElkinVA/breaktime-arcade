@@ -83,6 +83,10 @@ class ContentSecurityPolicyMiddleware:
         nonce = secrets.token_urlsafe(16)
         request.csp_nonce = nonce  # type: ignore[attr-defined]
         response = self.get_response(request)
+        override = getattr(response, "csp_policy", None)
+        if isinstance(override, str) and override:
+            response["Content-Security-Policy"] = override
+            return response
         directives = dict(settings.BA_CSP_DIRECTIVES)
         directives["script-src"] = f"{directives['script-src']} 'nonce-{nonce}'"
         response["Content-Security-Policy"] = "; ".join(

@@ -130,15 +130,15 @@ def _free_bytes(root: Path) -> int | None:
 
 
 def _dedupe_roots(roots: tuple[Path, ...] | list[Path]) -> tuple[Path, ...]:
+    resolved: list[Path] = []
     seen: set[str] = set()
-    result: list[Path] = []
-    for root in roots:
-        key = str(Path(root).resolve())
-        if key in seen:
+    for root in sorted((Path(item).resolve() for item in roots), key=lambda item: len(item.parts)):
+        key = str(root)
+        if key in seen or any(parent in root.parents for parent in resolved):
             continue
         seen.add(key)
-        result.append(Path(root))
-    return tuple(result)
+        resolved.append(root)
+    return tuple(resolved)
 
 
 def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
@@ -190,6 +190,8 @@ class StorageQuota:
             Path(storage_root or settings.ZIP_PIPELINE_STORAGE_ROOT),
             uploads,
             Path(artifacts_root or settings.ZIP_ARTIFACTS_ROOT),
+            Path(settings.ZIP_CANDIDATE_RUNTIME_ROOT),
+            Path(settings.ZIP_CANDIDATE_ASSET_ROOT),
         ]
         if state_root is not None:
             resolved_state = Path(state_root)

@@ -9,6 +9,7 @@ from django.db import DatabaseError, transaction
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
+from publish_fixtures import attach_snapshot
 
 from apps.accounts.models import StaffRole, User
 from apps.catalog.models import Game, GameVersion, Genre
@@ -80,6 +81,7 @@ def _game(technical_id: str = "role_game", *, versions: int = 1) -> Game:
             validation_report={"ok": True, "summary": {"blocker": 0}},
             e2e_report={"passed": True},
         )
+        attach_snapshot(version, game)
         created.append(version)
     if created:
         game.current_version = created[-1]
@@ -329,7 +331,12 @@ def test_publish_and_rollback_are_audited_and_log_is_immutable() -> None:
 
     response = client.post(
         reverse("crm:game_publish", args=[game.id]),
-        {"version_id": str(new_version.id)},
+        {
+            "version_id": str(new_version.id),
+            "expected_target_version_id": str(new_version.id),
+            "expected_current_version_id": str(game.current_version_id or ""),
+            "expected_leaderboard_epoch": str(game.leaderboard_epoch),
+        },
     )
     assert response.status_code == 302
     game.refresh_from_db()
@@ -346,7 +353,12 @@ def test_publish_and_rollback_are_audited_and_log_is_immutable() -> None:
 
     response = client.post(
         reverse("crm:game_rollback", args=[game.id]),
-        {"version_id": str(old_version.id)},
+        {
+            "version_id": str(old_version.id),
+            "expected_target_version_id": str(old_version.id),
+            "expected_current_version_id": str(game.current_version_id or ""),
+            "expected_leaderboard_epoch": str(game.leaderboard_epoch),
+        },
     )
     assert response.status_code == 302
     game.refresh_from_db()

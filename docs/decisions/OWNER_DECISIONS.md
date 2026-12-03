@@ -366,6 +366,44 @@ security evidence получены. Logger guard
 |---|---|---|
 | OD-WEBSITE-001 | **APPROVED — WEBSITE FIRST.** Сначала полностью завершить Breaktime Arcade как законченный игровой сайт, провести аудит/QA, закрыть P0-блокеры и получить формальную приёмку владельца; только затем масштабно развивать AI Headquarters | AI HQ разрешено поддерживать только как инструмент разработки/QA/checkpoint/recovery; не начинать новые крупные AI HQ инициативы. Не выполнять READY-задачи автоматически без доказанной необходимости для сайта. Не менять rate limiting без доказательств и решения владельца. R-074/R-075 не закрывать формально |
 
+## E. Решения владельца — ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001
+
+**Статус раздела: OWNER APPROVED — 2026-12-03.** Владелец утвердил все
+`PROP-LIFECYCLE-001…012` как правила Part A (draft isolation) и как
+обязательные ограничения для будущей Part B. Реализация Part A:
+`ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001` (branch
+`feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`). Part B (target-bound
+scheduled publication, Beat/claim/cancel/retry, schedule UI) **не
+реализована**; никакие её модели, Celery-задачи или UI в этом пакете не
+созданы.
+
+| ID | Решение владельца | Конкретное правило |
+|---|---|---|
+| PROP-LIFECYCLE-001 | **OWNER APPROVED — 2026-12-03** | `V_PUBLISHED_UPDATE_BLOCKED` остаётся fail-closed до доказанной изоляции. Part A реализует кандидатный импорт; публикация по-прежнему проходит только через существующие обязательные gates. |
+| PROP-LIFECYCLE-002 | **OWNER APPROVED — 2026-12-03** | Version-scoped immutable snapshot (`GameVersionCatalog`, translations, genres, tags, assets) + materialized active projection. `Game.current_version` остаётся единственным авторитетным указателем; `GameVersion` не получает `is_current`. |
+| PROP-LIFECYCLE-003 | **OWNER APPROVED — 2026-12-03** | Кандидаты разрешены для `published`, `hidden`, `archived` и нового draft-импорта. Импорт не меняет публичную карточку; hidden/archived не публикуются автоматически; публичный reveal — только явное действие владельца (`publish_publicly`) с permissions/CSRF/step-up/audit. |
+| PROP-LIFECYCLE-004 | **OWNER APPROVED — 2026-12-03** | Override flags и CRM-значения остаются game-level состоянием, не snapshot. Package values применяются только к незафлагованным полям; решения по конфликтам (`keep`/`accept_package`) аудируются; `effective_catalog_hash` включает snapshot, решения и live override fingerprints; rollback materializes snapshot с текущими flags и не воскрешает снятые/исторические. |
+| PROP-LIFECYCLE-005 | **OWNER APPROVED — 2026-12-03; Part B not implemented** | Будущая scheduled publish должна fail-closed при изменении current version, epoch, status или effective catalog; владелец пересоздаёт расписание. В Part A нет scheduled publication. |
+| PROP-LIFECYCLE-006 | **OWNER APPROVED — 2026-12-03; Part B not implemented** | Будущая отмена разрешена только до committed claim (`pending`), не для `running`. В Part A нет claim/lease/reaper/retry/Celery publish. |
+| PROP-LIFECYCLE-007 | **OWNER APPROVED — 2026-12-03; Part B not implemented** | Будущее хранение времени — UTC, minute precision; CRM получает configured timezone input и local+UTC display. В Part A нет schedule UI/полей. |
+| PROP-LIFECYCLE-008 | **OWNER APPROVED — 2026-12-03** | Browser evidence привязан к immutable version; обязательные gates перепроверяются при публикации; `PUBLISH_REQUIRE_BROWSER_AUTOTEST` не ослаблен. |
+| PROP-LIFECYCLE-009 | **OWNER APPROVED — 2026-12-03** | Legacy backfill: полный snapshot только для current version; остальные версии получают `legacy_snapshot=true` без выдуманной исторической metadata. Legacy rollback fail-closed с причиной `V_LEGACY_SNAPSHOT_INCOMPLETE`; active catalog/current/ratings/results/audit не меняются. |
+| PROP-LIFECYCLE-010 | **OWNER APPROVED — 2026-12-03** | Draft retention остаётся 7 дней; candidate/artifact retention следует нормам; cleanup кандидатов не удаляет published versions и append-only publication audit. |
+| PROP-LIFECYCLE-011 | **OWNER APPROVED — 2026-12-03; Part B not implemented** | Будущее пропущенное окно не публикуется задним числом; после grace — `expired`, требуется новое расписание. В Part A нет scheduler. |
+| PROP-LIFECYCLE-012 | **OWNER APPROVED — 2026-12-03** | `Game.publish_at` остаётся legacy/deprecated projection; автоматическая миграция старых значений и новые расписания из них не создаются. |
+
+## F. Требует решения владельца — candidate/artifact retention
+
+**Статус: НЕ УТВЕРЖДЕНО.** BA-PLAT-4.2 Appendix D задаёт 7 дней для
+`GameImportDraft` и бессрочное хранение исходных пакетов/рабочих бандлов пока
+существует игра, но не задаёт отдельный срок для terminal candidate/private
+artifacts. В коде `CANDIDATE_RETENTION_DAYS` по умолчанию `0` (cleanup
+выключен/fail-safe); произвольный срок не подставляется.
+
+| ID | Вопрос | Что требуется |
+|---|---|---|
+| PROP-CANDIDATE-RETENTION-001 | Какой нормативный срок хранения применять к `cancelled`/`expired`/`failed` non-published candidate и его private runtime/assets? | Утвердить срок или подтвердить бессрочное хранение до отдельного решения; после этого задать `CANDIDATE_RETENTION_DAYS` и проверить cleanup. Published versions/snapshots/runtime и audit не удаляются в любом случае. |
+
 ## Неразрешённые вопросы
 
 | Вопрос | Статус |
@@ -388,7 +426,7 @@ security evidence получены. Logger guard
 
 | Вопрос | Статус |
 |---|---|
-| Импорт обновлений published/hidden/archived игр временно отклоняется до draft isolation (§4.1). Подтвердить stopgap и приоритет draft isolation | **Требует подтверждения**; код-фикс `1763554`/`cc9923b` уже действует |
+| Импорт обновлений published/hidden/archived игр временно отклоняется до draft isolation (§4.1). Подтвердить stopgap и приоритет draft isolation | **OWNER APPROVED — 2026-12-03:** stopgap заменён кандидатным импортом Part A; mandatory gates сохранены |
 | Производственная публикация требует browser autotest (`playwright=true`); runner реализован отдельным secretless-сервисом. Rollback ранее опубликованных версий разрешён | **Решено владельцем:** обязательный простой browser runner; production publish без `playwright=true` невозможен, rollback остаётся |
 | Owner-only audited override для публикации без browser E2E (роль + причина + audit event) | **Отклонено владельцем:** сложный audited override не внедряется; обход через env считается операторским изменением конфигурации, а не штатным путём |
 | Browser autotest на staging при Basic Auth и внешнем порту 8444 (внутренний listener 8443) | **Временно выключен** в `config/settings/staging.py`; включение требует решения владельца о staging-топологии и credentials harness |
