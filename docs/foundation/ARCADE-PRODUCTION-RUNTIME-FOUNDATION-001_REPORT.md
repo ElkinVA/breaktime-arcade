@@ -167,6 +167,51 @@ Key design decisions:
   `prepare` carries the explicit profile, and verifies file/inline mode,
   read-only mounts, exclusions and init ordering.
 
+## 1e. Production runtime gate — ARCADE-PRODUCTION-RUNTIME-GATE-001
+
+- **Start HEAD:** `1fd83ff43d405622458d9b1de9df5a64fc962405`.
+- `infra/nginx/prod.conf.j2` now defines `log_format ba_runtime` with a
+  constant `"uri":"[redacted]"`, applies it to the whole game server (and the
+  game/portal candidate/draft deny locations), and lowers `error_log` from
+  `warn` to `error`.
+- The game TLS server has an internal `location = /_runtime_gate` that proxies
+  `http://django/internal/runtime-gate` with `X-Internal-Runtime-Gate: 1`,
+  `X-Original-Host: $host`, `X-Original-URI: $request_uri` and
+  `X-Request-ID: $request_id`; it is `internal` and `access_log off`.
+- `/v/<hash>/...` now accepts exactly 64 lowercase hex characters, requires
+  `auth_request /_runtime_gate`, and keeps `try_files` as the physical-file
+  check. Short/uppercase hashes fall through to the game `location /` 404.
+- Portal and game servers deny `/internal/...`, `/_runtime_gate`,
+  `/candidate-runtime/...`, `/draft-runtime/...` and mixed-case variants;
+  portal deny locations use the redacted format. The unknown TLS host server
+  also uses the redacted format so a rejected URI cannot enter its access log.
+- The contract matches PR #10's checked HEAD
+  `3596fbf180ee3107ec1ad7bf1bd93f68e60207af` (`apps/core/runtime_gate.py`,
+  `config/urls.py`, `infra/nginx/dev.conf`, `infra/nginx/e2e.conf`). No PR #10
+  code was copied into PR #6.
+- Live proof uses the real production nginx image/rendered template and a mock
+  upstream implementing the endpoint contract (internal header, exact hash,
+  raw-URI traversal rejection, 204/403/404/500). Observed: allowed runtime
+  `200`; wrong hash `403`; gate 403 `403`; gate 404 was converted by nginx
+  `auth_request` to `500` (fail-closed, no file); gate 500 `500`; short and
+  uppercase hashes `404`; `..`, `%2e%2e`, `%2f`, `%5c` and backslash variants
+  never returned a file; candidate/draft and internal paths `404`; unknown
+  host returned no content; an unavailable upstream returned no HTTP/file.
+  Access-log JSON lines contained `"uri":"[redacted]"`, no
+  `SECRETTOKEN123`, no runtime hash and a non-empty request ID.
+- **Dependency/limitation:** PR #6 does not contain the Django
+  `/internal/runtime-gate` route or its `ALLOWED_HOSTS` game-domain entries
+  (those are in PR #10). A real end-to-end Django check must be repeated after
+  integration; the mock proves only the Nginx contract. `error_log` can still
+  include a failing request line on some upstream errors; access logs are
+  redacted, access to container stderr is trusted, and this remains R-083.
+- **Evidence:** production runtime module **86 passed** on the host with Docker
+  (real nginx image + rendered template + mock upstream); rendered production
+  config `nginx -t` **success**; full fresh-DB suite **1563 passed, 21 skipped,
+  exit 0** (1584 collected); ruff check/format, mypy 414, Django check,
+  `makemigrations --check` and JS 47/47 passed. A per-asset auth subrequest
+  adds a DB lookup; production latency/load is not measured here.
+
 ## 2. Verification evidence
 
 | Check | Result |

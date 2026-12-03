@@ -1009,6 +1009,275 @@ def test_live_nginx_reresolves_recreated_web_container(tmp_path: Path) -> None:
         subprocess.run(["docker", "network", "rm", network], capture_output=True)
 
 
+# --- Production runtime gate (mock upstream + live nginx) -------------------
+
+
+RUNTIME_HASH = "d" * 64
+OTHER_RUNTIME_HASH = "e" * 64
+PRIVATE_TOKEN = "SECRETTOKEN123"
+NGINX_IMAGE = (
+    "nginxinc/nginx-unprivileged:1.29-alpine@sha256:"
+    "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
+)
+
+
+def _mock_gate_config() -> str:
+    return f"""\
+worker_processes 1;
+pid /tmp/nginx.pid;
+events {{ worker_connections 64; }}
+http {{
+    access_log off;
+    server {{
+        listen 8000;
+        location = /internal/runtime-gate {{
+            if ($http_x_internal_runtime_gate != "1") {{ return 403; }}
+            if ($http_x_original_uri !~ "^/v/{RUNTIME_HASH}(/|$)") {{ return 403; }}
+            if ($http_x_original_uri ~* "(^|/)(\\.\\.|%2e%2e|\\.%2e|%2e\\.)(/|$)") {{ return 403; }}
+            if ($http_x_original_uri ~* "%2f|%5c") {{ return 403; }}
+            if ($http_x_original_uri ~* "forbidden") {{ return 403; }}
+            if ($http_x_original_uri ~* "notfound") {{ return 404; }}
+            if ($http_x_original_uri ~* "failgate") {{ return 500; }}
+            return 204;
+        }}
+        location / {{ return 404; }}
+    }}
+}}
+"""
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is required")
+@pytest.mark.skipif(shutil.which("openssl") is None, reason="openssl is required")
+def test_production_runtime_gate_and_private_paths(tmp_path: Path) -> None:
+    """Prove the production gate contract with a real nginx and mock upstream."""
+    certs = _certs(tmp_path)
+    template = (ROOT / "infra/nginx/prod.conf.j2").read_text(encoding="utf-8")
+    config = tmp_path / "prod.conf"
+    config.write_text(_renderer().render(template, RENDER_ENV), encoding="utf-8")
+    config.chmod(0o644)
+
+    runtime = tmp_path / "runtime"
+    for label, runtime_hash, body in (
+        ("smoke", RUNTIME_HASH, "current-runtime"),
+        ("smoke", OTHER_RUNTIME_HASH, "other-runtime"),
+    ):
+        directory = runtime / label / runtime_hash
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "index.html").write_text(body, encoding="utf-8")
+        directory.chmod(0o755)
+        (directory / "index.html").chmod(0o644)
+    runtime.chmod(0o755)
+
+    mock_config = tmp_path / "mock.conf"
+    mock_config.write_text(_mock_gate_config(), encoding="utf-8")
+    mock_config.chmod(0o644)
+
+    network = f"ba-prod-gate-{uuid.uuid4().hex[:10]}"
+    mock_name = f"{network}-mock"
+    front_name = f"{network}-front"
+    https_port = _free_tcp_port()
+    subprocess.run(["docker", "network", "create", network], check=True, capture_output=True)
+    try:
+        subprocess.run(
+            [
+                "docker",
+                "run",
+                "-d",
+                "--rm",
+                "--name",
+                mock_name,
+                "--network",
+                network,
+                "--network-alias",
+                "web-proxy",
+                "-v",
+                f"{mock_config}:/etc/nginx/nginx.conf:ro",
+                NGINX_IMAGE,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        subprocess.run(
+            [
+                "docker",
+                "run",
+                "-d",
+                "--rm",
+                "--name",
+                front_name,
+                "--network",
+                network,
+                "-p",
+                f"127.0.0.1:{https_port}:8443",
+                "-v",
+                f"{config}:/etc/nginx/nginx.conf:ro",
+                "-v",
+                f"{certs}:/etc/nginx/certs:ro",
+                "-v",
+                f"{runtime}:/app/runtime:ro",
+                NGINX_IMAGE,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+        def fetch(
+            path: str,
+            *,
+            host: str = f"smoke.{GAMES_DOMAIN}",
+            path_as_is: bool = False,
+        ) -> tuple[str, str]:
+            body_path = tmp_path / "body.out"
+            body_path.unlink(missing_ok=True)
+            args = ["curl", "-k", "-sS", "--max-time", "5"]
+            if path_as_is:
+                args.append("--path-as-is")
+            args.extend(
+                [
+                    "--resolve",
+                    f"{host}:{https_port}:127.0.0.1",
+                    "-o",
+                    str(body_path),
+                    "-w",
+                    "%{http_code}",
+                ]
+            )
+            url = f"https://{host}:{https_port}{path}"
+            result = subprocess.run([*args, url], capture_output=True, text=True)
+            body = body_path.read_text(encoding="utf-8") if body_path.exists() else ""
+            return result.stdout.strip(), body
+
+        ready = ""
+        for _ in range(50):
+            ready, _body = fetch("/")
+            if ready not in {"", "000"}:
+                break
+            time.sleep(0.1)
+        else:
+            pytest.fail(f"production nginx did not answer: {ready}")
+
+        allowed = f"/v/{RUNTIME_HASH}/index.html"
+        code, body = fetch(allowed)
+        assert (code, body) == ("200", "current-runtime")
+
+        other = f"/v/{OTHER_RUNTIME_HASH}/index.html"
+        code, body = fetch(other)
+        assert code == "403"
+        assert "other-runtime" not in body
+
+        # auth_request propagates 401/403; a 404/500 from the gate is converted
+        # to 500 by nginx. All are fail-closed and serve no runtime file.
+        for marker, expected in (
+            ("forbidden", {"403"}),
+            ("notfound", {"404", "500"}),
+            ("failgate", {"500"}),
+        ):
+            code, body = fetch(f"/v/{RUNTIME_HASH}/{marker}/index.html")
+            assert code in expected, (marker, code, body)
+            assert "current-runtime" not in body
+
+        short = f"/v/{RUNTIME_HASH[:12]}/index.html"
+        code, body = fetch(short)
+        assert code == "404"
+        assert "current-runtime" not in body
+
+        upper = f"/v/{RUNTIME_HASH.upper()}/index.html"
+        code, body = fetch(upper)
+        assert code == "404"
+        assert "current-runtime" not in body
+
+        traversal_paths = (
+            f"/v/{RUNTIME_HASH}/../{OTHER_RUNTIME_HASH}/index.html",
+            f"/v/{RUNTIME_HASH}/%2e%2e/{OTHER_RUNTIME_HASH}/index.html",
+            f"/v/{RUNTIME_HASH}/%2f{OTHER_RUNTIME_HASH}/index.html",
+            f"/v/{RUNTIME_HASH}/%5c{OTHER_RUNTIME_HASH}/index.html",
+            f"/v/{RUNTIME_HASH}\\..\\{OTHER_RUNTIME_HASH}/index.html",
+        )
+        for path in traversal_paths:
+            code, body = fetch(path, path_as_is=True)
+            assert code != "200", (path, code, body)
+            assert "other-runtime" not in body
+            assert "current-runtime" not in body
+
+        private = f"/candidate-runtime/{uuid.uuid4()}/{PRIVATE_TOKEN}/index.html"
+        draft = f"/draft-runtime/{PRIVATE_TOKEN}/index.html"
+        for host in (PROD_DOMAIN, f"smoke.{GAMES_DOMAIN}"):
+            for path in (
+                private,
+                draft,
+                private.replace("candidate", "Candidate"),
+                draft.replace("draft", "Draft"),
+            ):
+                code, body = fetch(path, host=host)
+                assert code == "404"
+                assert PRIVATE_TOKEN not in body
+
+        missing = f"/v/{RUNTIME_HASH}/missing-asset.js"
+        code, body = fetch(missing)
+        assert code == "404"
+        assert "current-runtime" not in body
+
+        for path in ("/_runtime_gate", "/internal/runtime-gate"):
+            for host in (PROD_DOMAIN, f"smoke.{GAMES_DOMAIN}"):
+                code, body = fetch(path, host=host)
+                assert code == "404"
+                assert "current-runtime" not in body
+
+        unknown_code, unknown_body = fetch(allowed, host="unknown.invalid", path_as_is=True)
+        assert unknown_code in {"", "000", "444"}
+        assert "current-runtime" not in unknown_body
+
+        logs = subprocess.run(
+            ["docker", "logs", front_name],
+            capture_output=True,
+            text=True,
+        ).stdout
+        access_lines = [line for line in logs.splitlines() if line.startswith('{"time"')]
+        assert access_lines
+        assert any('"uri":"[redacted]"' in line for line in access_lines)
+        assert all(PRIVATE_TOKEN not in line for line in access_lines)
+        assert all(RUNTIME_HASH not in line for line in access_lines)
+        assert all('"request_id":""' not in line for line in access_lines)
+
+        subprocess.run(["docker", "stop", mock_name], check=True, capture_output=True)
+        code, body = fetch(allowed)
+        # An unavailable auth upstream may yield nginx 5xx or a closed
+        # connection (curl 000); either way no runtime file is served.
+        assert code in {"", "000", "500", "502", "503", "504"}
+        assert "current-runtime" not in body
+    finally:
+        subprocess.run(["docker", "stop", front_name, mock_name], capture_output=True)
+        subprocess.run(["docker", "network", "rm", network], capture_output=True)
+
+
+def test_production_nginx_runtime_gate_contract() -> None:
+    template = (ROOT / "infra/nginx/prod.conf.j2").read_text(encoding="utf-8")
+    rendered = _renderer().render(template, RENDER_ENV)
+
+    assert 'location ~ "^/v/(?<vhash>[0-9a-f]{64})/(?<vpath>.+)$" {' in rendered
+    assert "12,64" not in rendered
+    assert rendered.count("auth_request /_runtime_gate;") == 1
+    assert "location = /_runtime_gate {" in rendered
+    assert "internal;" in rendered
+    assert "access_log off;" in rendered
+    assert "proxy_pass http://django/internal/runtime-gate;" in rendered
+    assert 'proxy_set_header X-Internal-Runtime-Gate "1";' in rendered
+    assert "proxy_set_header X-Original-Host $host;" in rendered
+    assert "proxy_set_header X-Original-URI $request_uri;" in rendered
+    assert "proxy_set_header X-Request-ID $request_id;" in rendered
+    assert "log_format ba_runtime" in rendered
+    assert '"uri":"[redacted]"' in rendered
+    assert "error_log /dev/stderr error;" in rendered
+    assert "access_log /dev/stdout ba_runtime;" in rendered
+    assert "location ^~ /internal/ { return 404; }" in rendered
+    assert "location ^~ /candidate-runtime/" in rendered
+    assert "location ^~ /draft-runtime/" in rendered
+    assert "location ~* ^/(candidate|draft)-runtime {" in rendered
+    assert "try_files /$game_label/$vhash/$vpath =404;" in rendered
+
+
 # --- Renderer / routing ----------------------------------------------------
 
 
