@@ -4,9 +4,11 @@
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437`
 (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
-**Code HEAD:** `b080ca0c7995c74e766445b47750ed3531175db1` (GATE-001 runtime
-gate; spoof-resistance test `fa3e9c2201131f4dcbd0fa7171722d7c1bf29593`); the
-docs-only HEAD is the PR #6 head recorded in the final handoff.
+**Code HEAD:** `cd560f7370aac619b6c811155ea086c2ffa71105` (GATE-001 runtime
+gate; implementation `b080ca0c7995c74e766445b47750ed3531175db1`, review
+follow-ups `f3448f4a241597d8a6a4738bc6ec5459e3fea9f8`, spoof test
+`fa3e9c2201131f4dcbd0fa7171722d7c1bf29593`); the docs-only HEAD is the PR #6
+head recorded in the final handoff.
 **Deployment:** none; no real production domain, TLS or server is available.
 GitHub Actions `pull_request` CI is triggered for the Draft PR.
 
@@ -172,8 +174,10 @@ Key design decisions:
 
 - **Start HEAD:** `1fd83ff43d405622458d9b1de9df5a64fc962405`.
 - **Implementation commit:** `b080ca0c7995c74e766445b47750ed3531175db1`;
-  review follow-up `f3448f4a241597d8a6a4738bc6ec5459e3fea9f8` (encoded-prefix
-  deny, HTTP redaction, cache-control, spoof tests).
+  review follow-ups `f3448f4a241597d8a6a4738bc6ec5459e3fea9f8` (encoded-prefix
+  deny, HTTP redaction, cache-control, spoof tests) and
+  `cd560f7370aac619b6c811155ea086c2ffa71105` (segment-bounded deny regex,
+  legitimate asset proof).
 - **Docs HEAD:** the PR #6 head recorded in the final handoff.
 - `infra/nginx/prod.conf.j2` now defines `log_format ba_runtime` with a
   constant `"uri":"[redacted]"`, applies it to the whole game server (and the
