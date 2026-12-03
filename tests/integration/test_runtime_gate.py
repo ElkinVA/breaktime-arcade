@@ -14,12 +14,17 @@ HASH = "a" * 64
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _game(status: str = Game.STATUS_PUBLISHED) -> tuple[Game, GameVersion]:
+def _game(
+    status: str = Game.STATUS_PUBLISHED,
+    *,
+    host_label: str = "gate-game",
+    technical_id: str = "gate_game",
+) -> tuple[Game, GameVersion]:
     game = Game.objects.create(
-        technical_id="gate_game",
-        host_label="gate-game",
-        slug="gate-game",
-        primary_genre=Genre.objects.create(code="gate-genre"),
+        technical_id=technical_id,
+        host_label=host_label,
+        slug=technical_id,
+        primary_genre=Genre.objects.create(code=f"gate-genre-{technical_id}"),
         status=status,
     )
     version = GameVersion.objects.create(
@@ -68,6 +73,14 @@ def test_runtime_gate_allows_only_current_published_version() -> None:
     game.status = Game.STATUS_HIDDEN
     game.save(update_fields=["status"])
     assert _gate(client) == 403
+
+
+@pytest.mark.django_db
+def test_runtime_gate_matches_full_domain_host_label() -> None:
+    _game(host_label="probe.games.test", technical_id="probe")
+    client = Client()
+    assert _gate(client, host="probe.games.test") == 204
+    assert _gate(client, host="probe.other.test") == 403
 
 
 @pytest.mark.django_db

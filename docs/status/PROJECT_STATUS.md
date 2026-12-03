@@ -42,8 +42,8 @@ heartbeat, player submit/restart hardening, LR-3, LR-2b, CI restore).
   portal-host capability logs) → **delta accept** after fixes; its new minor
   (mixed-case paths) was fixed and tested. Technical review only; owner
   acceptance remains separate.
-- Evidence: targeted **183 passed, exit 0**; full fresh-DB **1590 passed,
-  11 skipped, exit 0** (1601 collected); ruff check/format,
+- Evidence: targeted **184 passed, exit 0**; full fresh-DB **1591 passed,
+  11 skipped, exit 0** (1602 collected); ruff check/format,
   mypy 422, Django check, `makemigrations --check`, JS 47/47 and dev/e2e
   `nginx -t` passed locally; populated-DB upgrade rehearsal
   `UPGRADE_REHEARSAL_OK`; GitHub CI exact HEAD **PENDING**.

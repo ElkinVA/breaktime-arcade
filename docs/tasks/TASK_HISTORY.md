@@ -38,8 +38,8 @@ E2E, player start-error i18n, email reset race, trusted sandbox).
 - **Границы:** no Part B, no merge/rebase/force-push/retarget, no PR #11, no
   `main` change, no production deploy. Production nginx template dependency is
   documented, not implemented.
-- **Проверки:** targeted **183 passed, exit 0**; full fresh-DB **1590 passed,
-  11 skipped, exit 0** (1601 collected); ruff check/format (576 files), mypy
+- **Проверки:** targeted **184 passed, exit 0**; full fresh-DB **1591 passed,
+  11 skipped, exit 0** (1602 collected); ruff check/format (576 files), mypy
   422, Django check, `makemigrations --check`, JS 47/47 и dev/e2e `nginx -t`
   passed locally; populated-DB upgrade rehearsal `UPGRADE_REHEARSAL_OK`;
   GitHub CI exact HEAD **PENDING**. Local and GitHub evidence are separate;

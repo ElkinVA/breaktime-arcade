@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+from django.db.models import Q
 from django.http import HttpRequest, HttpResponse, HttpResponseForbidden
 from django.views.decorators.http import require_GET
 
@@ -51,7 +52,7 @@ def runtime_gate(request: HttpRequest) -> HttpResponse:
     label = original_host.split(".", 1)[0]
     game = (
         Game.objects.select_related("current_version")
-        .filter(host_label=label)
+        .filter(Q(host_label=label) | Q(host_label=original_host))
         .only("id", "status", "current_version__runtime_hash")
         .first()
     )

@@ -96,7 +96,9 @@ database commit, but it is not served publicly until the commit succeeds:
   the URI it serves, while the auth subrequest carries raw `$request_uri`;
   without this check `/v/<current>/../<candidate>/...` could pass the gate
   and serve the candidate), accepts only a full 64-hex `/v/<hash>/` path,
-  resolves the game by `host_label`, requires `Game.status == published` and
+  resolves the game by `host_label` equal to the first host label or the full
+  host (probe/dev fixtures use a full `*.games.test` label), requires
+  `Game.status == published` and
   exact `current_version.runtime_hash` equality, then returns 204; otherwise
   403/404;
 - portal nginx blocks return 404 for `^~ /internal/`, `^~ /candidate-runtime/`
@@ -208,8 +210,8 @@ Local checks on the review-fix tree (unless stated otherwise):
 - targeted review-fix selection (draft isolation, runtime gate, candidate
   retention, runtime orphan cleanup, retention cleanup, log redaction, runtime
   store, pipeline, publish-gate hardening, CRM games/roles/wizard, dev seed) —
-  **183 passed, exit 0**;
-- full fresh-DB suite — **1590 passed, 11 skipped, exit 0** (1601 collected);
+  **184 passed, exit 0**;
+- full fresh-DB suite — **1591 passed, 11 skipped, exit 0** (1602 collected);
 - `ruff check` — `All checks passed!`;
 - `ruff format --check` — `576 files already formatted`;
 - mypy — `Success: no issues found in 422 source files`;

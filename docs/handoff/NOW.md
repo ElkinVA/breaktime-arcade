@@ -44,8 +44,8 @@
   portal-host capability logging, then **delta accept** after fixes (the one
   new minor — mixed-case paths — was also fixed and tested). Technical review
   only; owner acceptance remains separate.
-- Evidence: targeted selection **183 passed, exit 0**; full fresh-DB
-  **1590 passed, 11 skipped, exit 0** (1601 collected);
+- Evidence: targeted selection **184 passed, exit 0**; full fresh-DB
+  **1591 passed, 11 skipped, exit 0** (1602 collected);
   ruff/format, mypy 422, Django check, `makemigrations --check`, JS 47/47 and
   dev/e2e `nginx -t` passed locally; populated-DB upgrade rehearsal
   `UPGRADE_REHEARSAL_OK`; GitHub CI on PR #10 exact HEAD **PENDING**.
