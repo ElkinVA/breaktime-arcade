@@ -1,10 +1,27 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-29 (card experience and LR-3 option B;
-product completion mode; Platform Integration Baseline; autonomous timer
-stopped; CRM/accounts browser E2E; player start-error i18n; email reset race;
-trusted sandbox config; owner checkpoint/notifications; autonomy heartbeat
-auth; player submit/restart hardening; LR-3; LR-2b; CI restore).
+**Дата актуализации:** 2026-12-03 (published-game lifecycle design proposal;
+earlier: card experience and LR-3 option B, product completion, Platform
+Integration Baseline, autonomous timer, CRM/accounts browser E2E, email reset
+race, trusted sandbox, autonomy heartbeat, player submit/restart hardening,
+LR-3, LR-2b, CI restore).
+
+## 0.0zt. Published-game lifecycle design — proposed 2026-12-03
+
+- **Status: DESIGN PROPOSAL / AWAITING OWNER DECISIONS; docs-only; not
+  implemented; not Production Ready.** `ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`
+  on branch `docs/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`, exact base
+  `e8c88ddcff66d3d8cb9e6b382ff56d65beb216d4`.
+- ADR: `docs/decisions/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001.md`.
+  Version-scoped immutable candidate snapshot + materialized active projection
+  for published/hidden/archived updates; target-bound
+  `GameScheduledPublication` with Beat claim/cancel/retry semantics reusing
+  `publish_version()`.
+- `V_PUBLISHED_UPDATE_BLOCKED` remains the active stopgap. No runtime code,
+  migrations, models, Celery schedule, CRM or production config changed.
+- Owner decisions are unapproved proposals in `OWNER_DECISIONS.md` §E; reports
+  and independent reviews are in
+  `docs/foundation/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001_REPORT.md`.
 
 ## 0.0za. CRM publish integration — completed 2026-11-29
 

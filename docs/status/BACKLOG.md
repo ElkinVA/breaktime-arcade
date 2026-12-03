@@ -1,6 +1,7 @@
 # BACKLOG — Breaktime Arcade
 
-**Дата:** 2026-11-21 (R-036 Phase 1; BA-APPF-002 / DB-001 session cleanup).
+**Дата:** 2026-12-03 (published-game lifecycle design; earlier: R-036 Phase 1;
+BA-APPF-002 / DB-001 session cleanup).
 Единый backlog. Статусы: `IN_PROGRESS`, `READY`, `BLOCKED`,
 `DONE_NOT_ACCEPTED`, `ACCEPTED`. Приоритет: `Blocker`, `Critical`, `Major`,
 `Minor`, `Improvement`.
@@ -10,6 +11,7 @@
 
 | ID | Пакет | Приоритет | Статус | Зависимости / границы |
 |---|---|---|---|---|
+| ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001 | Design draft isolation for published-game updates and target-bound scheduled publishing | Critical | **DESIGN PROPOSAL / AWAITING OWNER DECISIONS; INDEPENDENT REVIEWS ACCEPT AFTER DELTA; docs-only; not implemented** | ADR + report; exact base `e8c88dd`; version-scoped immutable candidate snapshot + materialized active projection; `GameScheduledPublication` with Beat claim/cancel/retry; no code/models/migrations/Celery/CRM changes; `V_PUBLISHED_UPDATE_BLOCKED` remains; owner proposals PROP-LIFECYCLE-001…012 unapproved. |
 | ARCADE-BACKUP-OFFSITE-001 | Implement encrypted off-site backup and restore readiness | Critical | **RUNNING (category A); timer-triggered 2026-11-29 21:45:28 MSK** | Code/tests: env-passphrase encryption, S3-compatible upload via boto3, fail-closed required backup, restore.sh/roundtrip; real target/passphrase/region/RPO remain owner BLOCKED (`ARCADE-BACKUP-TARGET-001`). |
 | ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001 | Prove CRM ZIP upload, publish and rollback through the real views | Critical | **COMPLETED (technical); reviewer + security ACCEPT; not owner-accepted** | Real staff/step-up view journey: upload→analysis/card/check→wizard publish v1→public detail/play→game-card publish v2→public→rollback v1→public; `V_PUBLISHED_UPDATE_BLOCKED` and `V_ARCHIVE_BAD` proven; targeted 13/13; full fresh-DB 1487 passed/21 skipped/exit 0; no browser E2E claim; no policy bypass. |
 | ARCADE-WEBSITE-COMPLETION-001 | Breaktime Arcade website completion: product, launch blockers, QA and final acceptance | Critical | **ACTIVE — P0/P1 plan recorded; initial infra fixes done; not launch-complete** (`127e1db` audit; `8fefa24` worker health) | Master plan `docs/status/WEBSITE_COMPLETION_MASTER_PLAN.md`: legal/static content and versioning, prod compose/nginx, backup/DR/monitoring/email, published-game update and scheduled publish, launch catalogue/rights and final staging QA remain P0/owner gates. Done: source 600 outage fixed + guard; worker healthcheck fixed; Beat starts and all three 5-minute tasks observed; backup/`readyz` ready; readyz missing-backup semantics; public content-page route/template. No AI HQ expansion. |

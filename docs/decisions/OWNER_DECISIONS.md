@@ -366,6 +366,29 @@ security evidence получены. Logger guard
 |---|---|---|
 | OD-WEBSITE-001 | **APPROVED — WEBSITE FIRST.** Сначала полностью завершить Breaktime Arcade как законченный игровой сайт, провести аудит/QA, закрыть P0-блокеры и получить формальную приёмку владельца; только затем масштабно развивать AI Headquarters | AI HQ разрешено поддерживать только как инструмент разработки/QA/checkpoint/recovery; не начинать новые крупные AI HQ инициативы. Не выполнять READY-задачи автоматически без доказанной необходимости для сайта. Не менять rate limiting без доказательств и решения владельца. R-074/R-075 не закрывать формально |
 
+## E. Неутверждённые предложения — ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001
+
+**Статус всего раздела: НЕ УТВЕРЖДЕНО.** Это вопросы/предложения агента для
+владельца, а не решения и не architecture acceptance. Источник:
+`docs/decisions/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001.md` (2026-12-03).
+До отдельного подтверждения владельцем действует текущий код, включая
+stopgap `V_PUBLISHED_UPDATE_BLOCKED`.
+
+| ID | Предложение/вопрос | Нормативная опора | Что должен подтвердить владелец |
+|---|---|---|---|
+| PROP-LIFECYCLE-001 | Сохранить `V_PUBLISHED_UPDATE_BLOCKED` и сделать draft isolation первым P0 | BA-PLAT §2.14.6; текущий stopgap | Подтвердить stopgap и приоритет |
+| PROP-LIFECYCLE-002 | Version snapshot + materialized active projection вместо прямого version-scoped чтения | §2.14.1 immutable version/current_version | Разрешить схему хранения candidate metadata |
+| PROP-LIFECYCLE-003 | Разрешить candidate import для hidden/archived; публикация сохраняет их статус, пока owner явно не опубликует | §2.14.6; статусы игры §2.14.9 | Утвердить политику hidden/archived |
+| PROP-LIFECYCLE-004 | Override flags остаются game-level CRM state (не snapshot); materialization применяет package values только к незафлагованным полям; снятие/установка — audited owner action; rollback не воскрешает снятые flags | §2.14.4; §2.14.6 | Утвердить game-level override semantics и момент применения locale overrides |
+| PROP-LIFECYCLE-005 | Scheduled publish fail-closed при изменении current version/leaderboard epoch; owner пересоздаёт расписание | §2.14.9; §2.11.4 | Утвердить fail vs auto-reschedule |
+| PROP-LIFECYCLE-006 | Отмена разрешена только pending до committed claim; running нельзя отменить | §2.14.9: отмена до публикации | Утвердить cancel cutoff |
+| PROP-LIFECYCLE-007 | UTC storage, minute precision, CRM configured timezone, показывать local+UTC | §2.14.9 не задаёт точность | Утвердить timezone/precision |
+| PROP-LIFECYCLE-008 | Immutable browser evidence; optional max-age/re-run policy | §2.14.8 | Утвердить freshness policy |
+| PROP-LIFECYCLE-009 | Для legacy versions полный snapshot только для current; остальные `legacy_snapshot=true`, rollback с предупреждением/ограничением | Исторический каталог не версионировался | Утвердить legacy rollback policy |
+| PROP-LIFECYCLE-010 | Draft остаётся 7 дней; candidate/terminal schedule retention отдельно | §2.22/текущий retention | Утвердить сроки |
+| PROP-LIFECYCLE-011 | Пропущенное окно расписания не публикуется задним числом; expired + reschedule после grace | §2.14.9 | Утвердить grace |
+| PROP-LIFECYCLE-012 | `Game.publish_at` — deprecated projection; legacy значения не мигрировать автоматически | Текущее поле без target version | Утвердить удаление/сохранение |
+
 ## Неразрешённые вопросы
 
 | Вопрос | Статус |
