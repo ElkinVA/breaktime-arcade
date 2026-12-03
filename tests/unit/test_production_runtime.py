@@ -1128,12 +1128,15 @@ def test_production_runtime_gate_and_private_paths(tmp_path: Path) -> None:
             *,
             host: str = f"smoke.{GAMES_DOMAIN}",
             path_as_is: bool = False,
+            headers: tuple[str, ...] = (),
         ) -> tuple[str, str]:
             body_path = tmp_path / "body.out"
             body_path.unlink(missing_ok=True)
             args = ["curl", "-k", "-sS", "--max-time", "5"]
             if path_as_is:
                 args.append("--path-as-is")
+            for header in headers:
+                args.extend(["-H", header])
             args.extend(
                 [
                     "--resolve",
@@ -1160,6 +1163,19 @@ def test_production_runtime_gate_and_private_paths(tmp_path: Path) -> None:
 
         allowed = f"/v/{RUNTIME_HASH}/index.html"
         code, body = fetch(allowed)
+        assert (code, body) == ("200", "current-runtime")
+
+        # Client-supplied internal/original headers must be overwritten by the
+        # proxy subrequest; a spoof attempt cannot change the gate decision.
+        spoofed = f"/v/{OTHER_RUNTIME_HASH}/index.html"
+        code, body = fetch(
+            allowed,
+            headers=(
+                "X-Internal-Runtime-Gate: 0",
+                "X-Original-Host: evil.invalid",
+                f"X-Original-URI: {spoofed}",
+            ),
+        )
         assert (code, body) == ("200", "current-runtime")
 
         other = f"/v/{OTHER_RUNTIME_HASH}/index.html"
@@ -1224,6 +1240,13 @@ def test_production_runtime_gate_and_private_paths(tmp_path: Path) -> None:
                 code, body = fetch(path, host=host)
                 assert code == "404"
                 assert "current-runtime" not in body
+        code, body = fetch(
+            "/_runtime_gate",
+            host=f"smoke.{GAMES_DOMAIN}",
+            headers=("X-Internal-Runtime-Gate: 1",),
+        )
+        assert code == "404"
+        assert "current-runtime" not in body
 
         unknown_code, unknown_body = fetch(allowed, host="unknown.invalid", path_as_is=True)
         assert unknown_code in {"", "000", "444"}
