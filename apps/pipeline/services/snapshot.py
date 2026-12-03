@@ -6,10 +6,11 @@ import functools
 import hashlib
 import json
 import logging
+import re
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -19,11 +20,13 @@ from django.utils import timezone
 from apps.catalog.models import (
     Game,
     GameAsset,
+    GameGenre,
     GameTag,
     GameTranslation,
     GameVersion,
     GameVersionAsset,
     GameVersionCatalog,
+    GameVersionGenre,
     GameVersionTag,
     GameVersionTranslation,
     Genre,
@@ -135,6 +138,89 @@ def catalog_values_from_manifest(manifest: dict[str, Any], genre: Genre) -> dict
     }
 
 
+def _relation_payload(version: GameVersion) -> dict[str, Any]:
+    genres = [
+        {"id": str(item.genre_id), "code": item.genre.code}
+        for item in version.catalog_genres.select_related("genre")
+    ]
+    tags = [
+        {"id": str(item.tag_id), "code": item.tag.code}
+        for item in version.catalog_tags.select_related("tag")
+    ]
+    assets = [_snapshot_asset_payload(item) for item in version.catalog_assets.all()]
+    return {
+        "genres": sorted(genres, key=lambda item: (item["code"], item["id"])),
+        "tags": sorted(tags, key=lambda item: (item["code"], item["id"])),
+        "assets": sorted(
+            assets,
+            key=lambda item: (item["type"], item["sort_order"], item["id"]),
+        ),
+    }
+
+
+def _snapshot_asset_payload(asset: GameVersionAsset) -> dict[str, Any]:
+    return {
+        "id": str(asset.id),
+        "type": asset.type,
+        "sort_order": asset.sort_order,
+        "alt": asset.alt or {},
+        "width": asset.width,
+        "height": asset.height,
+        "bytes": asset.bytes,
+        "sha256": asset.sha256,
+        "file": str(asset.file.name or ""),
+    }
+
+
+def _active_tag_payload(game: Game) -> list[dict[str, Any]]:
+    return sorted(
+        [
+            {"id": str(link.tag_id), "code": link.tag.code}
+            for link in game.tag_links.select_related("tag")
+        ],
+        key=lambda item: (item["code"], item["id"]),
+    )
+
+
+def _active_genre_payload(game: Game) -> list[dict[str, Any]]:
+    return sorted(
+        [
+            {"id": str(link.genre_id), "code": link.genre.code}
+            for link in game.genre_links.select_related("genre")
+        ],
+        key=lambda item: (item["code"], item["id"]),
+    )
+
+
+def _file_sha256(path: Path) -> str | None:
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    return hashlib.sha256(data).hexdigest()
+
+
+def _active_asset_payload(asset: GameAsset) -> dict[str, Any]:
+    return {
+        "id": str(asset.id),
+        "type": asset.type,
+        "sort_order": asset.sort_order,
+        "alt": asset.alt or {},
+        "width": asset.width,
+        "height": asset.height,
+        "bytes": asset.bytes,
+        "sha256": _file_sha256(Path(asset.file.path)) if asset.file else None,
+        "file": str(asset.file.name or ""),
+    }
+
+
+def _active_asset_payloads(game: Game) -> list[dict[str, Any]]:
+    return sorted(
+        [_active_asset_payload(item) for item in game.assets.all()],
+        key=lambda item: (item["type"], item["sort_order"], item["id"]),
+    )
+
+
 def _catalog_payload(
     catalog: GameVersionCatalog, translations: list[GameVersionTranslation]
 ) -> dict[str, Any]:
@@ -151,6 +237,7 @@ def _catalog_payload(
             "credits": catalog.credits,
         }
     )
+    relations = _relation_payload(catalog.version)
     return {
         "catalog": values,
         "translations": [
@@ -167,6 +254,9 @@ def _catalog_payload(
             }
             for item in sorted(translations, key=lambda row: str(row.language_id))
         ],
+        "genres": relations["genres"],
+        "tags": relations["tags"],
+        "assets": relations["assets"],
     }
 
 
@@ -222,6 +312,11 @@ def create_version_snapshot(
     conflicts: list[dict[str, Any]] = []
     catalog_values = catalog_values_from_manifest(manifest, genre)
     catalog = GameVersionCatalog.objects.create(version=version, **catalog_values)
+    for genre_link in game.genre_links.all():
+        GameVersionGenre.objects.get_or_create(
+            version=version,
+            genre_id=genre_link.genre_id,
+        )
 
     active_slugs = {str(item.language.code).lower(): item.slug for item in game.translations.all()}
     for code, language in languages.items():
@@ -419,12 +514,69 @@ def effective_translation_values(
     return values
 
 
+def _verified_asset_bytes(asset: GameVersionAsset) -> bytes:
+    if not re.fullmatch(r"[0-9a-f]{64}", asset.sha256 or ""):
+        raise MaterializationError("V_ASSET_HASH_MISSING")
+    try:
+        data = Path(asset.file.path).read_bytes()
+    except OSError:
+        raise MaterializationError("V_ASSET_UNAVAILABLE") from None
+    if hashlib.sha256(data).hexdigest() != asset.sha256:
+        raise MaterializationError("V_ASSET_HASH_MISMATCH")
+    if asset.bytes is not None and len(data) != asset.bytes:
+        raise MaterializationError("V_ASSET_SIZE_MISMATCH")
+    return data
+
+
+def verify_snapshot_assets(version: GameVersion) -> None:
+    """Verify every candidate asset against its frozen SHA-256 and size."""
+    for asset in version.catalog_assets.all():
+        _verified_asset_bytes(asset)
+
+
+def _effective_tags_payload(
+    game: Game,
+    version: GameVersion,
+    candidate: GameVersionCandidate | None,
+    decisions: dict[str, Any],
+    overridden: set[str],
+) -> list[dict[str, Any]]:
+    keep_active = (
+        "tags" in overridden
+        and decisions.get(candidate_decision_key("game", "tags")) != "accept_package"
+    )
+    if keep_active:
+        return _active_tag_payload(game)
+    return cast(list[dict[str, Any]], _relation_payload(version)["tags"])
+
+
+def _effective_assets_payload(
+    game: Game,
+    version: GameVersion,
+    decisions: dict[str, Any],
+    overridden: set[str],
+) -> list[dict[str, Any]]:
+    keep_active = (
+        "assets" in overridden
+        and decisions.get(candidate_decision_key("game", "assets")) != "accept_package"
+    )
+    if keep_active:
+        return _active_asset_payloads(game)
+    return cast(list[dict[str, Any]], _relation_payload(version)["assets"])
+
+
 def effective_catalog_hash(
     game: Game,
     version: GameVersion,
     candidate: GameVersionCandidate | None = None,
 ) -> str:
     catalog = version.catalog
+    decisions = (
+        candidate.conflict_decisions
+        if candidate and isinstance(candidate.conflict_decisions, dict)
+        else {}
+    )
+    overridden = {str(item) for item in (game.overridden_fields or [])}
     payload = _catalog_payload(catalog, list(version.catalog_translations.all()))
     payload["effective_game"] = {
         field: str(value.pk) if field == "primary_genre" else value
@@ -435,6 +587,26 @@ def effective_catalog_hash(
         effective_translation_values(game, item, candidate)
         for item in version.catalog_translations.all()
     ]
+    payload["effective_tags"] = _effective_tags_payload(
+        game, version, candidate, decisions, overridden
+    )
+    payload["effective_assets"] = _effective_assets_payload(game, version, decisions, overridden)
+    payload["active_additional_genres"] = _active_genre_payload(game)
+    payload["override_flags"] = {
+        "game": sorted(overridden),
+        "translations": {
+            str(item.language.code).lower(): sorted(
+                str(flag) for flag in (item.overridden_fields or [])
+            )
+            for item in game.translations.select_related("language")
+            if item.overridden_fields
+        },
+    }
+    payload["conflict_decisions"] = (
+        sorted((str(key), str(value)) for key, value in decisions.items())
+        if isinstance(decisions, dict)
+        else []
+    )
     return canonical_hash(payload)
 
 
@@ -483,10 +655,7 @@ def _materialize_assets(game: Game, version: GameVersion) -> None:
     created: list[GameAsset] = []
     try:
         for snapshot in snapshots:
-            try:
-                data = Path(snapshot.file.path).read_bytes()
-            except OSError:
-                raise MaterializationError("V_ASSET_UNAVAILABLE") from None
+            data = _verified_asset_bytes(snapshot)
             suffix = Path(snapshot.file.name or "").suffix
             asset = GameAsset.objects.create(
                 game=game,
@@ -546,6 +715,15 @@ def materialize_version(
     game.primary_genre = values["primary_genre"]
 
     _materialize_translations(game, version, candidate)
+
+    game.genre_links.all().delete()
+    GameGenre.objects.bulk_create(
+        [
+            GameGenre(game=game, genre=item.genre)
+            for item in version.catalog_genres.select_related("genre")
+        ],
+        ignore_conflicts=True,
+    )
 
     overridden = {str(item) for item in (game.overridden_fields or [])}
     decisions = (
@@ -719,12 +897,15 @@ def promote_candidate_runtime(
         raise MaterializationError("V_RUNTIME_UNAVAILABLE")
     from django.conf import settings
 
-    from apps.pipeline.services.artifacts import ArtifactError, store_runtime
+    from apps.pipeline.services.artifacts import ArtifactError, copy_tree, store_runtime
 
     work = Path(tempfile.mkdtemp(prefix=".ba-promote-", dir=settings.ZIP_PIPELINE_STORAGE_ROOT))
     staging = work / "package"
     try:
-        shutil.copytree(source, staging)
+        try:
+            copy_tree(source, staging)
+        except ArtifactError:
+            raise MaterializationError("V_RUNTIME_UNAVAILABLE") from None
         try:
             return store_runtime(
                 Path(settings.ZIP_PUBLIC_RUNTIME_ROOT),
@@ -753,4 +934,5 @@ __all__ = [
     "materialize_version",
     "promote_candidate_runtime",
     "unresolved_conflicts",
+    "verify_snapshot_assets",
 ]

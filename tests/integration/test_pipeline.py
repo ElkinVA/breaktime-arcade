@@ -19,6 +19,7 @@ from django.test import override_settings
 from django.utils import timezone
 from django.utils.functional import empty
 from PIL import Image
+from publish_fixtures import attach_snapshot
 from publish_fixtures import mark_reviewed as _mark_reviewed
 
 from apps.catalog.models import Game, GameVersion, Genre, Tag
@@ -581,6 +582,7 @@ def _version_for(
         validation_report={"ok": blockers == 0, "summary": {"blocker": blockers}},
         e2e_report={"passed": autotest},
     )
+    attach_snapshot(version, game)
     if reviewed:
         _mark_reviewed(version)
     return version
@@ -1110,6 +1112,7 @@ def test_publish_blocks_without_green_autotest(pipeline_env: Path) -> None:
         validation_report={"ok": True, "summary": {"blocker": 0}},
         e2e_report={"passed": False},
     )
+    attach_snapshot(blocked_version, game)
     _mark_reviewed(blocked_version)
 
     result = publish_version(game, blocked_version)

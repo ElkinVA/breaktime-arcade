@@ -29,6 +29,7 @@ class AdminAuditLog(models.Model):
     ACTION_GAME_CANDIDATE_CANCELLED = "game.candidate_cancelled"
     ACTION_GAME_CANDIDATE_PUBLISHED = "game.candidate_published"
     ACTION_GAME_CANDIDATE_STATE = "game.candidate_state"
+    ACTION_GAME_CANDIDATE_CLEANED = "game.candidate_cleaned"
     ACTION_RATING_HIDDEN = "rating.hidden"
     ACTION_RATING_RESTORED = "rating.restored"
     ACTION_COMPLAINT_ASSIGNED = "complaint.assigned"
@@ -59,6 +60,7 @@ class AdminAuditLog(models.Model):
         (ACTION_GAME_CANDIDATE_CANCELLED, "Отмена кандидата"),
         (ACTION_GAME_CANDIDATE_PUBLISHED, "Публикация кандидата"),
         (ACTION_GAME_CANDIDATE_STATE, "Смена состояния кандидата"),
+        (ACTION_GAME_CANDIDATE_CLEANED, "Очистка кандидата"),
         (ACTION_RATING_HIDDEN, "Скрытие оценки"),
         (ACTION_RATING_RESTORED, "Восстановление оценки"),
         (ACTION_COMPLAINT_ASSIGNED, "Назначение жалобы"),

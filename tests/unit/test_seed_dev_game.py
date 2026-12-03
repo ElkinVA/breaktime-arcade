@@ -54,6 +54,19 @@ def _seed_fixture(suffix: str = "seed") -> tuple[Game, GameVersion]:
         validation_report={"ok": True, "summary": {"blocker": 0}},
         e2e_report={"passed": True, "playwright": True},
     )
+    from apps.catalog.models import GameVersionCatalog
+    from apps.pipeline.services.snapshot import GAME_METADATA_FIELDS, _save_catalog_hash
+
+    catalog = GameVersionCatalog.objects.create(
+        version=version,
+        primary_genre=genre,
+        **{
+            field: getattr(game, field)
+            for field in GAME_METADATA_FIELDS
+            if field != "primary_genre"
+        },
+    )
+    _save_catalog_hash(catalog)
     return game, version
 
 

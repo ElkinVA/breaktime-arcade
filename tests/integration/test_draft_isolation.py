@@ -11,6 +11,7 @@ from django.apps import apps as django_apps
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.storage import default_storage
+from django.db import DatabaseError, transaction
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -18,7 +19,17 @@ from django.utils.functional import empty
 from publish_fixtures import mark_reviewed
 from test_pipeline import _package, _run
 
-from apps.catalog.models import Game, GameTranslation, GameVersion, GameVersionCatalog, Genre
+from apps.catalog.models import (
+    Game,
+    GameTranslation,
+    GameVersion,
+    GameVersionAsset,
+    GameVersionCatalog,
+    GameVersionGenre,
+    GameVersionTag,
+    GameVersionTranslation,
+    Genre,
+)
 from apps.i18n.models import Language
 from apps.pipeline.models import GameVersionCandidate
 from apps.pipeline.services import publishing
@@ -121,6 +132,25 @@ def test_candidate_snapshot_rows_are_immutable(pipeline_env: Path) -> None:
     translation.name = "Tampered"
     with pytest.raises(ValidationError, match="immutable"):
         translation.save()
+
+    with pytest.raises(DatabaseError, match="immutable"), transaction.atomic():
+        GameVersionCatalog.objects.filter(pk=catalog.pk).update(accent_color="#000000")
+    with pytest.raises(DatabaseError, match="immutable"), transaction.atomic():
+        GameVersionTranslation.objects.filter(pk=translation.pk).update(name="Bulk")
+    tag = result.version.catalog_tags.first()
+    assert tag is not None
+    with pytest.raises(DatabaseError, match="immutable"), transaction.atomic():
+        GameVersionTag.objects.filter(pk=tag.pk).update(tag_id=tag.tag_id)
+    asset = result.version.catalog_assets.first()
+    assert asset is not None
+    with pytest.raises(DatabaseError, match="immutable"), transaction.atomic():
+        GameVersionAsset.objects.filter(pk=asset.pk).update(sort_order=99)
+    genre_link = GameVersionGenre.objects.create(
+        version=result.version,
+        genre=result.game.primary_genre if result.game else Genre.objects.get(code="arcade"),
+    )
+    with pytest.raises(DatabaseError, match="immutable"), transaction.atomic():
+        GameVersionGenre.objects.filter(pk=genre_link.pk).update(genre_id=genre_link.genre_id)
 
 
 @pytest.mark.django_db
@@ -472,18 +502,28 @@ def test_slug_collision_keeps_current_version(pipeline_env: Path) -> None:
         status=Game.STATUS_PUBLISHED,
         published_at=timezone.now(),
     )
+    french = Language.objects.get(code="fr")
     GameTranslation.objects.create(
         game=other,
-        language=Language.objects.get(code="en"),
+        language=french,
         name="Other",
-        slug="collision",
+        slug=game.slug,
         short_description="Other",
         description="Other",
     )
 
     second = _run(pipeline_env, _package(version="1.1.0", name="Collision"))
     assert second.version is not None
-    second.version.catalog_translations.update(slug="collision")
+    # Add a new snapshot translation row (an INSERT, not an UPDATE) whose slug
+    # will collide only when the active projection is materialized.
+    GameVersionTranslation.objects.create(
+        version=second.version,
+        language=french,
+        name="Collision",
+        slug=game.slug,
+        short_description="Collision",
+        description="Collision",
+    )
     candidate = GameVersionCandidate.objects.get(version=second.version)
     candidate.effective_catalog_hash = effective_catalog_hash(game, second.version, candidate)
     candidate.save(update_fields=["effective_catalog_hash"])
@@ -516,3 +556,174 @@ def test_runtime_promotion_failure_keeps_current_version(
     assert result.reason == "V_RUNTIME_UNAVAILABLE"
     game.refresh_from_db()
     assert game.current_version_id == first.version.id
+
+
+@pytest.mark.django_db
+def test_missing_candidate_hash_fails_closed(pipeline_env: Path) -> None:
+    first = _run(pipeline_env, _package())
+    assert first.game is not None and first.version is not None
+    game = first.game
+    assert publish_version(game, first.version).ok
+    game.refresh_from_db()
+    second = _run(pipeline_env, _package(version="1.1.0"))
+    assert second.version is not None
+    candidate = GameVersionCandidate.objects.get(version=second.version)
+    candidate.effective_catalog_hash = ""
+    candidate.save(update_fields=["effective_catalog_hash"])
+    result = publish_version(game, second.version)
+    assert not result.ok
+    assert result.reason == "V_CANDIDATE_OVERRIDE_CHANGED"
+    game.refresh_from_db()
+    assert game.current_version_id == first.version.id
+
+
+@pytest.mark.django_db
+def test_missing_snapshot_catalog_fails_closed_on_publish(pipeline_env: Path) -> None:
+    first = _run(pipeline_env, _package())
+    assert first.game is not None and first.version is not None
+    game = first.game
+    GameVersionCatalog.objects.filter(version=first.version).delete()
+    result = publish_version(game, first.version)
+    assert not result.ok
+    assert result.reason == "V_SNAPSHOT_HASH_MISSING"
+    game.refresh_from_db()
+    assert game.current_version_id is None
+
+
+@pytest.mark.django_db
+def test_missing_snapshot_catalog_fails_closed_on_rollback(pipeline_env: Path) -> None:
+    first = _run(pipeline_env, _package())
+    assert first.game is not None and first.version is not None
+    game = first.game
+    assert publish_version(game, first.version).ok
+    game.refresh_from_db()
+    second = _run(pipeline_env, _package(version="1.1.0"))
+    assert second.version is not None
+    assert publish_version(game, second.version).ok
+    game.refresh_from_db()
+    GameVersionCatalog.objects.filter(version=first.version).delete()
+    result = rollback_version(game, first.version)
+    assert not result.ok
+    assert result.reason == "V_SNAPSHOT_HASH_MISSING"
+    game.refresh_from_db()
+    assert game.current_version_id == second.version.id
+
+
+@pytest.mark.django_db
+def test_hash_detects_live_tags_and_assets_override_changes(pipeline_env: Path) -> None:
+    first = _run(pipeline_env, _package())
+    assert first.game is not None and first.version is not None
+    game = first.game
+    assert publish_version(game, first.version).ok
+    game.refresh_from_db()
+
+    tags_candidate = _run(pipeline_env, _package(version="1.1.0", name="Tags"))
+    assert tags_candidate.version is not None
+    game.overridden_fields = ["tags"]
+    game.save(update_fields=["overridden_fields"])
+    blocked = publish_version(game, tags_candidate.version)
+    assert not blocked.ok
+    assert blocked.reason == "V_CANDIDATE_OVERRIDE_CHANGED"
+
+    game.overridden_fields = ["assets"]
+    game.save(update_fields=["overridden_fields"])
+    blocked = publish_version(game, tags_candidate.version)
+    assert not blocked.ok
+    assert blocked.reason == "V_CANDIDATE_OVERRIDE_CHANGED"
+    game.refresh_from_db()
+    assert game.current_version_id == first.version.id
+
+
+@pytest.mark.django_db
+def test_snapshot_materializes_additional_genres_and_rollback_restores_them(
+    pipeline_env: Path,
+) -> None:
+    first = _run(pipeline_env, _package())
+    assert first.game is not None and first.version is not None
+    game = first.game
+    assert publish_version(game, first.version).ok
+    game.refresh_from_db()
+
+    extra = Genre.objects.create(code="extra-genre")
+    game.additional_genres.add(extra)
+    second = _run(pipeline_env, _package(version="1.1.0", name="Genre Update"))
+    assert second.version is not None
+    assert list(second.version.catalog_genres.values_list("genre__code", flat=True)) == [
+        "extra-genre"
+    ]
+    assert publish_version(game, second.version).ok
+    game.refresh_from_db()
+    assert list(game.additional_genres.values_list("code", flat=True)) == ["extra-genre"]
+
+    from apps.catalog.services.catalog import filter_games, parse_filters
+
+    assert filter_games(parse_filters({"genre": "extra-genre"})).filter(pk=game.pk).exists()
+
+    assert rollback_version(game, first.version).ok
+    game.refresh_from_db()
+    assert not game.additional_genres.exists()
+
+
+@pytest.mark.django_db
+def test_hash_and_publish_reject_tampered_or_missing_candidate_asset(
+    pipeline_env: Path,
+) -> None:
+    first = _run(pipeline_env, _package())
+    assert first.game is not None and first.version is not None
+    game = first.game
+    assert publish_version(game, first.version).ok
+    game.refresh_from_db()
+
+    second = _run(pipeline_env, _package(version="1.1.0"))
+    assert second.version is not None
+    asset = second.version.catalog_assets.first()
+    assert asset is not None
+    Path(asset.file.path).write_bytes(b"tampered")
+    result = publish_version(game, second.version)
+    assert not result.ok
+    assert result.reason == "V_ASSET_HASH_MISMATCH"
+    game.refresh_from_db()
+    assert game.current_version_id == first.version.id
+
+
+@pytest.mark.django_db
+def test_hash_detects_snapshot_relation_row_added_after_freeze(
+    pipeline_env: Path,
+) -> None:
+    first = _run(pipeline_env, _package())
+    assert first.game is not None and first.version is not None
+    game = first.game
+    assert publish_version(game, first.version).ok
+    game.refresh_from_db()
+
+    second = _run(pipeline_env, _package(version="1.1.0"))
+    assert second.version is not None
+    from apps.catalog.models import Tag
+
+    extra = Tag.objects.create(code="extra")
+    GameVersionTag.objects.create(version=second.version, tag=extra)
+    result = publish_version(game, second.version)
+    assert not result.ok
+    assert result.reason == "V_CANDIDATE_OVERRIDE_CHANGED"
+    game.refresh_from_db()
+    assert game.current_version_id == first.version.id
+
+
+@pytest.mark.django_db
+def test_conflict_decisions_change_effective_hash(pipeline_env: Path) -> None:
+    first = _run(pipeline_env, _package())
+    assert first.game is not None and first.version is not None
+    game = first.game
+    assert publish_version(game, first.version).ok
+    game.refresh_from_db()
+    translation = game.translations.get()
+    translation.overridden_fields = ["name"]
+    translation.save(update_fields=["overridden_fields"])
+
+    second = _run(pipeline_env, _package(version="1.1.0", name="Decision"))
+    assert second.version is not None
+    candidate = GameVersionCandidate.objects.get(version=second.version)
+    before = candidate.effective_catalog_hash
+    decide_conflict(candidate, key="translation:en:name", decision="accept_package")
+    candidate.refresh_from_db()
+    assert candidate.effective_catalog_hash != before

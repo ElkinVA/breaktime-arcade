@@ -69,6 +69,7 @@ EXPOSE 8000
 ENTRYPOINT ["/app/infra/scripts/entrypoint.sh"]
 CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", \
      "--workers", "4", "--threads", "2", "--timeout", "60", \
-     "--access-logfile", "-", "--error-logfile", "-"]
+     "--access-logfile", "-", "--error-logfile", "-", \
+     "--access-logformat", "{\"time\":\"%(t)s\",\"request_id\":\"%({x-request-id}i)s\",\"method\":\"%(m)s\",\"uri\":\"[redacted]\",\"status\":%(s)s,\"duration_us\":%(D)s}"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD curl -fsS http://127.0.0.1:8000/healthz || exit 1

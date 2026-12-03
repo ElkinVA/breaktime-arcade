@@ -217,7 +217,7 @@ CSRF_TRUSTED_ORIGINS = env_list(
 PORTAL_ORIGIN = env("PORTAL_ORIGIN", "https://portal.test:8443")
 GAMES_DOMAIN = env("GAMES_DOMAIN", "games.test")
 CANDIDATE_PREVIEW_HOST = env("CANDIDATE_PREVIEW_HOST", f"preview.{GAMES_DOMAIN}")
-ALLOWED_HOSTS = [*ALLOWED_HOSTS, CANDIDATE_PREVIEW_HOST]
+ALLOWED_HOSTS = [*ALLOWED_HOSTS, CANDIDATE_PREVIEW_HOST, f".{GAMES_DOMAIN}"]
 BA_CSP_DIRECTIVES = {
     "default-src": "'self'",
     "script-src": "'self'",
@@ -508,6 +508,9 @@ ZIP_ARTIFACTS_ROOT = Path(env("ZIP_ARTIFACTS_ROOT", "/var/ba/zip/artifacts"))
 ZIP_JOB_DEADLINE_SECONDS = env_int("ZIP_JOB_DEADLINE_SECONDS", 50)
 ZIP_JOB_STALE_SECONDS = env_int("ZIP_JOB_STALE_SECONDS", 600)
 ZIP_RUNTIME_ORPHAN_TTL_SECONDS = env_int("ZIP_RUNTIME_ORPHAN_TTL_SECONDS", 60 * 60 * 24)
+# No normative candidate term exists yet. 0 keeps cleanup disabled/fail-safe
+# until the owner records a retention decision.
+CANDIDATE_RETENTION_DAYS = env_int("CANDIDATE_RETENTION_DAYS", 0)
 ZIP_STAGING_TTL_SECONDS = env_int("ZIP_STAGING_TTL_SECONDS", 60 * 60)
 ZIP_COMPLETED_TTL_SECONDS = env_int("ZIP_COMPLETED_TTL_SECONDS", 60 * 60 * 24)
 ZIP_DISK_RESERVE_BYTES = env_int("ZIP_DISK_RESERVE_BYTES", 150 * 1024 * 1024)
@@ -548,8 +551,17 @@ LOGGING = {
     "formatters": {
         "json": {"()": "apps.core.logging.JsonFormatter"},
     },
+    "filters": {
+        "redact_capability": {
+            "()": "apps.core.logging.RedactCapabilityFilter",
+        },
+    },
     "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "json"},
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
+            "filters": ["redact_capability"],
+        },
     },
     "root": {"handlers": ["console"], "level": "INFO"},
     "loggers": {

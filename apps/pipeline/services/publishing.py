@@ -24,7 +24,6 @@ from typing import Any
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.utils import timezone
 
 from apps.catalog.models import Game, GameVersion
 from apps.pipeline.models import GameVersionCandidate
@@ -39,6 +38,7 @@ from apps.pipeline.services.snapshot import (
     materialize_version,
     promote_candidate_runtime,
     unresolved_conflicts,
+    verify_snapshot_assets,
 )
 from apps.pipeline.validation.codes import (
     V_EPOCH_DECISION_CANCELLED,
@@ -55,6 +55,7 @@ V_CANDIDATE_OVERRIDE_CHANGED = "V_CANDIDATE_OVERRIDE_CHANGED"
 V_RUNTIME_UNAVAILABLE = "V_RUNTIME_UNAVAILABLE"
 V_SLUG_CONFLICT = "V_SLUG_CONFLICT"
 V_LEGACY_SNAPSHOT_INCOMPLETE = "V_LEGACY_SNAPSHOT_INCOMPLETE"
+V_SNAPSHOT_HASH_MISSING = "V_SNAPSHOT_HASH_MISSING"
 
 EPOCH_DECISION_NEW = "new_epoch"
 EPOCH_DECISION_CANCEL = "cancel"
@@ -309,7 +310,6 @@ def publish_version(
     if version.game_id != game.id:
         return PublishResult(ok=False, reason="V_VERSION_NOT_IN_GAME", game=game, version=version)
     decision = (epoch_decision or "").strip()
-    timestamp = now or timezone.now()
     with transaction.atomic():
         locked = Game.objects.select_for_update().get(pk=game.pk)
         current = GameVersion.objects.select_for_update().get(pk=version.pk)
@@ -338,6 +338,23 @@ def publish_version(
         blocked = _mandatory_gates(game=locked, version=current, epoch_decision=decision)
         if blocked is not None:
             return blocked
+        catalog_before = getattr(current, "catalog", None)
+        if catalog_before is None or not catalog_before.catalog_hash:
+            return PublishResult(
+                ok=False,
+                reason=V_SNAPSHOT_HASH_MISSING,
+                game=locked,
+                version=current,
+            )
+        try:
+            verify_snapshot_assets(current)
+        except MaterializationError as exc:
+            return PublishResult(
+                ok=False,
+                reason=exc.code,
+                game=locked,
+                version=current,
+            )
         candidate = GameVersionCandidate.objects.select_for_update().filter(version=current).first()
         if candidate is not None:
             if candidate.status != GameVersionCandidate.STATUS_READY:
@@ -356,8 +373,8 @@ def publish_version(
                 )
             current_hash = effective_catalog_hash(locked, current, candidate)
             if (
-                candidate.effective_catalog_hash
-                and candidate.effective_catalog_hash != current_hash
+                not candidate.effective_catalog_hash
+                or candidate.effective_catalog_hash != current_hash
             ):
                 return PublishResult(
                     ok=False,
@@ -475,26 +492,6 @@ def publish_version(
                 locked.leaderboard_epoch = new_epoch
             locked.save(
                 update_fields=[
-                    "score_direction",
-                    "score_schema_version",
-                    "leaderboard_epoch",
-                    "updated_at",
-                ]
-            )
-        else:
-            locked.current_version = current
-            locked.status = Game.STATUS_PUBLISHED
-            if locked.published_at is None:
-                locked.published_at = timestamp
-            locked.score_direction = rules_after[0]
-            locked.score_schema_version = rules_after[1]
-            if rules_changed and decision == EPOCH_DECISION_NEW:
-                locked.leaderboard_epoch = new_epoch
-            locked.save(
-                update_fields=[
-                    "current_version",
-                    "status",
-                    "published_at",
                     "score_direction",
                     "score_schema_version",
                     "leaderboard_epoch",

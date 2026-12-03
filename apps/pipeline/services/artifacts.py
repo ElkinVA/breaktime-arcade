@@ -200,6 +200,8 @@ def store_runtime(
         raise ArtifactError("X_ARTIFACT_IO", "Не удалось создать staging-каталог") from None
     try:
         copy_tree(staging, local)
+        if runtime_hash_for(tree_hashes(local)) != runtime_hash:
+            raise ArtifactError("X_ARTIFACT_CONFLICT", "Runtime не совпадает с ожидаемым хешем")
     except ArtifactError:
         shutil.rmtree(local, ignore_errors=True)
         raise

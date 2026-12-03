@@ -8,6 +8,7 @@ from django.conf.urls.static import static
 from django.urls import include, path
 
 from apps.core import health, sitemap
+from apps.core.runtime_gate import runtime_gate
 from apps.crm import views as crm_views
 from apps.i18n.views import root_redirect
 
@@ -17,6 +18,8 @@ urlpatterns = [
     # Пробы живучести без языкового префикса
     path("healthz", health.healthz, name="healthz"),
     path("readyz", health.readyz, name="readyz"),
+    # Internal nginx auth_request gate for public runtime hashes.
+    path("internal/runtime-gate", runtime_gate, name="runtime_gate"),
     # SEO: sitemap-index и robots.txt без языкового префикса (§2.19)
     path("sitemap.xml", sitemap.sitemap_index, name="sitemap_index"),
     path("robots.txt", sitemap.robots_txt, name="robots_txt"),

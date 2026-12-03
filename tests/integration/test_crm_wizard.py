@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.functional import empty
 from PIL import Image
-from publish_fixtures import mark_reviewed
+from publish_fixtures import attach_snapshot, mark_reviewed
 
 from apps.accounts.models import StaffRole, User
 from apps.catalog.models import Game, GameVersion, Genre
@@ -588,6 +588,7 @@ def test_publish_and_rollback_require_step_up_on_game_card() -> None:
         validation_report={"ok": True, "summary": {"blocker": 0}},
         e2e_report={"passed": True},
     )
+    attach_snapshot(old, game)
     new = GameVersion.objects.create(
         game=game,
         semver="2.0.0",
@@ -600,6 +601,7 @@ def test_publish_and_rollback_require_step_up_on_game_card() -> None:
         validation_report={"ok": True, "summary": {"blocker": 0}},
         e2e_report={"passed": True},
     )
+    attach_snapshot(new, game)
     # Make ``old`` current first so publishing ``new`` is a real switch that
     # records publication history for the later rollback.
     game.current_version = old
