@@ -189,9 +189,15 @@ Key design decisions:
 - Portal and game servers deny `/internal/...`, `/_runtime_gate`,
   `/candidate-runtime/...`, `/draft-runtime/...` and mixed-case or
   percent-encoded prefix variants; portal deny locations use the redacted
-  format. HTTP 8080 default/redirect servers also use the redacted format.
-  The unknown TLS host server uses it too so a rejected URI cannot enter its
-  access log.
+  format. The portal regex is segment-bounded
+  (`/(candidate|draft)-runtime(?:/|$)`), so legitimate paths such as
+  `/games/draft-runtime-battle/` or bundle files named
+  `assets/draft-runtime.png` are not blocked; game host keeps only the
+  explicit lowercase prefix denies and the redacted catch-all. HTTP 8080
+  default/redirect servers also use the redacted format. The unknown TLS host
+  server uses it too so a rejected URI cannot enter its access log. A path
+  segment named exactly `candidate-runtime`/`draft-runtime` is reserved for
+  the private namespace.
 - `Cache-Control` is no longer emitted with `always` on `/v/`, so gate errors
   and 404s are not marked as year-long immutable responses.
 - The contract matches PR #10's checked HEAD

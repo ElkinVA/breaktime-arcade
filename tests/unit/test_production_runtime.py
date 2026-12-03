@@ -1066,6 +1066,10 @@ def test_production_runtime_gate_and_private_paths(tmp_path: Path) -> None:
         (directory / "index.html").write_text(body, encoding="utf-8")
         directory.chmod(0o755)
         (directory / "index.html").chmod(0o644)
+    (runtime / "smoke" / RUNTIME_HASH / "assets").mkdir()
+    (runtime / "smoke" / RUNTIME_HASH / "assets" / "draft-runtime.png").write_text(
+        "legitimate-asset", encoding="utf-8"
+    )
     runtime.chmod(0o755)
 
     mock_config = tmp_path / "mock.conf"
@@ -1247,6 +1251,11 @@ def test_production_runtime_gate_and_private_paths(tmp_path: Path) -> None:
         assert code == "404"
         assert "current-runtime" not in body
 
+        # A legitimate bundle path containing "draft-runtime" as a filename
+        # must not be blocked by the private-path deny locations.
+        code, body = fetch(f"/v/{RUNTIME_HASH}/assets/draft-runtime.png")
+        assert (code, body) == ("200", "legitimate-asset")
+
         for path in ("/_runtime_gate", "/internal/runtime-gate"):
             for host in (PROD_DOMAIN, f"smoke.{GAMES_DOMAIN}"):
                 code, body = fetch(path, host=host)
@@ -1257,6 +1266,12 @@ def test_production_runtime_gate_and_private_paths(tmp_path: Path) -> None:
             host=f"smoke.{GAMES_DOMAIN}",
             headers=("X-Internal-Runtime-Gate: 1",),
         )
+        assert code == "404"
+        assert "current-runtime" not in body
+
+        # A normal portal path containing the substring must still be proxied
+        # (ba_json), not caught by the private-path deny.
+        code, body = fetch("/games/draft-runtime-battle/", host=PROD_DOMAIN)
         assert code == "404"
         assert "current-runtime" not in body
 
@@ -1275,6 +1290,7 @@ def test_production_runtime_gate_and_private_paths(tmp_path: Path) -> None:
         assert all(PRIVATE_TOKEN not in line for line in access_lines)
         assert all(RUNTIME_HASH not in line for line in access_lines)
         assert all('"request_id":""' not in line for line in access_lines)
+        assert any('"uri":"/games/draft-runtime-battle/"' in line for line in access_lines)
 
         subprocess.run(["docker", "stop", mock_name], check=True, capture_output=True)
         code, body = fetch(allowed)
@@ -1309,7 +1325,7 @@ def test_production_nginx_runtime_gate_contract() -> None:
     assert "location ^~ /internal/ {" in rendered
     assert "location ^~ /candidate-runtime/" in rendered
     assert "location ^~ /draft-runtime/" in rendered
-    assert "location ~* (candidate|draft)-runtime {" in rendered
+    assert "location ~* /(candidate|draft)-runtime(?:/|$) {" in rendered
     assert "try_files /$game_label/$vhash/$vpath =404;" in rendered
 
 

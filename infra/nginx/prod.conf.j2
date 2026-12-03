@@ -154,7 +154,7 @@ http {
             access_log /dev/stdout ba_runtime;
             return 404;
         }
-        location ~* (candidate|draft)-runtime {
+        location ~* /(candidate|draft)-runtime(?:/|$) {
             access_log /dev/stdout ba_runtime;
             return 404;
         }
@@ -196,7 +196,6 @@ http {
 
         location ^~ /candidate-runtime/ { return 404; }
         location ^~ /draft-runtime/ { return 404; }
-        location ~* (candidate|draft)-runtime { return 404; }
 
         # Nginx's URI normalization is what try_files serves; the raw request
         # URI is sent to the gate so Django can reject dot-segment/encoded
