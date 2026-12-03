@@ -1,8 +1,9 @@
 # TASK_HISTORY — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-29 (Live Room throttling residuals and WSL
-autonomy-unit diagnosis; earlier: CRM browser E2E, accounts browser E2E,
-player start-error i18n, email reset race, trusted sandbox).
+**Дата актуализации:** 2026-12-03 (published-game lifecycle design proposal;
+earlier: Live Room throttling residuals and WSL autonomy-unit diagnosis; CRM
+browser E2E, accounts browser E2E, player start-error i18n, email reset race,
+trusted sandbox).
 Хронология подтверждённых работ и аудитов. Запись не является приёмкой.
 Точные даты ранних работ в постоянных файлах не зафиксированы; ниже указано
 «дата не зафиксирована», а не выдуманная дата. Статусы: `COMPLETED`,
@@ -10,6 +11,30 @@ player start-error i18n, email reset race, trusted sandbox).
 `NOT_ACCEPTED`.
 
 ## 1. Записи работ
+
+### ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001 — design proposal
+
+- **ID:** `ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`.
+- **Статус:** DESIGN PROPOSAL / AWAITING OWNER DECISIONS; docs-only; not
+  implemented; not Production Ready.
+- **Результат:** ADR для draft isolation опубликованных/hidden/archived игр
+  (version-scoped immutable candidate snapshot + materialized active
+  projection) и target-bound scheduled publish (`GameScheduledPublication`,
+  Beat claim/cancel/retry, reuse `publish_version()`); exact base `e8c88dd`,
+  branch `docs/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`.
+- **Границы:** runtime code, models, migrations, Celery schedule, CRM,
+  publishing/importer and production config unchanged;
+  `V_PUBLISHED_UPDATE_BLOCKED` remains stopgap.
+- **Owner:** proposals `PROP-LIFECYCLE-001…012` in `OWNER_DECISIONS.md` §E
+  are **not approved**.
+- **Проверки:** docs-only; no runtime test claim; independent architect/code/
+  security reviews recorded in the report.
+- **Модели:** design `deepseek-flash[1m]`; independent reviews
+  `deepseek-v4-pro` text-only: architect **ACCEPT**, code **ACCEPT**, security
+  **ACCEPT** after delta closure of all blocker/major findings; minors
+  addressed or documented.
+- **Commit:** docs-only branch commit recorded in the final handoff; no
+  runtime code commit.
 
 ### ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001 (completed 2026-11-29)
 

@@ -1,6 +1,24 @@
 # NOW — Breaktime Arcade
 
-**Дата:** 2026-11-29
+**Дата:** 2026-12-03
+
+## Published-game lifecycle design — proposed 2026-12-03
+
+- **Status: DESIGN PROPOSAL / AWAITING OWNER DECISIONS; docs-only; not
+  implemented; not Production Ready.** `ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`
+  on branch `docs/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`, exact base
+  `e8c88ddcff66d3d8cb9e6b382ff56d65beb216d4` (`fix/ARCADE-PUBLISH-GATE-HARDENING-001`).
+- ADR/design: `docs/decisions/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001.md`.
+  Covers version-scoped immutable candidate snapshots + materialized active
+  projection for published/hidden/archived updates, and target-bound
+  `GameScheduledPublication` with Celery Beat, row-lock claim, cancel/race
+  semantics, retry/expiry and reuse of existing `publish_version()` gates.
+- Stopgap `V_PUBLISHED_UPDATE_BLOCKED` remains in force. No models,
+  migrations, importer, publishing, CRM, Celery schedule or production config
+  were changed. All product choices are unapproved proposals in
+  `OWNER_DECISIONS.md` §E (`PROP-LIFECYCLE-001…012`).
+- Independent architect/code/security reviews and final report are in
+  `docs/foundation/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001_REPORT.md`.
 
 ## CRM publish integration — completed 2026-11-29
 
