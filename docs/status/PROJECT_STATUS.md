@@ -1,12 +1,29 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-02 (production stack integration fix, failed
-release recovery and production runtime foundation, not Production Ready;
-card experience and LR-3 option B; product completion mode;
-Platform Integration Baseline; autonomous timer stopped; CRM/accounts browser
-E2E; player start-error i18n; email reset race; trusted sandbox config; owner
-checkpoint/notifications; autonomy heartbeat auth; player submit/restart
-hardening; LR-3; LR-2b; CI restore).
+**Дата актуализации:** 2026-12-02 (production metrics Nginx guard; production
+stack integration fix, failed release recovery and production runtime
+foundation, not Production Ready; card experience and LR-3 option B; product
+completion mode; Platform Integration Baseline; autonomous timer stopped;
+CRM/accounts browser E2E; player start-error i18n; email reset race; trusted
+sandbox config; owner checkpoint/notifications; autonomy heartbeat auth;
+player submit/restart hardening; LR-3; LR-2b; CI restore).
+
+## 0.0zs. Production metrics Nginx guard — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / LOCAL TECHNICAL VERIFICATION PASS; DRAFT PR/CI
+  EXTERNALLY BLOCKED; AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PROD-METRICS-NGINX-GUARD-001` stacked on PR #6 exact head
+  `1fd83ff43d405622458d9b1de9df5a64fc962405`.
+- Production portal Nginx returns its own `404` for `/internal/metrics` and
+  all subpaths on HTTP `8080` and HTTPS `8443`; ordinary redirect/proxy,
+  unknown-Host rejection and game-host isolation unchanged.
+- Verification: real Docker HTTP/HTTPS runtime proof, `nginx -t`, 85
+  production runtime tests, full fresh-DB **1562 passed, 21 skipped, exit 0
+  (1583 collected)**, ruff/format/mypy/Django check/migrations clean;
+  independent code and security reviews ACCEPT. No Draft PR/CI: no
+  `gh`/GitHub token.
+- App-level PR #7 guard, proxy/XFF, throttle, `compose.prod.yml` and monitoring
+  overlay untouched; no production deployment.
 
 ## 0.0zr. Production runtime foundation — implemented 2026-12-02
 

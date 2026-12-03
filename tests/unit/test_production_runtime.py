@@ -880,6 +880,192 @@ def test_live_nginx_rejects_unknown_host_and_separates_routes(tmp_path: Path) ->
 
 
 @pytest.mark.skipif(shutil.which("docker") is None, reason="docker is required")
+def test_live_nginx_blocks_metrics_on_both_portal_listeners(tmp_path: Path) -> None:
+    """Public portal listeners return 404 for metrics; the web backend is never hit."""
+    certs = _certs(tmp_path)
+    http_port = _free_tcp_port()
+    https_port = _free_tcp_port()
+    while https_port == http_port:
+        https_port = _free_tcp_port()
+    render_env = {
+        **RENDER_ENV,
+        "PROD_HTTPS_PORT": str(https_port),
+        "PORTAL_ORIGIN": f"https://{PROD_DOMAIN}:{https_port}",
+    }
+    template = (ROOT / "infra/nginx/prod.conf.j2").read_text(encoding="utf-8")
+    config = tmp_path / "prod.conf"
+    config.write_text(_renderer().render(template, render_env), encoding="utf-8")
+    backend_conf = tmp_path / "backend.conf"
+    backend_conf.write_text(
+        "worker_processes 1; pid /tmp/nginx.pid; "
+        "events { worker_connections 64; } "
+        "http { access_log /tmp/access.log; "
+        "server { listen 8000; location / { return 200 'backend-ok'; } } }\n",
+        encoding="utf-8",
+    )
+    image = (
+        "nginxinc/nginx-unprivileged:1.29-alpine@sha256:"
+        "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
+    )
+    network = f"ba-metrics-guard-{uuid.uuid4().hex[:8]}"
+    backend = f"{network}-backend"
+    frontend = f"{network}-frontend"
+    subprocess.run(["docker", "network", "create", network], check=True, capture_output=True)
+    try:
+        subprocess.run(
+            [
+                "docker",
+                "run",
+                "-d",
+                "--rm",
+                "--name",
+                backend,
+                "--network",
+                network,
+                "--network-alias",
+                "web-proxy",
+                "-v",
+                f"{backend_conf}:/etc/nginx/nginx.conf:ro",
+                image,
+            ],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            [
+                "docker",
+                "run",
+                "-d",
+                "--rm",
+                "--name",
+                frontend,
+                "--network",
+                network,
+                "-p",
+                f"127.0.0.1:{http_port}:8080",
+                "-p",
+                f"127.0.0.1:{https_port}:8443",
+                "-v",
+                f"{config}:/etc/nginx/nginx.conf:ro",
+                "-v",
+                f"{certs}:/etc/nginx/certs:ro",
+                image,
+            ],
+            check=True,
+            capture_output=True,
+        )
+
+        def curl(*args: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                ["curl", "--path-as-is", "-sS", "--max-time", "5", *args],
+                capture_output=True,
+                text=True,
+            )
+
+        def status(url: str, port: int, *, scheme: str = "https") -> str:
+            extra = ["-k"] if scheme == "https" else []
+            result = curl(
+                *extra,
+                "-o",
+                "/dev/null",
+                "-w",
+                "%{http_code}",
+                "--resolve",
+                f"{PROD_DOMAIN}:{port}:127.0.0.1",
+                f"{scheme}://{PROD_DOMAIN}:{port}{url}",
+            )
+            return result.stdout.strip()
+
+        redirect = ""
+        for _ in range(50):
+            result = curl(
+                "-o",
+                "/dev/null",
+                "-w",
+                "%{redirect_url}",
+                "--resolve",
+                f"{PROD_DOMAIN}:{http_port}:127.0.0.1",
+                f"http://{PROD_DOMAIN}:{http_port}/healthz",
+            )
+            redirect = result.stdout.strip()
+            if redirect:
+                break
+            time.sleep(0.1)
+        assert redirect == f"https://{PROD_DOMAIN}:{https_port}/healthz"
+
+        body = ""
+        for _ in range(50):
+            result = curl(
+                "-k",
+                "--resolve",
+                f"{PROD_DOMAIN}:{https_port}:127.0.0.1",
+                f"https://{PROD_DOMAIN}:{https_port}/healthz",
+            )
+            body = result.stdout.strip()
+            if body == "backend-ok":
+                break
+            time.sleep(0.2)
+        assert body == "backend-ok"
+
+        # Both portal listeners, exact path and subpaths: Nginx returns 404.
+        assert status("/internal/metrics?probe=1", http_port, scheme="http") == "404"
+        assert status("/internal/metrics/child", http_port, scheme="http") == "404"
+        assert status("/internal/metrics?probe=1", https_port) == "404"
+        assert status("/internal/metrics/child", https_port) == "404"
+        assert status("/internal/%6detrics", https_port) == "404"
+        assert status("/internal/metrics%2Fchild", https_port) == "404"
+        assert status("/internal/metrics%2fchild", https_port) == "404"
+        assert status("/Internal/Metrics", https_port) == "404"
+        assert status("//internal//metrics", https_port) == "404"
+        assert status("/internal/./metrics", https_port) == "404"
+
+        # Ordinary portal traffic is unchanged.
+        assert status("/healthz", http_port, scheme="http") == "308"
+        assert status("/healthz", https_port) == "200"
+
+        # Unknown hosts stay closed; game hosts never reach the Django proxy.
+        for port, scheme in ((http_port, "http"), (https_port, "https")):
+            extra = ["-k"] if scheme == "https" else []
+            unknown = curl(
+                *extra,
+                "-o",
+                "/dev/null",
+                "-w",
+                "%{http_code}",
+                "--resolve",
+                f"unknown.invalid:{port}:127.0.0.1",
+                f"{scheme}://unknown.invalid:{port}/",
+            )
+            assert unknown.returncode != 0 or unknown.stdout.strip() in {"000", "444"}
+        game = f"smoke.{GAMES_DOMAIN}"
+        game_metrics = curl(
+            "-k",
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{http_code}",
+            "--resolve",
+            f"{game}:{https_port}:127.0.0.1",
+            f"https://{game}:{https_port}/internal/metrics",
+        )
+        assert game_metrics.stdout.strip() == "404"
+
+        # The upstream web backend saw normal traffic and no metrics request.
+        access = subprocess.run(
+            ["docker", "exec", backend, "cat", "/tmp/access.log"],
+            capture_output=True,
+            text=True,
+        )
+        assert access.returncode == 0, access.stderr
+        assert "/healthz" in access.stdout
+        assert "/internal/metrics" not in access.stdout
+    finally:
+        subprocess.run(["docker", "rm", "-f", frontend], capture_output=True)
+        subprocess.run(["docker", "rm", "-f", backend], capture_output=True)
+        subprocess.run(["docker", "network", "rm", network], capture_output=True)
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is required")
 def test_live_nginx_reresolves_recreated_web_container(tmp_path: Path) -> None:
     """A release/rollback recreates web; nginx must not keep the old IP."""
     certs = _certs(tmp_path)
@@ -1052,6 +1238,11 @@ def test_nginx_renderer_allowlist_and_routing() -> None:
     assert "portal.test" not in rendered and "games.test" not in rendered
     assert rendered.count("listen 8080;") == 2
     assert rendered.count("listen 8443 ssl;") == 2
+    # Both portal listeners (HTTP redirect and HTTPS proxy) must block the
+    # internal metrics endpoint themselves; subpaths must not fall through.
+    assert rendered.count("location = /internal/metrics { return 404; }") == 2
+    assert rendered.count("location ^~ /internal/metrics/ { return 404; }") == 2
+    assert rendered.count("location ~* ^/internal/metrics(?:/|%2f|$) { return 404; }") == 2
 
 
 def test_nginx_renderer_rejects_missing_and_unknown_placeholders() -> None:

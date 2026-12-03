@@ -1,8 +1,9 @@
 # TASK_HISTORY — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-29 (Live Room throttling residuals and WSL
-autonomy-unit diagnosis; earlier: CRM browser E2E, accounts browser E2E,
-player start-error i18n, email reset race, trusted sandbox).
+**Дата актуализации:** 2026-12-02 (production metrics Nginx guard; Live Room
+throttling residuals and WSL autonomy-unit diagnosis; earlier: CRM browser
+E2E, accounts browser E2E, player start-error i18n, email reset race, trusted
+sandbox).
 Хронология подтверждённых работ и аудитов. Запись не является приёмкой.
 Точные даты ранних работ в постоянных файлах не зафиксированы; ниже указано
 «дата не зафиксирована», а не выдуманная дата. Статусы: `COMPLETED`,
@@ -10,6 +11,28 @@ player start-error i18n, email reset race, trusted sandbox).
 `NOT_ACCEPTED`.
 
 ## 1. Записи работ
+
+### ARCADE-PROD-METRICS-NGINX-GUARD-001 — production Nginx metrics guard
+
+- **ID:** `ARCADE-PROD-METRICS-NGINX-GUARD-001`.
+- **Статус:** IMPLEMENTED / LOCAL TECHNICAL VERIFICATION PASS; DRAFT PR/CI
+  EXTERNALLY BLOCKED; AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** stacked fix on PR #6 exact head `1fd83ff`; production portal
+  Nginx returns its own 404 for `/internal/metrics` and subpaths on HTTP 8080
+  and HTTPS 8443; ordinary redirect/proxy, unknown Host and game isolation
+  unchanged; app-level PR7 guard, proxy/XFF, throttle, `compose.prod.yml` and
+  monitoring overlay untouched. Branch `fix/ARCADE-PROD-METRICS-NGINX-GUARD-001`.
+- **Проверки:** renderer assertions; `nginx -t`; real Docker HTTP/HTTPS
+  runtime proof with synthetic backend/certs and no upstream metrics request;
+  85 production runtime tests; full fresh-DB **1562 passed, 21 skipped, exit 0
+  (1583 collected)**; ruff/format/mypy/Django check/migrations clean. No
+  Draft PR/CI: no gh/GitHub token.
+- **Модели:** implementation `deepseek-flash[1m]`; independent reviews
+  `deepseek-v4-pro` text-only (code ACCEPT on frozen
+  `e5e67eb4840e032916768c7c136a8c147206cadb`; security ACCEPT, no
+  blocker/major; encoded/case probes added).
+- **Commit:** code `e5e67eb4840e032916768c7c136a8c147206cadb`; docs commit
+  recorded in the final handoff.
 
 ### ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001 (completed 2026-11-29)
 
