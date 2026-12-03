@@ -8,8 +8,8 @@ submit/restart hardening, LR-3, LR-2b, CI restore).
 
 ## 0.0zt. Published-game draft isolation — implemented 2026-12-03
 
-- **Status: IMPLEMENTED — AWAITING INDEPENDENT REVIEW / OWNER ACCEPTANCE;
-  NOT PRODUCTION READY.** `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`
+- **Status: IMPLEMENTED — INDEPENDENT CODE/SECURITY REVIEW ACCEPTED
+  (technical); OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY.** `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`
   (Part A) on branch `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`, exact
   base `957dd92608b2c0214ea91d4dae4ef4ce56191bea` (design branch/PR #9).
   Owner approved `PROP-LIFECYCLE-001…012` on 2026-12-03.
@@ -42,8 +42,8 @@ submit/restart hardening, LR-3, LR-2b, CI restore).
   `Game.publish_at` migration. `Game.publish_at` remains deprecated legacy.
 - Report and exact test evidence:
   `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001_REPORT.md`.
-  Affected selection 90 passed; full fresh-DB **1567 passed, 11 skipped,
-  exit 0** (1578 collected); ruff/format, mypy 421, migrations/check, JS and
+  Affected selection 90 passed; full fresh-DB **1568 passed, 11 skipped,
+  exit 0** (1579 collected); ruff/format, mypy 421, migrations/check, JS and
   dev nginx `-t` passed. GitHub CI/browser E2E/staging/production not run.
   Earlier design and reviews remain in
   `docs/foundation/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001_REPORT.md`.

@@ -4,7 +4,7 @@
 **Status:** IMPLEMENTED — AWAITING INDEPENDENT REVIEW / OWNER ACCEPTANCE;
 **NOT PRODUCTION READY**. Part A only; Part B not implemented.
 **Branch:** `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`
-**Code commit:** `dc6a4ae5b60d7e8f4240bba5cf8e8616598ca24c`
+**Code commit:** `95f7b43828d767b9bc8635090dc95264c9e5a674`
 **Exact base:** `957dd92608b2c0214ea91d4dae4ef4ce56191bea` (design branch /
 PR #9)
 **Owner authorization:** all `PROP-LIFECYCLE-001…012` approved 2026-12-03
@@ -132,7 +132,7 @@ Commands and results:
 - `manage.py makemigrations --check --dry-run` — **No changes detected**.
 - `manage.py check` — **no issues**.
 - Full fresh-DB suite (`pytest --create-db` in the web container) —
-  **1567 passed, 11 skipped, exit 0** (collected 1578).
+  **1568 passed, 11 skipped, exit 0** (collected 1579).
 - GitHub CI — **not run/not available** in this environment (no GitHub write
   credentials); no CI PASS is claimed.
 
@@ -151,8 +151,9 @@ Commands and results:
   staff/ticket-only. Path traversal and symlink targets are rejected.
 - Browser/autotest tickets are signed, short-lived and bound to runtime hash.
   The capability is carried in the URL path so relative runtime asset requests
-  inherit it without relying on third-party cookies; tokens are not persisted
-  in version evidence.
+  inherit it without relying on third-party cookies; candidate and draft token
+  path/query segments are redacted before version evidence is persisted, with
+  a regression test. Tokens are not persisted in version evidence.
 - `preview` is reserved as a service host label and cannot be allocated to a
   game.
 - The game-domain nginx block proxies both `/candidate-runtime/` and
@@ -196,11 +197,11 @@ Commands and results:
 - **Security audit:** initial report contained a false Python-syntax blocker
   (PEP 758 tuple-except is valid on the pinned Python 3.14) and found the
   portal-origin preview issue. After moving runtime serving to the cookie-free
-  preview origin, private modes and path tokens, the final security delta is
-  **accept (security)** with acknowledged residuals: tokens in access logs
-  (short TTL), model-level snapshot/audit immutability, candidate
-  expiry/retention not automated, staging/production preview topology not
-  deployed, and no external browser E2E.
+  preview origin, private modes, path tokens and path-token redaction, the
+  final security delta is **accept (security)**. Acknowledged residuals:
+  tokens in access logs (short TTL), model-level snapshot/audit immutability,
+  candidate expiry/retention not automated, staging/production preview
+  topology not deployed, and no external browser E2E.
 - **Owner/product/legal acceptance:** pending; not claimed.
 
 ## 6. Files of record
@@ -219,7 +220,7 @@ Commands and results:
   `test_archer_import.py`, `test_neon_snake_import.py`,
   `test_draft_isolation.py`, `tests/unit/test_browser_autotest.py` —
   **90 passed, exit 0**.
-- Full fresh-DB: **1567 passed, 11 skipped, exit 0**; collected 1578.
+- Full fresh-DB: **1568 passed, 11 skipped, exit 0**; collected 1579.
 - `ruff check apps config tests devcontrol autonomy scripts` — **All checks
   passed**.
 - `ruff format --check apps config tests devcontrol autonomy scripts` —

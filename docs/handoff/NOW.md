@@ -28,7 +28,7 @@
 - Report/evidence:
   `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001_REPORT.md`;
   runbook: `docs/runbook/publish_version.md`. Evidence: affected selection
-  90 passed; full fresh-DB **1567 passed, 11 skipped, exit 0** (1578
+  90 passed; full fresh-DB **1568 passed, 11 skipped, exit 0** (1579
   collected); ruff/format, mypy 421, migrations/check, JS and dev nginx `-t`
   passed. GitHub CI/browser E2E/staging/production not run. Independent code
   review and security delta: technical **accept** after fixes; owner

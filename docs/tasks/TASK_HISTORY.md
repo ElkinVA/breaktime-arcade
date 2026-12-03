@@ -33,7 +33,7 @@ start-error i18n, email reset race, trusted sandbox).
   reaper/retry, schedule UI), no automatic `Game.publish_at`, no production
   deploy/merge, no unrelated features.
 - **Проверки:** affected integration/unit selection **90 passed, exit 0**;
-  full fresh-DB gate **1567 passed, 11 skipped, exit 0** (collected 1578);
+  full fresh-DB gate **1568 passed, 11 skipped, exit 0** (collected 1579);
   ruff/format, mypy 421, `makemigrations --check`, Django check, JS syntax and
   worktree dev nginx `nginx -t` passed. GitHub CI not available from this
   environment (no GitHub write credentials); no PASS claim for CI, browser
@@ -42,7 +42,7 @@ start-error i18n, email reset race, trusted sandbox).
   `deepseek-v4-pro` text-only **accept (technical)** after delta; independent
   security audit **accept (security delta)** after origin/private-mode/path
   token fixes; owner product/legal acceptance pending.
-- **Commit:** code `dc6a4ae5b60d7e8f4240bba5cf8e8616598ca24c`; docs/report
+- **Commit:** code `95f7b43828d767b9bc8635090dc95264c9e5a674`; docs/report
   follow-up commit recorded in the handoff.
 - **Отчёт:** `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001_REPORT.md`.
 
