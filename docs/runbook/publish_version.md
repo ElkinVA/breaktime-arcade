@@ -57,8 +57,33 @@ published/hidden/archived игры и для новой игры создаёт�
   совпадение `effective_catalog_hash` с живыми overrides;
 - корректный expected-state token (current version + epoch + target).
 
+`effective_catalog_hash` — канонический SHA-256 (sorted JSON, `ensure_ascii`,
+double quotes) по полному набору snapshot-сущностей и их live-эффектам:
+
+- catalog и все translations версии;
+- `GameVersionGenre`, `GameVersionTag`, `GameVersionAsset` (метаданные,
+  порядок, alt/dimensions, bytes, declared SHA-256, имя файла);
+- effective tags/assets с учётом live override flags и conflict decisions;
+- live значения опубликованной карточки, входящие в materialization;
+- active additional genres и непустые translation override flags;
+- отсортированные conflict decisions.
+
+Snapshot без hash или с несовпавшим hash fail-closed: публикация/откат
+возвращают `V_SNAPSHOT_HASH_MISSING` / `V_CANDIDATE_OVERRIDE_CHANGED`, ничего
+не материализуя. Перед materialization сервис в одной транзакции блокирует
+`Game`, `GameVersion` и candidate (`SELECT ... FOR UPDATE`) и пересчитывает
+hash на этих строках. Строки snapshot защищены DB-триггером от `UPDATE`
+(INSERT/DELETE возможны только доверенным кодом импорта; это остаточный
+риск R-090), поэтому hash не меняется между проверкой и записью. Файлы
+assets перепроверяются по сохранённому SHA непосредственно перед копированием.
+
+Перед копированием assets и перед materialization сервис проверяет фактические
+байты каждого asset: файл существует, размер совпадает, SHA-256 совпадает с
+сохранённым в snapshot. Несовпадение — `V_ASSET_HASH_MISMATCH`, публикация
+останавливается; отсутствующий или невалидный SHA — fail-closed.
+
 `force=True` обходит только validation/autotest внутри сервиса; он **не**
-обходит manual review, epoch, candidate status, conflict или hash gates.
+обходит manual review, epoch, candidate status, conflict, hash или asset gates.
 CRM-формы не передают `force`.
 
 ## 4. Публикация
@@ -66,12 +91,21 @@ CRM-формы не передают `force`.
 Публикация атомарно:
 
 1. блокирует `Game` и `GameVersion`;
-2. перепроверяет gates на актуальных строках;
+2. перепроверяет gates на актуальных строках, включая hash и asset bytes;
 3. копирует private candidate runtime в публичный runtime root;
 4. materializes active projection из snapshot с учётом live overrides и
    conflict decisions;
 5. переключает `current_version` и `published_at`;
 6. сохраняет append-only audit и помечает candidate `published`.
+
+Candidate runtime копируется до commit, но публично недоступен: game-domain
+nginx для `/v/<hash>/...` выполняет `auth_request /_runtime_gate`, а Django
+разрешает запрос только если hash равен `Game.current_version.runtime_hash`
+игра опубликована. Поэтому candidate hash отдаёт 403 до успешного commit,
+старый current runtime продолжает работать; после commit новый hash
+становится 200. Очистка файлов не является механизмом изоляции: старый
+runtime остаётся на диске для отката, а `cleanup_orphan_runtimes` защищает
+current, published candidates и версии из publication/rollback audit.
 
 Для hidden/archived статус сохраняется. Публичный reveal — отдельное явное
 действие владельца: кнопка/форма с `publish_publicly=1`, permissions, CSRF,
@@ -83,8 +117,47 @@ step-up и audit. Без него скрытая/архивная игра ос�
 публикационной истории, для published/hidden/archived игры. Target snapshot
 materializes с **текущими** game-level override flags; исторические conflict
 decisions не воспроизводятся. Legacy target (`legacy_snapshot=true`)
-fail-closed с `V_LEGACY_SNAPSHOT_INCOMPLETE`. Runtime отката должен уже
-существовать в публичном store; откат не является обходом validation/autotest.
+fail-closed с `V_LEGACY_SNAPSHOT_INCOMPLETE`. Перед materialization откат так
+же требует непустой `catalog_hash`, проверяет asset bytes по сохранённому SHA
+и пересчитывает effective hash под row lock. Runtime отката должен уже
+существовать в публичном store; откат не является обходом
+validation/autotest.
+
+Откат восстанавливает и активные жанры: `GameGenre` пересоздаются ровно из
+`GameVersionGenre` target snapshot, включая обязательный основной жанр и
+additional genres. Это же делает публикация. Изменения `GameVersionGenre`
+запрещены на уровне БД после создания строки.
+
+## 5.1. Жанры и источник данных
+
+- Основной жанр карточки — `Game.primary_genre`; additional genres — связи
+  `GameGenre`.
+- Snapshot creation копирует active `GameGenre` в `GameVersionGenre`; сама
+  карточка до публикации не меняется.
+- Источник жанров в ZIP-пакете — manifest (`genres`); CRM может изменить
+  выбор в wizard, решение фиксируется в candidate/overrides и попадает в
+  snapshot. Package-жанры не перезаписывают CRM-выбор молча.
+- Публикация и откат материализуют active `GameGenre` из snapshot; каталог и
+  фильтры читают active links, поэтому жанры появляются/исчезают только после
+  commit.
+- Тесты: создание, обновление, публикация, откат и catalog filter для
+  additional genres — `tests/integration/test_draft_isolation.py`.
+
+## 5.2. Неизменяемость snapshot на уровне БД
+
+PostgreSQL-триггер `catalog_reject_snapshot_update()` стоит на всех пяти
+snapshot-таблицах (`GameVersionCatalog`, `GameVersionTranslation`,
+`GameVersionGenre`, `GameVersionTag`, `GameVersionAsset`) и отклоняет любой
+`UPDATE`, включая `QuerySet.update()` и bulk-операции. Единственное
+разрешённое изменение — заполнение пустого `catalog_hash` при условии, что все
+остальные колонки не изменились (миграционный backfill). Immutable поля
+защищены и сервисом, и БД; unique constraint не считается защитой
+immutability.
+
+Миграции: `catalog.0015` (backfill asset SHA/bytes и genres),
+`catalog.0016` + `0017` (trigger; 0017 исправляет JSONB-обращение к
+`catalog_hash`, т.к. 0016 уже была применена на dev), `crm.0010` (audit
+action `game.candidate_cleaned`).
 
 ## 6. Legacy backfill
 
@@ -102,13 +175,31 @@ Legacy version нельзя опубликовать/откатить как ful
 
 ## 7. Retention и очистка
 
-`GameImportDraft` сохраняет 7-дневное окно. Кандидат и его private artifacts
-не входят в cleanup опубликованных версий. Cleanup не удаляет published
-versions, public runtime, immutable ZIP и append-only publication audit.
-Автоматическое удаление candidate/terminal записей в этом пакете не
-добавлено; retention-политика кандидатов — отдельное решение.
+`GameImportDraft` сохраняет 7-дневное окно. Published versions, их snapshot,
+assets, public runtime, original ZIP и append-only publication audit не
+удаляются cleanup'ом никогда.
 
-## 8. Deployment contract for private preview
+Candidates: в BA-PLAT-4.2 Appendix D нормативный срок для candidate/private
+artifacts отсутствует. Поэтому `CANDIDATE_RETENTION_DAYS` по умолчанию `0` —
+автоматическая очистка выключена (fail-safe), чтобы не изобретать срок.
+Владельцу предложено решение `PROP-CANDIDATE-RETENTION-001`
+(`docs/decisions/OWNER_DECISIONS.md`, статус NOT APPROVED). Если срок задан
+явно, purge удаляет только terminal `cancelled/expired/failed` candidates
+после `expires_at` (или настроенного cutoff), под row lock, идемпотентно,
+пропускает current/published/audited versions, пишет audit
+`game.candidate_cleaned` и удаляет private runtime/assets только после
+commit. Concurrency-safe: повторный запуск ничего не удаляет.
+
+`cleanup_orphan_runtimes` не считает любую строку `GameVersion` признаком
+публикации: защищены только current versions, published candidates и версии
+из audit публикации/отката. Поэтому candidate runtime, скопированный до
+неудачного commit, будет удалён по TTL, а runtime отката — нет.
+
+Storage quota учитывает public и candidate roots (runtime и assets), включая
+случай, когда candidate roots вложены в общий pipeline storage; вложенные
+корни не считаются дважды.
+
+## 8. Deployment contract for private preview and runtime gate
 
 - `CANDIDATE_PREVIEW_HOST` must resolve to the game-domain nginx server
   (default `preview.<GAMES_DOMAIN>`) and use the same certificate/wildcard as
@@ -118,6 +209,27 @@ versions, public runtime, immutable ZIP и append-only publication audit.
 - The game-domain nginx block must proxy both `/candidate-runtime/` and
   `/draft-runtime/` to Django; the portal block must not expose them (Django
   rejects non-preview hosts).
+- The game-domain `/v/<hash>/` location must call `auth_request
+  /_runtime_gate`; `/_runtime_gate` is `internal`, proxies to
+  `http://django/internal/runtime-gate`, sends `X-Internal-Runtime-Gate`,
+  `X-Original-Host`, `X-Original-URI` (raw `$request_uri`), request ID and
+  logs nothing. Django rejects any dot-segment, encoded separator or
+  backslash in the raw path before matching, so nginx URI normalization
+  cannot serve a different hash than the one the gate approved; it then
+  requires the exact current published runtime hash. Without this location
+  the deployment fails closed for runtime serving (403) but is unsupported;
+  production template must add it in its own change.
+- Portal nginx blocks return 404 for `^~ /internal/`, `^~ /candidate-runtime/`
+  and `^~ /draft-runtime/`; the candidate/draft 404 locations also use
+  `ba_runtime`, so capability tokens never enter portal access logs.
+  nginx `error_log` can still include the request line on an upstream error;
+  this cannot be redacted by `log_format`. Keep capabilities short-lived and
+  treat nginx error-log access as trusted; this is residual R-089.
+- Candidate/draft locations use `log_format ba_runtime` with
+  `"uri":"[redacted]"`; Gunicorn access log uses a JSON format with
+  `"uri":"[redacted]"`; Django logging applies `redact_capability` to the
+  console handler. Request ID is preserved. Capability tokens never appear in
+  access logs or Django request warnings.
 - Portal session/CSRF cookies stay host-only; do not set a shared cookie
   domain for the portal or preview origin.
 - Candidate runtime tokens are carried in the URL path so relative runtime
@@ -139,10 +251,14 @@ claim/lease/reaper/retry, schedule cancel UI, автоматическое ис�
 
 ```bash
 pytest tests/integration/test_draft_isolation.py tests/integration/test_pipeline.py \
-  tests/integration/test_crm_wizard.py -q
+  tests/integration/test_crm_wizard.py tests/integration/test_runtime_gate.py \
+  tests/integration/test_candidate_retention.py \
+  tests/integration/test_runtime_orphan_cleanup.py \
+  tests/integration/test_retention_cleanup.py tests/unit/test_log_redaction.py -q
 ```
 
 Полный fresh-DB gate, Ruff, форматирование, mypy, `makemigrations --check`,
 Django check и GitHub CI выполняются по общему процессу `CLAUDE.md`.
 Результаты конкретного пакета фиксируются в
-`docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001_REPORT.md`.
+`docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001_REPORT.md`
+(и предыдущего пакета — в `...-DRAFT-ISOLATION-001_REPORT.md`).

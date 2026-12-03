@@ -392,6 +392,18 @@ scheduled publication, Beat/claim/cancel/retry, schedule UI) **не
 | PROP-LIFECYCLE-011 | **OWNER APPROVED — 2026-12-03; Part B not implemented** | Будущее пропущенное окно не публикуется задним числом; после grace — `expired`, требуется новое расписание. В Part A нет scheduler. |
 | PROP-LIFECYCLE-012 | **OWNER APPROVED — 2026-12-03** | `Game.publish_at` остаётся legacy/deprecated projection; автоматическая миграция старых значений и новые расписания из них не создаются. |
 
+## F. Требует решения владельца — candidate/artifact retention
+
+**Статус: НЕ УТВЕРЖДЕНО.** BA-PLAT-4.2 Appendix D задаёт 7 дней для
+`GameImportDraft` и бессрочное хранение исходных пакетов/рабочих бандлов пока
+существует игра, но не задаёт отдельный срок для terminal candidate/private
+artifacts. В коде `CANDIDATE_RETENTION_DAYS` по умолчанию `0` (cleanup
+выключен/fail-safe); произвольный срок не подставляется.
+
+| ID | Вопрос | Что требуется |
+|---|---|---|
+| PROP-CANDIDATE-RETENTION-001 | Какой нормативный срок хранения применять к `cancelled`/`expired`/`failed` non-published candidate и его private runtime/assets? | Утвердить срок или подтвердить бессрочное хранение до отдельного решения; после этого задать `CANDIDATE_RETENTION_DAYS` и проверить cleanup. Published versions/snapshots/runtime и audit не удаляются в любом случае. |
+
 ## Неразрешённые вопросы
 
 | Вопрос | Статус |

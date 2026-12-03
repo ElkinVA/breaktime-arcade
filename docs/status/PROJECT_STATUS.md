@@ -1,10 +1,55 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-03 (published-game draft isolation Part A;
-earlier: lifecycle design proposal, card experience and LR-3 option B, product
-completion, Platform Integration Baseline, autonomous timer, CRM/accounts
-browser E2E, email reset race, trusted sandbox, autonomy heartbeat, player
-submit/restart hardening, LR-3, LR-2b, CI restore).
+**Дата актуализации:** 2026-12-03 (published-game draft isolation review fixes;
+earlier: Part A, lifecycle design proposal, card experience and LR-3 option B,
+product completion, Platform Integration Baseline, autonomous timer,
+CRM/accounts browser E2E, email reset race, trusted sandbox, autonomy
+heartbeat, player submit/restart hardening, LR-3, LR-2b, CI restore).
+
+## 0.0zu. Published-game draft isolation review fixes — 2026-12-03
+
+- **Status: IMPLEMENTED — INDEPENDENT CODE/SECURITY REVIEW ACCEPTED
+  (technical); OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY.**
+  `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001`
+  continues Part A on branch `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`,
+  existing Draft PR #10, base `957dd92608b2c0214ea91d4dae4ef4ce56191bea`,
+  original HEAD `6ce830dca76df38f3556157e09a6b1c0684552e3`; review-fix commit
+  `9b302e70e638cafd4b3a02a91383ac6d3bf54ef6`; docs closeout follows.
+- Effective hash integrity: canonical SHA-256 covers all snapshot entities
+  (catalog, translations, genres, tags, assets with metadata/declared SHA),
+  effective tags/assets, live override flags/decisions and active additional
+  genres. Asset bytes are verified against the frozen SHA/size before
+  materialization; missing/invalid hash or SHA fails closed; hash comparison
+  happens under row locks.
+- Public runtime: candidate runtime is never served before commit. Nginx
+  `auth_request` calls an internal Django gate that requires the exact current
+  `runtime_hash` of a published game; the old current runtime remains
+  available and on disk for rollback. Runtime cleanup protects only current,
+  published-candidate and audited versions, not every `GameVersion`.
+- Additional genres are snapshotted, materialized on publish/rollback and used
+  by catalog filters. PostgreSQL triggers reject `UPDATE` on all snapshot
+  tables, including `QuerySet.update()`; only initial `catalog_hash` fill is
+  allowed.
+- Candidate retention has no normative term; `CANDIDATE_RETENTION_DAYS=0`
+  (disabled/fail-safe), `PROP-CANDIDATE-RETENTION-001` is NOT APPROVED.
+  Configured purge is terminal-only, audited, idempotent and preserves
+  current/published/audited data. Quota includes candidate roots.
+- Capability tokens are redacted from nginx, Gunicorn and Django access logs;
+  request IDs remain. Production nginx template must add the gate/log format
+  in its own change.
+- Independent review: code-reviewer **accept** (delta accept);
+  security-auditor initial **reject** (nginx-normalization gate bypass,
+  portal-host capability logs) → **delta accept** after fixes; its new minor
+  (mixed-case paths) was fixed and tested. Technical review only; owner
+  acceptance remains separate.
+- Evidence: targeted **183 passed, exit 0**; full fresh-DB **1590 passed,
+  11 skipped, exit 0** (1601 collected); ruff check/format,
+  mypy 422, Django check, `makemigrations --check`, JS 47/47 and dev/e2e
+  `nginx -t` passed locally; populated-DB upgrade rehearsal
+  `UPGRADE_REHEARSAL_OK`; GitHub CI exact HEAD **PENDING**.
+- R-085/R-086 remain open/partial; no owner acceptance or Production Ready
+  claim. Part B is not implemented. Report:
+  `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001_REPORT.md`.
 
 ## 0.0zt. Published-game draft isolation — implemented 2026-12-03
 
