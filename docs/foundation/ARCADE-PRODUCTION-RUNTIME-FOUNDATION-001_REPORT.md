@@ -4,8 +4,9 @@
 **Base:** `662e5134e0adfa189cf0b261b6521e4b0783a437`
 (`feature/ARCADE-HOME-DISCOVERY-001`)
 **Branch:** `infra/ARCADE-PRODUCTION-RUNTIME-001`
-**Code HEAD:** `439cae1a286e5a7bf915f1e89de51d3d11deb2d0` (profile-isolated
-secret init; docs-only result commit follows).
+**Code HEAD:** `b080ca0c7995c74e766445b47750ed3531175db1` (GATE-001 runtime
+gate; spoof-resistance test `fa3e9c2201131f4dcbd0fa7171722d7c1bf29593`); the
+docs-only HEAD is the PR #6 head recorded in the final handoff.
 **Deployment:** none; no real production domain, TLS or server is available.
 GitHub Actions `pull_request` CI is triggered for the Draft PR.
 
@@ -184,9 +185,13 @@ Key design decisions:
   `auth_request /_runtime_gate`, and keeps `try_files` as the physical-file
   check. Short/uppercase hashes fall through to the game `location /` 404.
 - Portal and game servers deny `/internal/...`, `/_runtime_gate`,
-  `/candidate-runtime/...`, `/draft-runtime/...` and mixed-case variants;
-  portal deny locations use the redacted format. The unknown TLS host server
-  also uses the redacted format so a rejected URI cannot enter its access log.
+  `/candidate-runtime/...`, `/draft-runtime/...` and mixed-case or
+  percent-encoded prefix variants; portal deny locations use the redacted
+  format. HTTP 8080 default/redirect servers also use the redacted format.
+  The unknown TLS host server uses it too so a rejected URI cannot enter its
+  access log.
+- `Cache-Control` is no longer emitted with `always` on `/v/`, so gate errors
+  and 404s are not marked as year-long immutable responses.
 - The contract matches PR #10's checked HEAD
   `3596fbf180ee3107ec1ad7bf1bd93f68e60207af` (`apps/core/runtime_gate.py`,
   `config/urls.py`, `infra/nginx/dev.conf`, `infra/nginx/e2e.conf`). No PR #10
@@ -219,6 +224,8 @@ Key design decisions:
 | Check | Result |
 |---|---|
 | Targeted production tests (host, Docker) | **84 passed** (includes real Compose active-job, file-secret and profile-selection tests) |
+| Production runtime gate module (GATE-001) | **86 passed** on host Docker: real rendered prod nginx + mock upstream matrix, redaction and spoof-resistance tests |
+| Full fresh-DB pytest after GATE-001 | **1584 tests: 1563 passed, 21 skipped, 0 failed/errors, exit 0** |
 | Targeted production tests (web container) | Docker-dependent tests skip there; the host-venv/Docker run above is the authoritative FIX-002 result |
 | Existing ZIP compose tests | **13 passed** |
 | `docker compose config` with fake production env | **success**; no dev `.env` sentinel; only nginx ports |

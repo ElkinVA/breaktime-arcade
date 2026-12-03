@@ -1207,6 +1207,7 @@ def test_production_runtime_gate_and_private_paths(tmp_path: Path) -> None:
         traversal_paths = (
             f"/v/{RUNTIME_HASH}/../{OTHER_RUNTIME_HASH}/index.html",
             f"/v/{RUNTIME_HASH}/%2e%2e/{OTHER_RUNTIME_HASH}/index.html",
+            f"/v/{RUNTIME_HASH}/%2E%2e/{OTHER_RUNTIME_HASH}/index.html",
             f"/v/{RUNTIME_HASH}/%2f{OTHER_RUNTIME_HASH}/index.html",
             f"/v/{RUNTIME_HASH}/%5c{OTHER_RUNTIME_HASH}/index.html",
             f"/v/{RUNTIME_HASH}\\..\\{OTHER_RUNTIME_HASH}/index.html",
@@ -1227,6 +1228,17 @@ def test_production_runtime_gate_and_private_paths(tmp_path: Path) -> None:
                 draft.replace("draft", "Draft"),
             ):
                 code, body = fetch(path, host=host)
+                assert code == "404"
+                assert PRIVATE_TOKEN not in body
+
+        # Percent-encoded slash/dot prefixes must also hit the deny/redaction
+        # path, not the portal proxy or the game 404 catch-all.
+        for path in (
+            f"/%2fcandidate-runtime/{uuid.uuid4()}/{PRIVATE_TOKEN}/index.html",
+            f"/x/%2fcandidate-runtime/{uuid.uuid4()}/{PRIVATE_TOKEN}/index.html",
+        ):
+            for host in (PROD_DOMAIN, f"smoke.{GAMES_DOMAIN}"):
+                code, body = fetch(path, host=host, path_as_is=True)
                 assert code == "404"
                 assert PRIVATE_TOKEN not in body
 
@@ -1294,10 +1306,10 @@ def test_production_nginx_runtime_gate_contract() -> None:
     assert '"uri":"[redacted]"' in rendered
     assert "error_log /dev/stderr error;" in rendered
     assert "access_log /dev/stdout ba_runtime;" in rendered
-    assert "location ^~ /internal/ { return 404; }" in rendered
+    assert "location ^~ /internal/ {" in rendered
     assert "location ^~ /candidate-runtime/" in rendered
     assert "location ^~ /draft-runtime/" in rendered
-    assert "location ~* ^/(candidate|draft)-runtime {" in rendered
+    assert "location ~* (candidate|draft)-runtime {" in rendered
     assert "try_files /$game_label/$vhash/$vpath =404;" in rendered
 
 

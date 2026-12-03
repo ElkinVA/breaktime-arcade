@@ -63,6 +63,7 @@ http {
     server {
         listen 8080 default_server;
         server_name _;
+        access_log /dev/stdout ba_runtime;
         return 444;
     }
 
@@ -70,12 +71,14 @@ http {
     server {
         listen 8080;
         server_name ${PROD_DOMAIN};
+        access_log /dev/stdout ba_runtime;
         return 308 https://$host:${PROD_HTTPS_PORT}$request_uri;
     }
 
     server {
         listen 8080;
         server_name ~^(?<http_game_label>[a-z0-9-]+)\.${GAMES_DOMAIN_REGEX}$;
+        access_log /dev/stdout ba_runtime;
         return 308 https://$host:${PROD_HTTPS_PORT}$request_uri;
     }
 
@@ -135,8 +138,14 @@ http {
         # Internal runtime gate and private candidate/draft URLs must never be
         # reachable through the public portal. The 404s are logged with the
         # redacted format so a capability token cannot reach access logs.
-        location = /_runtime_gate { return 404; }
-        location ^~ /internal/ { return 404; }
+        location = /_runtime_gate {
+            access_log /dev/stdout ba_runtime;
+            return 404;
+        }
+        location ^~ /internal/ {
+            access_log /dev/stdout ba_runtime;
+            return 404;
+        }
         location ^~ /candidate-runtime/ {
             access_log /dev/stdout ba_runtime;
             return 404;
@@ -145,7 +154,7 @@ http {
             access_log /dev/stdout ba_runtime;
             return 404;
         }
-        location ~* ^/(candidate|draft)-runtime {
+        location ~* (candidate|draft)-runtime {
             access_log /dev/stdout ba_runtime;
             return 404;
         }
@@ -187,7 +196,7 @@ http {
 
         location ^~ /candidate-runtime/ { return 404; }
         location ^~ /draft-runtime/ { return 404; }
-        location ~* ^/(candidate|draft)-runtime { return 404; }
+        location ~* (candidate|draft)-runtime { return 404; }
 
         # Nginx's URI normalization is what try_files serves; the raw request
         # URI is sent to the gate so Django can reject dot-segment/encoded
@@ -223,7 +232,7 @@ http {
             add_header X-Robots-Tag "noindex, nofollow" always;
             add_header Cross-Origin-Resource-Policy cross-origin always;
             add_header Permissions-Policy "fullscreen=(self), gamepad=(self), autoplay=(self)" always;
-            add_header Cache-Control $game_cache always;
+            add_header Cache-Control $game_cache;
             try_files /$game_label/$vhash/$vpath =404;
         }
 
