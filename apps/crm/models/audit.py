@@ -25,6 +25,11 @@ class AdminAuditLog(models.Model):
     ACTION_GAME_ROLLED_BACK = "game.rolled_back"
     ACTION_GAME_MANUAL_REVIEWED = "game.manual_reviewed"
     ACTION_GAME_EPOCH_DECISION = "game.epoch_decision"
+    ACTION_GAME_CANDIDATE_CONFLICT_DECIDED = "game.candidate_conflict_decided"
+    ACTION_GAME_CANDIDATE_CANCELLED = "game.candidate_cancelled"
+    ACTION_GAME_CANDIDATE_PUBLISHED = "game.candidate_published"
+    ACTION_GAME_CANDIDATE_STATE = "game.candidate_state"
+    ACTION_GAME_CANDIDATE_CLEANED = "game.candidate_cleaned"
     ACTION_RATING_HIDDEN = "rating.hidden"
     ACTION_RATING_RESTORED = "rating.restored"
     ACTION_COMPLAINT_ASSIGNED = "complaint.assigned"
@@ -51,6 +56,11 @@ class AdminAuditLog(models.Model):
         (ACTION_GAME_ROLLED_BACK, "Откат версии"),
         (ACTION_GAME_MANUAL_REVIEWED, "Ручная проверка первой версии"),
         (ACTION_GAME_EPOCH_DECISION, "Решение об эпохе рекордов"),
+        (ACTION_GAME_CANDIDATE_CONFLICT_DECIDED, "Решение по конфликту кандидата"),
+        (ACTION_GAME_CANDIDATE_CANCELLED, "Отмена кандидата"),
+        (ACTION_GAME_CANDIDATE_PUBLISHED, "Публикация кандидата"),
+        (ACTION_GAME_CANDIDATE_STATE, "Смена состояния кандидата"),
+        (ACTION_GAME_CANDIDATE_CLEANED, "Очистка кандидата"),
         (ACTION_RATING_HIDDEN, "Скрытие оценки"),
         (ACTION_RATING_RESTORED, "Восстановление оценки"),
         (ACTION_COMPLAINT_ASSIGNED, "Назначение жалобы"),

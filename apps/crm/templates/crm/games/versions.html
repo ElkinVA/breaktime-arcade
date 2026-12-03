@@ -79,6 +79,11 @@
                                         <button type="submit" class="px-3 py-1 rounded bg-accent text-bg font-semibold disabled:opacity-40"{% if not row.publishable %} disabled title="Публикация недоступна: проверьте валидацию, автотест и ручную проверку"{% endif %}>
                                             Опубликовать
                                         </button>
+                                        {% if game.status == 'hidden' or game.status == 'archived' %}
+                                        <button type="submit" name="publish_publicly" value="1" class="px-3 py-1 rounded border border-accent text-accent font-semibold disabled:opacity-40"{% if not row.publishable %} disabled title="Публикация недоступна"{% endif %}>
+                                            Опубликовать публично
+                                        </button>
+                                        {% endif %}
                                     </form>
                                     <form method="post" action="{% url 'crm:game_rollback' row.version.game_id %}" data-testid="crm-rollback-form">
                                         {% csrf_token %}

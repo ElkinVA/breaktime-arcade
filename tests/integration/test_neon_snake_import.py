@@ -46,6 +46,10 @@ def neon_env(db, tmp_path, settings, inline_zip_worker):
     settings.ZIP_ARTIFACTS_ROOT = str(tmp_path / "zip-artifacts")
     settings.ZIP_QUOTA_STATE_ROOT = str(tmp_path / "quota-state")
     settings.ZIP_STORAGE_MIN_FREE_BYTES = 0
+    settings.ZIP_PUBLIC_RUNTIME_ROOT = str(tmp_path / "runtime")
+    settings.ZIP_CANDIDATE_RUNTIME_ROOT = str(tmp_path / "candidate-runtime")
+    settings.ZIP_CANDIDATE_ASSET_ROOT = str(tmp_path / "candidate-assets")
+    settings.ZIP_PIPELINE_STORAGE_ROOT = str(tmp_path / "store")
     default_storage._wrapped = empty  # type: ignore[attr-defined]
     genre, _ = Genre.objects.get_or_create(code="arcade")
     assert genre.sort_order >= 0
@@ -78,13 +82,13 @@ def test_neon_snake_imports_persists_and_publishes(neon_env: Path) -> None:
     assert game.technical_id == "neon_snake"
     assert game.host_label == "neon-snake"
     assert game.primary_genre.code == "arcade"
-    assert game.default_language == "en"
-    assert game.score_max_value == 100000
-    assert game.score_unit == "points"
-    assert game.max_session_seconds == 1800
-    assert game.pause_on_blur is True
-    assert game.capabilities["storage"] == "sdk"
-    assert game.capabilities["externalOrigins"] == []
+    assert version.catalog.default_language == "en"
+    assert version.catalog.score_max_value == 100000
+    assert version.catalog.score_unit == "points"
+    assert version.catalog.max_session_seconds == 1800
+    assert version.catalog.pause_on_blur is True
+    assert version.catalog.capabilities["storage"] == "sdk"
+    assert version.catalog.capabilities["externalOrigins"] == []
 
     assert version.semver == "1.0.0"
     assert version.package_hash != version.runtime_hash
@@ -100,9 +104,9 @@ def test_neon_snake_imports_persists_and_publishes(neon_env: Path) -> None:
     assert version.validation_report["ok"] is True
 
     # Card translations from catalog/*.json.
-    assert game.translations.count() == 6
+    assert version.catalog_translations.count() == 6
     translations = {
-        item.language.code: item for item in game.translations.select_related("language")
+        item.language.code: item for item in version.catalog_translations.select_related("language")
     }
     assert set(translations) == set(LANGUAGES)
     assert translations["en"].name == "Neon Snake"
@@ -111,9 +115,11 @@ def test_neon_snake_imports_persists_and_publishes(neon_env: Path) -> None:
     assert translations["en"].description.startswith("Neon Snake brings")
 
     # Cover + two screenshots, each with alt text in all six languages.
-    assert game.assets.count() == 3
-    cover = game.assets.get(type=GameAsset.TYPE_COVER)
-    shots = list(game.assets.filter(type=GameAsset.TYPE_SCREENSHOT).order_by("sort_order"))
+    assert version.catalog_assets.count() == 3
+    cover = version.catalog_assets.get(type=GameAsset.TYPE_COVER)
+    shots = list(
+        version.catalog_assets.filter(type=GameAsset.TYPE_SCREENSHOT).order_by("sort_order")
+    )
     assert cover.sort_order == 0
     assert len(shots) == 2
     for asset in [cover, *shots]:
@@ -121,11 +127,9 @@ def test_neon_snake_imports_persists_and_publishes(neon_env: Path) -> None:
         assert set(asset.alt) == set(LANGUAGES)
         assert all(asset.alt[code] for code in LANGUAGES)
         assert asset.file.name
-        stored = neon_env / "media" / asset.file.name
+        stored = Path(asset.file.path)
         assert stored.is_file()
-        assert stored.stat().st_mode & 0o777 == 0o644
-        assert stored.parent.stat().st_mode & 0o777 == 0o755
-        assert stored.parent.parent.stat().st_mode & 0o777 == 0o755
+        assert neon_env / "candidate-assets" in stored.parents
 
     # Runtime bundle persists with the official SDK injected, not the packaged copy.
     runtime_dir = Path(result.draft.runtime_path)
@@ -147,5 +151,9 @@ def test_neon_snake_imports_persists_and_publishes(neon_env: Path) -> None:
     game.refresh_from_db()
     assert game.status == Game.STATUS_PUBLISHED
     assert game.current_version_id == version.id
+    assert game.translations.count() == 6
+    assert game.assets.count() == 3
+    for asset in game.assets.all():
+        assert (neon_env / "media" / asset.file.name).is_file()
     assert Game.objects.count() == 1
     assert GameVersion.objects.count() == 1

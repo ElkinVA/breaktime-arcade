@@ -216,6 +216,8 @@ CSRF_TRUSTED_ORIGINS = env_list(
 
 PORTAL_ORIGIN = env("PORTAL_ORIGIN", "https://portal.test:8443")
 GAMES_DOMAIN = env("GAMES_DOMAIN", "games.test")
+CANDIDATE_PREVIEW_HOST = env("CANDIDATE_PREVIEW_HOST", f"preview.{GAMES_DOMAIN}")
+ALLOWED_HOSTS = [*ALLOWED_HOSTS, CANDIDATE_PREVIEW_HOST, f".{GAMES_DOMAIN}"]
 BA_CSP_DIRECTIVES = {
     "default-src": "'self'",
     "script-src": "'self'",
@@ -477,6 +479,15 @@ ZIP_PIPELINE_STORAGE_ROOT = Path(
     env("ZIP_PIPELINE_STORAGE_ROOT", str(BASE_DIR / "var" / "pipeline"))
 )
 ZIP_PUBLIC_RUNTIME_ROOT = Path(env("ZIP_PUBLIC_RUNTIME_ROOT", str(BASE_DIR / "var" / "runtime")))
+# Candidate (pre-publication) runtime/assets are private and never served by
+# the public game host. Publication promotes/copies the runtime explicitly.
+ZIP_CANDIDATE_RUNTIME_ROOT = Path(
+    env("ZIP_CANDIDATE_RUNTIME_ROOT", str(BASE_DIR / "var" / "pipeline" / "candidate-runtime"))
+)
+ZIP_CANDIDATE_ASSET_ROOT = Path(
+    env("ZIP_CANDIDATE_ASSET_ROOT", str(BASE_DIR / "var" / "pipeline" / "candidate-assets"))
+)
+CANDIDATE_PREVIEW_TOKEN_TTL_SECONDS = env_int("CANDIDATE_PREVIEW_TOKEN_TTL_SECONDS", 900)
 CRITICAL_PATH_WARN_BYTES = env_int("CRITICAL_PATH_WARN_BYTES", 2_097_152)
 CRITICAL_PATH_MAX_BYTES = env_int("CRITICAL_PATH_MAX_BYTES", 4_194_304)
 ADMIN_URL_PREFIX = env("ADMIN_URL_PREFIX", "crm/")
@@ -497,6 +508,9 @@ ZIP_ARTIFACTS_ROOT = Path(env("ZIP_ARTIFACTS_ROOT", "/var/ba/zip/artifacts"))
 ZIP_JOB_DEADLINE_SECONDS = env_int("ZIP_JOB_DEADLINE_SECONDS", 50)
 ZIP_JOB_STALE_SECONDS = env_int("ZIP_JOB_STALE_SECONDS", 600)
 ZIP_RUNTIME_ORPHAN_TTL_SECONDS = env_int("ZIP_RUNTIME_ORPHAN_TTL_SECONDS", 60 * 60 * 24)
+# No normative candidate term exists yet. 0 keeps cleanup disabled/fail-safe
+# until the owner records a retention decision.
+CANDIDATE_RETENTION_DAYS = env_int("CANDIDATE_RETENTION_DAYS", 0)
 ZIP_STAGING_TTL_SECONDS = env_int("ZIP_STAGING_TTL_SECONDS", 60 * 60)
 ZIP_COMPLETED_TTL_SECONDS = env_int("ZIP_COMPLETED_TTL_SECONDS", 60 * 60 * 24)
 ZIP_DISK_RESERVE_BYTES = env_int("ZIP_DISK_RESERVE_BYTES", 150 * 1024 * 1024)
@@ -537,8 +551,17 @@ LOGGING = {
     "formatters": {
         "json": {"()": "apps.core.logging.JsonFormatter"},
     },
+    "filters": {
+        "redact_capability": {
+            "()": "apps.core.logging.RedactCapabilityFilter",
+        },
+    },
     "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "json"},
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
+            "filters": ["redact_capability"],
+        },
     },
     "root": {"handlers": ["console"], "level": "INFO"},
     "loggers": {

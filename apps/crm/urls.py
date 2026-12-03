@@ -113,6 +113,13 @@ urlpatterns = [
         views.wizard_manual_review,
         name="wizard_manual_review",
     ),
+    path(
+        "wizard/<uuid:draft_id>/conflicts/",
+        views.wizard_conflict_decision,
+        name="wizard_conflict_decision",
+    ),
+    path("wizard/<uuid:draft_id>/cancel/", views.wizard_cancel, name="wizard_cancel"),
+    path("wizard/<uuid:draft_id>/preview/", views.wizard_preview, name="wizard_preview"),
     path("wizard/<uuid:draft_id>/publish/", views.wizard_publish, name="wizard_publish"),
     path("wizard/<uuid:draft_id>/step5/", views.wizard_publish, name="wizard_step5"),
     path("wizard/<uuid:draft_id>/report/", views.wizard_report, name="wizard_report"),

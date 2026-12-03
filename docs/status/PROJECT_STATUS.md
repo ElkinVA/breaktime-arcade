@@ -1,26 +1,99 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-03 (published-game lifecycle design proposal;
-earlier: card experience and LR-3 option B, product completion, Platform
-Integration Baseline, autonomous timer, CRM/accounts browser E2E, email reset
-race, trusted sandbox, autonomy heartbeat, player submit/restart hardening,
-LR-3, LR-2b, CI restore).
+**Дата актуализации:** 2026-12-03 (published-game draft isolation review fixes;
+earlier: Part A, lifecycle design proposal, card experience and LR-3 option B,
+product completion, Platform Integration Baseline, autonomous timer,
+CRM/accounts browser E2E, email reset race, trusted sandbox, autonomy
+heartbeat, player submit/restart hardening, LR-3, LR-2b, CI restore).
 
-## 0.0zt. Published-game lifecycle design — proposed 2026-12-03
+## 0.0zu. Published-game draft isolation review fixes — 2026-12-03
 
-- **Status: DESIGN PROPOSAL / AWAITING OWNER DECISIONS; docs-only; not
-  implemented; not Production Ready.** `ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`
-  on branch `docs/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`, exact base
-  `e8c88ddcff66d3d8cb9e6b382ff56d65beb216d4`.
-- ADR: `docs/decisions/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001.md`.
-  Version-scoped immutable candidate snapshot + materialized active projection
-  for published/hidden/archived updates; target-bound
-  `GameScheduledPublication` with Beat claim/cancel/retry semantics reusing
-  `publish_version()`.
-- `V_PUBLISHED_UPDATE_BLOCKED` remains the active stopgap. No runtime code,
-  migrations, models, Celery schedule, CRM or production config changed.
-- Owner decisions are unapproved proposals in `OWNER_DECISIONS.md` §E; reports
-  and independent reviews are in
+- **Status: IMPLEMENTED — INDEPENDENT CODE/SECURITY REVIEW ACCEPTED
+  (technical); OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY.**
+  `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001`
+  continues Part A on branch `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`,
+  existing Draft PR #10, base `957dd92608b2c0214ea91d4dae4ef4ce56191bea`,
+  original HEAD `6ce830dca76df38f3556157e09a6b1c0684552e3`; review-fix commits
+  `9b302e70e638cafd4b3a02a91383ac6d3bf54ef6` and
+  `f89e64cdd122092cd1b513f59c1ef9736180f311`; docs closeout follows.
+- Effective hash integrity: canonical SHA-256 covers all snapshot entities
+  (catalog, translations, genres, tags, assets with metadata/declared SHA),
+  effective tags/assets, live override flags/decisions and active additional
+  genres. Asset bytes are verified against the frozen SHA/size before
+  materialization; missing/invalid hash or SHA fails closed; hash comparison
+  happens under row locks.
+- Public runtime: candidate runtime is never served before commit. Nginx
+  `auth_request` calls an internal Django gate that requires the exact current
+  `runtime_hash` of a published game; the old current runtime remains
+  available and on disk for rollback. Runtime cleanup protects only current,
+  published-candidate and audited versions, not every `GameVersion`.
+- Additional genres are snapshotted, materialized on publish/rollback and used
+  by catalog filters. PostgreSQL triggers reject `UPDATE` on all snapshot
+  tables, including `QuerySet.update()`; only initial `catalog_hash` fill is
+  allowed.
+- Candidate retention has no normative term; `CANDIDATE_RETENTION_DAYS=0`
+  (disabled/fail-safe), `PROP-CANDIDATE-RETENTION-001` is NOT APPROVED.
+  Configured purge is terminal-only, audited, idempotent and preserves
+  current/published/audited data. Quota includes candidate roots.
+- Capability tokens are redacted from nginx, Gunicorn and Django access logs;
+  request IDs remain. Production nginx template must add the gate/log format
+  in its own change.
+- Independent review: code-reviewer **accept** (delta accept);
+  security-auditor initial **reject** (nginx-normalization gate bypass,
+  portal-host capability logs) → **delta accept** after fixes; its new minor
+  (mixed-case paths) was fixed and tested. Technical review only; owner
+  acceptance remains separate.
+- Evidence: targeted **184 passed, exit 0**; full fresh-DB **1591 passed,
+  11 skipped, exit 0** (1602 collected); ruff check/format,
+  mypy 422, Django check, `makemigrations --check`, JS 47/47 and dev/e2e
+  `nginx -t` passed locally; populated-DB upgrade rehearsal
+  `UPGRADE_REHEARSAL_OK`; GitHub CI run **47103471099** on `f89e64c` — all
+  five jobs **success**. A docs-only closeout commit follows; its CI is
+  recorded in the final handoff.
+- R-085/R-086 remain open/partial; no owner acceptance or Production Ready
+  claim. Part B is not implemented. Report:
+  `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001_REPORT.md`.
+
+## 0.0zt. Published-game draft isolation — implemented 2026-12-03
+
+- **Status: IMPLEMENTED — INDEPENDENT CODE/SECURITY REVIEW ACCEPTED
+  (technical); OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY.** `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`
+  (Part A) on branch `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`, exact
+  base `957dd92608b2c0214ea91d4dae4ef4ce56191bea` (design branch/PR #9).
+  Owner approved `PROP-LIFECYCLE-001…012` on 2026-12-03.
+- Version-scoped immutable snapshots (`GameVersionCatalog`,
+  `GameVersionTranslation`, `GameVersionGenre`, `GameVersionTag`,
+  `GameVersionAsset`) plus materialized active projection; `Game.current_version`
+  remains the only authoritative pointer.
+- Published/hidden/archived updates and new-game imports produce a private
+  `GameVersionCandidate`; active card, translations, assets, genres, tags,
+  scores, ratings, leaderboards, slug and SEO stay unchanged until explicit
+  publication. Hidden/archived publication preserves status unless the owner
+  sends the explicit `publish_publicly=1` action.
+- Candidate runtime and assets live outside public roots; browser autotest and
+  CRM preview use a cookie-free `preview.<GAMES_DOMAIN>` origin with short-lived
+  signed tickets. The portal host is rejected for runtime serving; public
+  candidate URL without a token is denied.
+- Direct draft/review imports also create an immutable snapshot, and the
+  legacy backfill treats the newest draft/review version as the trustworthy
+  active projection; later publication/rollback therefore materializes data
+  instead of leaving a snapshot-less pointer.
+- Existing `publish_version()` / `rollback_version()` gates remain
+  authoritative: validation, browser evidence, mandatory first-version manual
+  review, epoch decision, candidate readiness, conflicts and live override hash.
+  `force` cannot bypass these gates.
+- Legacy backfill creates a full snapshot only for the current version; all
+  other versions are `legacy_snapshot=true`, and legacy publication/rollback
+  fail closed. Active data and append-only publication audit are unchanged.
+- Part B is **not implemented**: no `GameScheduledPublication`, Beat scheduled
+  publish, claim/lease/reaper/retry, schedule cancel UI or automatic
+  `Game.publish_at` migration. `Game.publish_at` remains deprecated legacy.
+- Report and exact test evidence:
+  `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001_REPORT.md`.
+  Affected selection 90 passed; full fresh-DB **1568 passed, 11 skipped,
+  exit 0** (1579 collected); ruff/format, mypy 421, migrations/check, JS and
+  dev nginx `-t` passed. GitHub CI/browser E2E/staging/production not run.
+  Earlier design and reviews remain in
   `docs/foundation/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001_REPORT.md`.
 
 ## 0.0za. CRM publish integration — completed 2026-11-29

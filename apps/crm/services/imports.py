@@ -14,7 +14,7 @@ from uuid import UUID
 
 from apps.accounts.models import User
 from apps.catalog.models import Game, GameVersion
-from apps.pipeline.models import GameImportDraft
+from apps.pipeline.models import GameImportDraft, GameVersionCandidate
 from apps.pipeline.services.importer import ImportResult, import_package
 from apps.pipeline.services.publishing import (
     autotest_passed,
@@ -26,6 +26,7 @@ from apps.pipeline.services.review import (
     ManualReviewEvidence,
     inspect_manual_review,
 )
+from apps.pipeline.services.snapshot import unresolved_conflicts
 
 
 def upload_package(
@@ -92,6 +93,7 @@ def build_diff(draft: GameImportDraft) -> list[dict[str, str]]:
             {
                 "scope": scope,
                 "field": field,
+                "key": f"{scope}:{field}" if field else f"{scope}:",
                 "current": _display(item.get("current")),
                 "incoming": _display(item.get("incoming")),
                 "resolution": str(item.get("resolution") or "keep"),
@@ -144,6 +146,8 @@ class PublishReadiness:
     # re-reads the locked Game row; these values are not trusted by themselves.
     current_version_id: str | None
     leaderboard_epoch: int
+    candidate_status: str = ""
+    unresolved_conflicts: tuple[str, ...] = ()
 
     @property
     def manual_review_complete(self) -> bool:
@@ -179,6 +183,9 @@ def publish_readiness(draft: GameImportDraft) -> PublishReadiness:
     manual_review_required = (
         first_publication and inspection.evidence is None and not manual_review_invalid
     )
+    candidate = GameVersionCandidate.objects.filter(version=version).first()
+    candidate_status = candidate.status if candidate is not None else ""
+    pending_conflicts = tuple(sorted(unresolved_conflicts(candidate))) if candidate else ()
     rules_before = current_score_rules(game) if game.current_version_id is not None else None
     rules_after = score_rules(version)
     epoch_required = score_rules_changed(game, version)
@@ -195,6 +202,10 @@ def publish_readiness(draft: GameImportDraft) -> PublishReadiness:
         reasons.append("Первая версия не прошла обязательную ручную проверку.")
     if is_current:
         reasons.append("Эта версия уже опубликована.")
+    if candidate is not None and candidate.status != GameVersionCandidate.STATUS_READY:
+        reasons.append("Кандидат не готов: разрешите конфликты и проверьте статус.")
+    if pending_conflicts:
+        reasons.append("Есть неразрешённые конфликты кандидата.")
     return PublishReadiness(
         ready=not reasons,
         reasons=tuple(reasons),
@@ -210,4 +221,6 @@ def publish_readiness(draft: GameImportDraft) -> PublishReadiness:
         score_rules_after=rules_after,
         current_version_id=(str(game.current_version_id) if game.current_version_id else None),
         leaderboard_epoch=game.leaderboard_epoch,
+        candidate_status=candidate_status,
+        unresolved_conflicts=pending_conflicts,
     )

@@ -9,6 +9,7 @@ from django.db import DatabaseError, transaction
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
+from publish_fixtures import attach_snapshot
 
 from apps.accounts.models import StaffRole, User
 from apps.catalog.models import Game, GameVersion, Genre
@@ -80,6 +81,7 @@ def _game(technical_id: str = "role_game", *, versions: int = 1) -> Game:
             validation_report={"ok": True, "summary": {"blocker": 0}},
             e2e_report={"passed": True},
         )
+        attach_snapshot(version, game)
         created.append(version)
     if created:
         game.current_version = created[-1]

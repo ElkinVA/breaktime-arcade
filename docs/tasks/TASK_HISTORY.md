@@ -1,9 +1,9 @@
 # TASK_HISTORY — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-03 (published-game lifecycle design proposal;
-earlier: Live Room throttling residuals and WSL autonomy-unit diagnosis; CRM
-browser E2E, accounts browser E2E, player start-error i18n, email reset race,
-trusted sandbox).
+**Дата актуализации:** 2026-12-03 (published-game draft isolation review
+fixes; earlier: Part A, lifecycle design proposal, Live Room throttling
+residuals and WSL autonomy-unit diagnosis; CRM browser E2E, accounts browser
+E2E, player start-error i18n, email reset race, trusted sandbox).
 Хронология подтверждённых работ и аудитов. Запись не является приёмкой.
 Точные даты ранних работ в постоянных файлах не зафиксированы; ниже указано
 «дата не зафиксирована», а не выдуманная дата. Статусы: `COMPLETED`,
@@ -11,6 +11,85 @@ trusted sandbox).
 `NOT_ACCEPTED`.
 
 ## 1. Записи работ
+
+### ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001 — review fixes
+
+- **ID:** `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001`.
+- **Статус:** **IMPLEMENTED — INDEPENDENT CODE/SECURITY REVIEW ACCEPTED
+  (technical); OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY** (2026-12-03).
+  Part A review fixes only; Part B not implemented.
+- **Основание:** independent review findings for
+  `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`; branch
+  `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`, existing Draft PR #10,
+  exact base `957dd92608b2c0214ea91d4dae4ef4ce56191bea`, original HEAD
+  `6ce830dca76df38f3556157e09a6b1c0684552e3`.
+- **Результат:** full effective hash over all snapshot entities/effective
+  tags/assets/overrides/decisions/active additional genres; asset SHA/size
+  verification before materialization and fail-closed missing hash; recompute
+  under row locks. Public runtime served only when the exact requested hash is
+  the current published version (`auth_request` + internal Django gate); old
+  runtime preserved for rollback; cleanup no longer treats any `GameVersion`
+  as published proof. `GameVersionGenre` snapshot/materialization/rollback and
+  catalog-filter tests. DB triggers reject `UPDATE` on all snapshot tables.
+  Candidate retention disabled by default pending owner decision; if
+  configured — terminal-only, audited, idempotent, safe; quota counts
+  candidate roots. Capability tokens redacted from nginx/Gunicorn/Django
+  access logs with request IDs preserved.
+- **Границы:** no Part B, no merge/rebase/force-push/retarget, no PR #11, no
+  `main` change, no production deploy. Production nginx template dependency is
+  documented, not implemented.
+- **Проверки:** targeted **184 passed, exit 0**; full fresh-DB **1591 passed,
+  11 skipped, exit 0** (1602 collected); ruff check/format (576 files), mypy
+  422, Django check, `makemigrations --check`, JS 47/47 и dev/e2e `nginx -t`
+  passed locally; populated-DB upgrade rehearsal `UPGRADE_REHEARSAL_OK`;
+  GitHub CI run **47103471099** on `f89e64c` — all five jobs **success**.
+  A docs-only closeout commit follows; local and GitHub evidence remain
+  separate.
+- **Модели:** implementation/checks `deepseek-flash[1m]`; independent
+  code review `deepseek-v4-pro` text-only **accept + delta accept**;
+  independent security audit `deepseek-v4-pro` text-only initial **reject**
+  (nginx-normalization gate bypass, portal capability logs) → **delta
+  accept** after fixes; mixed-case minor fixed and tested. Owner acceptance
+  pending; verdicts are technical, not owner acceptance.
+- **Commit:** review-fix `9b302e70e638cafd4b3a02a91383ac6d3bf54ef6`;
+  runtime-gate fix `f89e64cdd122092cd1b513f59c1ef9736180f311`; docs closeout
+  follows.
+- **Отчёт:**
+  `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001_REPORT.md`.
+
+### ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001 — Part A implementation
+
+- **ID:** `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`.
+- **Статус:** **IMPLEMENTED — AWAITING INDEPENDENT REVIEW / OWNER
+  ACCEPTANCE; NOT PRODUCTION READY** (2026-12-03). Part A only; Part B not
+  implemented.
+- **Основание:** owner approved all `PROP-LIFECYCLE-001…012` on 2026-12-03;
+  exact base `957dd92608b2c0214ea91d4dae4ef4ce56191bea` (design branch/PR #9).
+- **Результат:** version-scoped immutable snapshots
+  (`GameVersionCatalog`, translations, genres, tags, assets);
+  materialized active projection; `Game.current_version` sole pointer;
+  private `GameVersionCandidate` with state/conflict/audit flow; private
+  candidate runtime/assets and short-lived tickets; published/hidden/archived
+  isolation; identity-only new-game import; explicit hidden/archived reveal;
+  extended `publish_version()`/`rollback_version()`; legacy backfill and
+  fail-closed legacy rollback; CRM diff/preview/cancel/publish surfaces;
+  browser runner optional private `runtime_url`.
+- **Границы:** no Part B (`GameScheduledPublication`, Beat, claim/lease/
+  reaper/retry, schedule UI), no automatic `Game.publish_at`, no production
+  deploy/merge, no unrelated features.
+- **Проверки:** affected integration/unit selection **90 passed, exit 0**;
+  full fresh-DB gate **1568 passed, 11 skipped, exit 0** (collected 1579);
+  ruff/format, mypy 421, `makemigrations --check`, Django check, JS syntax and
+  worktree dev nginx `nginx -t` passed. GitHub CI not available from this
+  environment (no GitHub write credentials); no PASS claim for CI, browser
+  E2E, staging or production deploy.
+- **Модели:** implementation `deepseek-flash[1m]`; independent code review
+  `deepseek-v4-pro` text-only **accept (technical)** after delta; independent
+  security audit **accept (security delta)** after origin/private-mode/path
+  token fixes; owner product/legal acceptance pending.
+- **Commit:** code `95f7b43828d767b9bc8635090dc95264c9e5a674`; docs/report
+  follow-up commit recorded in the handoff.
+- **Отчёт:** `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001_REPORT.md`.
 
 ### ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001 — design proposal
 

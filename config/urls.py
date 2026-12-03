@@ -8,6 +8,8 @@ from django.conf.urls.static import static
 from django.urls import include, path
 
 from apps.core import health, sitemap
+from apps.core.runtime_gate import runtime_gate
+from apps.crm import views as crm_views
 from apps.i18n.views import root_redirect
 
 handler404 = "apps.core.views.page_not_found"
@@ -16,6 +18,8 @@ urlpatterns = [
     # Пробы живучести без языкового префикса
     path("healthz", health.healthz, name="healthz"),
     path("readyz", health.readyz, name="readyz"),
+    # Internal nginx auth_request gate for public runtime hashes.
+    path("internal/runtime-gate", runtime_gate, name="runtime_gate"),
     # SEO: sitemap-index и robots.txt без языкового префикса (§2.19)
     path("sitemap.xml", sitemap.sitemap_index, name="sitemap_index"),
     path("robots.txt", sitemap.robots_txt, name="robots_txt"),
@@ -23,6 +27,18 @@ urlpatterns = [
     path("", include("apps.theme.urls")),
     # CRM (без языкового префикса, с защищённым префиксом)
     path("crm/", include("apps.crm.urls", namespace="crm")),
+    # Private runtime transport is served only on CANDIDATE_PREVIEW_HOST by
+    # nginx; the view rejects portal hosts explicitly.
+    path(
+        "candidate-runtime/<uuid:candidate_id>/<str:token>/<path:asset_path>",
+        crm_views.candidate_runtime,
+        name="candidate_runtime",
+    ),
+    path(
+        "draft-runtime/<str:token>/<path:asset_path>",
+        crm_views.draft_runtime,
+        name="draft_runtime",
+    ),
     # Публичный API v1 (same-origin, без языкового префикса)
     path("api/v1/", include("apps.gameplay.api.urls")),
     path("api/v1/", include("apps.rooms.api.urls")),

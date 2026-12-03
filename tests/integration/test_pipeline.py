@@ -19,11 +19,12 @@ from django.test import override_settings
 from django.utils import timezone
 from django.utils.functional import empty
 from PIL import Image
+from publish_fixtures import attach_snapshot
 from publish_fixtures import mark_reviewed as _mark_reviewed
 
 from apps.catalog.models import Game, GameVersion, Genre, Tag
 from apps.i18n.models import Language
-from apps.pipeline.models import GameImportDraft, ZipExtractionJob
+from apps.pipeline.models import GameImportDraft, GameVersionCandidate, ZipExtractionJob
 from apps.pipeline.services import importer
 from apps.pipeline.services.importer import import_package
 from apps.pipeline.services.publishing import (
@@ -34,7 +35,6 @@ from apps.pipeline.services.publishing import (
 )
 from apps.pipeline.services.rollback import rollback_version
 from apps.pipeline.services.worker import cleanup_expired_jobs, cleanup_upload_jobs
-from apps.pipeline.validation.codes import V_PUBLISHED_UPDATE_BLOCKED
 
 
 @pytest.fixture
@@ -43,6 +43,10 @@ def pipeline_env(db, tmp_path, settings, inline_zip_worker):
     settings.ZIP_UPLOADS_ROOT = str(tmp_path / "zip-uploads")
     settings.ZIP_ARTIFACTS_ROOT = str(tmp_path / "zip-artifacts")
     settings.ZIP_QUOTA_STATE_ROOT = str(tmp_path / "quota-state")
+    settings.ZIP_PUBLIC_RUNTIME_ROOT = str(tmp_path / "runtime")
+    settings.ZIP_CANDIDATE_RUNTIME_ROOT = str(tmp_path / "candidate-runtime")
+    settings.ZIP_CANDIDATE_ASSET_ROOT = str(tmp_path / "candidate-assets")
+    settings.ZIP_PIPELINE_STORAGE_ROOT = str(tmp_path / "store")
     default_storage._wrapped = empty
     Genre.objects.get_or_create(code="arcade")
     Language.objects.get_or_create(code="en", defaults={"name": "English"})
@@ -217,22 +221,34 @@ def test_valid_package_creates_card_version_and_runtime(pipeline_env: Path) -> N
     assert original.read_bytes() == data
     assert original.name == f"{version.package_hash}.zip"
 
-    runtime_dir = pipeline_env / "runtime" / "test-game" / version.runtime_hash
+    runtime_dir = Path(result.draft.runtime_path)
     assert runtime_dir.is_dir()
+    assert "candidate-runtime" in str(runtime_dir)
+    assert runtime_dir == Path(
+        pipeline_env / "candidate-runtime" / "test-game" / version.runtime_hash
+    )
     assert (runtime_dir / "index.html").is_file()
     official_sdk = _official_sdk(pipeline_env)
     assert (runtime_dir / "js" / "ba-sdk.js").read_bytes() == official_sdk.read_bytes()
-    assert result.draft.runtime_path == str(runtime_dir)
 
-    assert stat.S_IMODE(runtime_dir.stat().st_mode) == 0o755
+    assert stat.S_IMODE(runtime_dir.stat().st_mode) == 0o700
     for path in runtime_dir.rglob("*"):
-        expected = 0o755 if path.is_dir() else 0o644
+        expected = 0o700 if path.is_dir() else 0o600
         assert stat.S_IMODE(path.stat().st_mode) == expected, path
 
-    assert game.translations.count() == 1
-    translation = game.translations.get()
-    assert translation.name == "Test Game"
-    assert game.assets.count() == 3
+    # A new game is identity-only until the first version is explicitly
+    # published; the package card is a private candidate snapshot.
+    assert game.status == Game.STATUS_DRAFT
+    assert game.current_version_id is None
+    assert game.translations.count() == 0
+    assert game.assets.count() == 0
+    assert game.tag_links.count() == 0
+    candidate = GameVersionCandidate.objects.get(version=version)
+    assert candidate.status == GameVersionCandidate.STATUS_READY
+    assert candidate.private_runtime_path == str(runtime_dir)
+    assert version.catalog_translations.count() == 1
+    assert version.catalog_translations.get().name == "Test Game"
+    assert version.catalog_assets.count() == 3
     assert Tag.objects.filter(code="reflex").exists()
     assert result.draft.status == GameImportDraft.STATUS_IMPORTED
 
@@ -442,6 +458,8 @@ def test_reimport_preserves_crm_overrides_and_records_conflicts(pipeline_env: Pa
     first = _run(pipeline_env, _package())
     assert first.game is not None and first.version is not None
     game = first.game
+    assert publish_version(game, first.version).ok
+    game.refresh_from_db()
     game.overridden_fields = ["primary_genre"]
     game.save(update_fields=["overridden_fields"])
     translation = game.translations.get()
@@ -466,7 +484,8 @@ def test_reimport_preserves_crm_overrides_and_records_conflicts(pipeline_env: Pa
     conflicts = updated.conflicts
     assert any(item["field"] == "primary_genre" for item in conflicts)
     assert any(item["scope"] == "translation:en" and item["field"] == "name" for item in conflicts)
-    assert updated.version.import_report["conflicts"]
+    candidate = GameVersionCandidate.objects.get(version=updated.version)
+    assert candidate.gate_snapshot["conflicts"]
 
 
 @pytest.mark.django_db
@@ -563,13 +582,14 @@ def _version_for(
         validation_report={"ok": blockers == 0, "summary": {"blocker": blockers}},
         e2e_report={"passed": autotest},
     )
+    attach_snapshot(version, game)
     if reviewed:
         _mark_reviewed(version)
     return version
 
 
 @pytest.mark.django_db
-def test_reimport_of_published_game_is_rejected_without_mutation(
+def test_reimport_of_published_game_creates_candidate_without_mutation(
     pipeline_env: Path,
 ) -> None:
     first = _run(pipeline_env, _package())
@@ -599,15 +619,18 @@ def test_reimport_of_published_game_is_rejected_without_mutation(
     )
     tags_before = sorted(game.tag_links.values_list("id", "tag__code"))
     assets_before = sorted(game.assets.values_list("id", "file"))
-    runtime_before = sorted(
-        path.relative_to(Path(first.draft.runtime_path).parent.parent)
-        for path in Path(first.draft.runtime_path).parent.parent.rglob("*")
+    public_runtime_root = pipeline_env / "runtime"
+    public_runtime_before = sorted(
+        path.relative_to(public_runtime_root) for path in public_runtime_root.rglob("*")
     )
 
     second = _run(pipeline_env, _package(version="1.1.0", name="Renamed Game"))
 
-    assert second.status == "rejected"
-    assert any(item.code == V_PUBLISHED_UPDATE_BLOCKED for item in second.report.diagnostics)
+    assert second.status == "updated"
+    assert second.version is not None
+    candidate = GameVersionCandidate.objects.get(version=second.version)
+    assert candidate.status == GameVersionCandidate.STATUS_READY
+    assert "candidate-runtime" in candidate.private_runtime_path
     game.refresh_from_db()
     assert {field: getattr(game, field) for field in fields_before} == fields_before
     assert (
@@ -617,18 +640,17 @@ def test_reimport_of_published_game_is_rejected_without_mutation(
     assert sorted(game.tag_links.values_list("id", "tag__code")) == tags_before
     assert sorted(game.assets.values_list("id", "file")) == assets_before
     assert (
-        sorted(
-            path.relative_to(Path(first.draft.runtime_path).parent.parent)
-            for path in Path(first.draft.runtime_path).parent.parent.rglob("*")
-        )
-        == runtime_before
+        sorted(path.relative_to(public_runtime_root) for path in public_runtime_root.rglob("*"))
+        == public_runtime_before
     )
-    assert GameVersion.objects.filter(game=game).count() == 1
+    assert GameVersion.objects.filter(game=game).count() == 2
 
 
 @pytest.mark.parametrize("status", [Game.STATUS_HIDDEN, Game.STATUS_ARCHIVED])
 @pytest.mark.django_db
-def test_reimport_of_hidden_or_archived_game_is_rejected(pipeline_env: Path, status: str) -> None:
+def test_reimport_of_hidden_or_archived_game_creates_candidate(
+    pipeline_env: Path, status: str
+) -> None:
     first = _run(pipeline_env, _package())
     assert first.game is not None and first.version is not None
     game = first.game
@@ -640,13 +662,16 @@ def test_reimport_of_hidden_or_archived_game_is_rejected(pipeline_env: Path, sta
 
     second = _run(pipeline_env, _package(version="1.1.0", name="Renamed Game"))
 
-    assert second.status == "rejected"
-    assert any(item.code == V_PUBLISHED_UPDATE_BLOCKED for item in second.report.diagnostics)
+    assert second.status == "updated"
+    assert second.version is not None
+    candidate = GameVersionCandidate.objects.get(version=second.version)
+    assert candidate.status == GameVersionCandidate.STATUS_READY
+    assert "candidate-runtime" in candidate.private_runtime_path
     game.refresh_from_db()
     assert game.status == status
     assert game.current_version_id == current_before
     assert game.translations.get().name == name_before
-    assert GameVersion.objects.filter(game=game).count() == 1
+    assert GameVersion.objects.filter(game=game).count() == 2
 
 
 @pytest.mark.django_db
@@ -664,7 +689,6 @@ def test_duplicate_reupload_of_published_game_stays_idempotent(
     second = _run(pipeline_env, data)
 
     assert second.status == "duplicate"
-    assert not any(item.code == V_PUBLISHED_UPDATE_BLOCKED for item in second.report.diagnostics)
     game.refresh_from_db()
     assert game.status == Game.STATUS_PUBLISHED
     assert game.current_version_id == current_before
@@ -689,12 +713,14 @@ def test_publish_during_import_is_rechecked_under_lock(pipeline_env: Path, monke
 
     second = _run(pipeline_env, _package(version="1.1.0"))
 
-    assert second.status == "rejected"
-    assert any(item.code == V_PUBLISHED_UPDATE_BLOCKED for item in second.report.diagnostics)
+    assert second.status == "updated"
+    assert second.version is not None
+    candidate = GameVersionCandidate.objects.get(version=second.version)
+    assert candidate.status == GameVersionCandidate.STATUS_READY
     game.refresh_from_db()
     assert game.status == Game.STATUS_PUBLISHED
     assert game.current_version_id == first.version.id
-    assert GameVersion.objects.filter(game=game).count() == 1
+    assert GameVersion.objects.filter(game=game).count() == 2
 
 
 @pytest.mark.django_db
@@ -1086,6 +1112,7 @@ def test_publish_blocks_without_green_autotest(pipeline_env: Path) -> None:
         validation_report={"ok": True, "summary": {"blocker": 0}},
         e2e_report={"passed": False},
     )
+    attach_snapshot(blocked_version, game)
     _mark_reviewed(blocked_version)
 
     result = publish_version(game, blocked_version)

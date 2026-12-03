@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from apps.catalog.models import Game, GameVersion
 from apps.pipeline.services.publishing import (
@@ -19,6 +19,8 @@ from apps.pipeline.services.publishing import (
     EPOCH_DECISION_CANCEL,
     EPOCH_DECISION_NEW,
     EPOCH_DECISIONS,
+    V_SLUG_CONFLICT,
+    V_SNAPSHOT_HASH_MISSING,
     ExpectedPublishState,
     _record_epoch_decision,
     _record_publication,
@@ -27,6 +29,11 @@ from apps.pipeline.services.publishing import (
     current_score_rules,
     expected_state_matches,
     score_rules,
+)
+from apps.pipeline.services.snapshot import (
+    MaterializationError,
+    materialize_version,
+    verify_snapshot_assets,
 )
 from apps.pipeline.validation.codes import (
     V_EPOCH_DECISION_CANCELLED,
@@ -191,14 +198,30 @@ def rollback_version(
                 }
             )
 
-        locked.current_version = current
+        catalog = getattr(current, "catalog", None)
+        if catalog is None or not catalog.catalog_hash:
+            return RollbackResult(
+                ok=False, reason=V_SNAPSHOT_HASH_MISSING, game=locked, version=current
+            )
+        try:
+            verify_snapshot_assets(current)
+            with transaction.atomic():
+                # Rollback keeps today's game-level override flags; conflict
+                # decisions made for that version's forward publication are
+                # historical and must not be replayed here.
+                materialize_version(locked, current, None, publish_publicly=False)
+        except IntegrityError:
+            transaction.set_rollback(True)
+            return RollbackResult(ok=False, reason=V_SLUG_CONFLICT, game=locked, version=current)
+        except MaterializationError as exc:
+            transaction.set_rollback(True)
+            return RollbackResult(ok=False, reason=exc.code, game=locked, version=current)
         locked.score_direction = rules_after[0]
         locked.score_schema_version = rules_after[1]
         if rules_changed and decision == EPOCH_DECISION_NEW:
             locked.leaderboard_epoch = new_epoch
         locked.save(
             update_fields=[
-                "current_version",
                 "score_direction",
                 "score_schema_version",
                 "leaderboard_epoch",

@@ -5,6 +5,7 @@ from django.conf import settings
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
+from publish_fixtures import attach_snapshot
 from publish_fixtures import mark_reviewed as _mark_reviewed
 
 from apps.accounts.models import StaffRole, User
@@ -49,7 +50,7 @@ def _version(
     blockers: int = 0,
     autotest_passed: bool = False,
 ) -> GameVersion:
-    return GameVersion.objects.create(
+    version = GameVersion.objects.create(
         game=game,
         semver=semver,
         package_hash=("a" * 64),
@@ -61,6 +62,8 @@ def _version(
         validation_report={"ok": blockers == 0, "summary": {"blocker": blockers}},
         e2e_report={"passed": autotest_passed},
     )
+    attach_snapshot(version, game)
+    return version
 
 
 def _translation(game: Game, name: str) -> GameTranslation:

@@ -12,6 +12,7 @@ from django.db import DatabaseError, connections, transaction
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
+from publish_fixtures import attach_snapshot
 
 from apps.accounts.models import StaffRole, User
 from apps.catalog.models import Game, GameVersion, Genre
@@ -123,6 +124,7 @@ def _version(
         manual_review_by=manual_review_by,
         manual_review_at=manual_review_at,
     )
+    attach_snapshot(version, game)
     if reviewed:
         result = record_manual_review(version, reviewer=_reviewer(), checklist=_checklist())
         assert result.ok
