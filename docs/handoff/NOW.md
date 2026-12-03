@@ -30,8 +30,10 @@
   runbook: `docs/runbook/publish_version.md`. Evidence: affected selection
   90 passed; full fresh-DB **1567 passed, 11 skipped, exit 0** (1578
   collected); ruff/format, mypy 421, migrations/check, JS and dev nginx `-t`
-  passed. GitHub CI/browser E2E/staging/production not run. Next action:
-  independent review; no next task chosen.
+  passed. GitHub CI/browser E2E/staging/production not run. Independent code
+  review and security delta: technical **accept** after fixes; owner
+  product/legal acceptance pending. Next action: owner review; no next task
+  chosen.
 
 ## CRM publish integration — completed 2026-11-29
 

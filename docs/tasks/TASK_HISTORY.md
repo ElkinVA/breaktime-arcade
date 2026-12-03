@@ -38,7 +38,12 @@ start-error i18n, email reset race, trusted sandbox).
   worktree dev nginx `nginx -t` passed. GitHub CI not available from this
   environment (no GitHub write credentials); no PASS claim for CI, browser
   E2E, staging or production deploy.
-- **Модели:** implementation `deepseek-flash[1m]`; independent review pending.
+- **Модели:** implementation `deepseek-flash[1m]`; independent code review
+  `deepseek-v4-pro` text-only **accept (technical)** after delta; independent
+  security audit **accept (security delta)** after origin/private-mode/path
+  token fixes; owner product/legal acceptance pending.
+- **Commit:** code `dc6a4ae5b60d7e8f4240bba5cf8e8616598ca24c`; docs/report
+  follow-up commit recorded in the handoff.
 - **Отчёт:** `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001_REPORT.md`.
 
 ### ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001 — design proposal

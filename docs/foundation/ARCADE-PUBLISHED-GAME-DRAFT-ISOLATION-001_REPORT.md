@@ -187,6 +187,22 @@ Commands and results:
 - Part B scheduled publishing and its fail-closed rules are unimplemented.
 - Owner product/legal acceptance is pending; independent review is pending.
 
+## 5a. Independent review status
+
+- **Code review:** initial `incomplete` (three major findings); after fixes
+  and the delta review: **accept (technical)**. All majors verified fixed; only
+  non-blocking residuals remained, including the path-token transport and the
+  reserved preview host.
+- **Security audit:** initial report contained a false Python-syntax blocker
+  (PEP 758 tuple-except is valid on the pinned Python 3.14) and found the
+  portal-origin preview issue. After moving runtime serving to the cookie-free
+  preview origin, private modes and path tokens, the final security delta is
+  **accept (security)** with acknowledged residuals: tokens in access logs
+  (short TTL), model-level snapshot/audit immutability, candidate
+  expiry/retention not automated, staging/production preview topology not
+  deployed, and no external browser E2E.
+- **Owner/product/legal acceptance:** pending; not claimed.
+
 ## 6. Files of record
 
 - ADR: `docs/decisions/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001.md`
