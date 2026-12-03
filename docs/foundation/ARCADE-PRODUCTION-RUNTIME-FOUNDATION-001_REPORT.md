@@ -170,6 +170,8 @@ Key design decisions:
 ## 1e. Production runtime gate — ARCADE-PRODUCTION-RUNTIME-GATE-001
 
 - **Start HEAD:** `1fd83ff43d405622458d9b1de9df5a64fc962405`.
+- **Implementation commit:** `b080ca0c7995c74e766445b47750ed3531175db1`;
+  the docs-only HEAD is the PR #6 head recorded in the final handoff.
 - `infra/nginx/prod.conf.j2` now defines `log_format ba_runtime` with a
   constant `"uri":"[redacted]"`, applies it to the whole game server (and the
   game/portal candidate/draft deny locations), and lowers `error_log` from
