@@ -1,26 +1,51 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-03 (published-game lifecycle design proposal;
-earlier: card experience and LR-3 option B, product completion, Platform
-Integration Baseline, autonomous timer, CRM/accounts browser E2E, email reset
-race, trusted sandbox, autonomy heartbeat, player submit/restart hardening,
-LR-3, LR-2b, CI restore).
+**Дата актуализации:** 2026-12-03 (published-game draft isolation Part A;
+earlier: lifecycle design proposal, card experience and LR-3 option B, product
+completion, Platform Integration Baseline, autonomous timer, CRM/accounts
+browser E2E, email reset race, trusted sandbox, autonomy heartbeat, player
+submit/restart hardening, LR-3, LR-2b, CI restore).
 
-## 0.0zt. Published-game lifecycle design — proposed 2026-12-03
+## 0.0zt. Published-game draft isolation — implemented 2026-12-03
 
-- **Status: DESIGN PROPOSAL / AWAITING OWNER DECISIONS; docs-only; not
-  implemented; not Production Ready.** `ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`
-  on branch `docs/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`, exact base
-  `e8c88ddcff66d3d8cb9e6b382ff56d65beb216d4`.
-- ADR: `docs/decisions/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001.md`.
-  Version-scoped immutable candidate snapshot + materialized active projection
-  for published/hidden/archived updates; target-bound
-  `GameScheduledPublication` with Beat claim/cancel/retry semantics reusing
-  `publish_version()`.
-- `V_PUBLISHED_UPDATE_BLOCKED` remains the active stopgap. No runtime code,
-  migrations, models, Celery schedule, CRM or production config changed.
-- Owner decisions are unapproved proposals in `OWNER_DECISIONS.md` §E; reports
-  and independent reviews are in
+- **Status: IMPLEMENTED — AWAITING INDEPENDENT REVIEW / OWNER ACCEPTANCE;
+  NOT PRODUCTION READY.** `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`
+  (Part A) on branch `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`, exact
+  base `957dd92608b2c0214ea91d4dae4ef4ce56191bea` (design branch/PR #9).
+  Owner approved `PROP-LIFECYCLE-001…012` on 2026-12-03.
+- Version-scoped immutable snapshots (`GameVersionCatalog`,
+  `GameVersionTranslation`, `GameVersionGenre`, `GameVersionTag`,
+  `GameVersionAsset`) plus materialized active projection; `Game.current_version`
+  remains the only authoritative pointer.
+- Published/hidden/archived updates and new-game imports produce a private
+  `GameVersionCandidate`; active card, translations, assets, genres, tags,
+  scores, ratings, leaderboards, slug and SEO stay unchanged until explicit
+  publication. Hidden/archived publication preserves status unless the owner
+  sends the explicit `publish_publicly=1` action.
+- Candidate runtime and assets live outside public roots; browser autotest and
+  CRM preview use a cookie-free `preview.<GAMES_DOMAIN>` origin with short-lived
+  signed tickets. The portal host is rejected for runtime serving; public
+  candidate URL without a token is denied.
+- Direct draft/review imports also create an immutable snapshot, and the
+  legacy backfill treats the newest draft/review version as the trustworthy
+  active projection; later publication/rollback therefore materializes data
+  instead of leaving a snapshot-less pointer.
+- Existing `publish_version()` / `rollback_version()` gates remain
+  authoritative: validation, browser evidence, mandatory first-version manual
+  review, epoch decision, candidate readiness, conflicts and live override hash.
+  `force` cannot bypass these gates.
+- Legacy backfill creates a full snapshot only for the current version; all
+  other versions are `legacy_snapshot=true`, and legacy publication/rollback
+  fail closed. Active data and append-only publication audit are unchanged.
+- Part B is **not implemented**: no `GameScheduledPublication`, Beat scheduled
+  publish, claim/lease/reaper/retry, schedule cancel UI or automatic
+  `Game.publish_at` migration. `Game.publish_at` remains deprecated legacy.
+- Report and exact test evidence:
+  `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001_REPORT.md`.
+  Affected selection 90 passed; full fresh-DB **1567 passed, 11 skipped,
+  exit 0** (1578 collected); ruff/format, mypy 421, migrations/check, JS and
+  dev nginx `-t` passed. GitHub CI/browser E2E/staging/production not run.
+  Earlier design and reviews remain in
   `docs/foundation/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001_REPORT.md`.
 
 ## 0.0za. CRM publish integration — completed 2026-11-29

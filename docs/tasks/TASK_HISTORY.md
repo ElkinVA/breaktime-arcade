@@ -1,9 +1,9 @@
 # TASK_HISTORY — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-03 (published-game lifecycle design proposal;
-earlier: Live Room throttling residuals and WSL autonomy-unit diagnosis; CRM
-browser E2E, accounts browser E2E, player start-error i18n, email reset race,
-trusted sandbox).
+**Дата актуализации:** 2026-12-03 (published-game draft isolation Part A;
+earlier: lifecycle design proposal, Live Room throttling residuals and WSL
+autonomy-unit diagnosis; CRM browser E2E, accounts browser E2E, player
+start-error i18n, email reset race, trusted sandbox).
 Хронология подтверждённых работ и аудитов. Запись не является приёмкой.
 Точные даты ранних работ в постоянных файлах не зафиксированы; ниже указано
 «дата не зафиксирована», а не выдуманная дата. Статусы: `COMPLETED`,
@@ -11,6 +11,35 @@ trusted sandbox).
 `NOT_ACCEPTED`.
 
 ## 1. Записи работ
+
+### ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001 — Part A implementation
+
+- **ID:** `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`.
+- **Статус:** **IMPLEMENTED — AWAITING INDEPENDENT REVIEW / OWNER
+  ACCEPTANCE; NOT PRODUCTION READY** (2026-12-03). Part A only; Part B not
+  implemented.
+- **Основание:** owner approved all `PROP-LIFECYCLE-001…012` on 2026-12-03;
+  exact base `957dd92608b2c0214ea91d4dae4ef4ce56191bea` (design branch/PR #9).
+- **Результат:** version-scoped immutable snapshots
+  (`GameVersionCatalog`, translations, genres, tags, assets);
+  materialized active projection; `Game.current_version` sole pointer;
+  private `GameVersionCandidate` with state/conflict/audit flow; private
+  candidate runtime/assets and short-lived tickets; published/hidden/archived
+  isolation; identity-only new-game import; explicit hidden/archived reveal;
+  extended `publish_version()`/`rollback_version()`; legacy backfill and
+  fail-closed legacy rollback; CRM diff/preview/cancel/publish surfaces;
+  browser runner optional private `runtime_url`.
+- **Границы:** no Part B (`GameScheduledPublication`, Beat, claim/lease/
+  reaper/retry, schedule UI), no automatic `Game.publish_at`, no production
+  deploy/merge, no unrelated features.
+- **Проверки:** affected integration/unit selection **90 passed, exit 0**;
+  full fresh-DB gate **1567 passed, 11 skipped, exit 0** (collected 1578);
+  ruff/format, mypy 421, `makemigrations --check`, Django check, JS syntax and
+  worktree dev nginx `nginx -t` passed. GitHub CI not available from this
+  environment (no GitHub write credentials); no PASS claim for CI, browser
+  E2E, staging or production deploy.
+- **Модели:** implementation `deepseek-flash[1m]`; independent review pending.
+- **Отчёт:** `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001_REPORT.md`.
 
 ### ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001 — design proposal
 

@@ -2,23 +2,36 @@
 
 **Дата:** 2026-12-03
 
-## Published-game lifecycle design — proposed 2026-12-03
+## Published-game draft isolation — implemented 2026-12-03
 
-- **Status: DESIGN PROPOSAL / AWAITING OWNER DECISIONS; docs-only; not
-  implemented; not Production Ready.** `ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`
-  on branch `docs/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`, exact base
-  `e8c88ddcff66d3d8cb9e6b382ff56d65beb216d4` (`fix/ARCADE-PUBLISH-GATE-HARDENING-001`).
-- ADR/design: `docs/decisions/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001.md`.
-  Covers version-scoped immutable candidate snapshots + materialized active
-  projection for published/hidden/archived updates, and target-bound
-  `GameScheduledPublication` with Celery Beat, row-lock claim, cancel/race
-  semantics, retry/expiry and reuse of existing `publish_version()` gates.
-- Stopgap `V_PUBLISHED_UPDATE_BLOCKED` remains in force. No models,
-  migrations, importer, publishing, CRM, Celery schedule or production config
-  were changed. All product choices are unapproved proposals in
-  `OWNER_DECISIONS.md` §E (`PROP-LIFECYCLE-001…012`).
-- Independent architect/code/security reviews and final report are in
-  `docs/foundation/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001_REPORT.md`.
+- **Status: IMPLEMENTED — AWAITING INDEPENDENT REVIEW / OWNER ACCEPTANCE;
+  not Production Ready.** `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001` (Part A)
+  on branch `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`, exact base
+  `957dd92608b2c0214ea91d4dae4ef4ce56191bea` (design branch/PR #9). Draft PR
+  to be opened against the design branch; no merge/rebase/retarget.
+- Version-scoped immutable snapshots + materialized active projection;
+  `Game.current_version` remains the only authoritative pointer. Candidate
+  imports for published/hidden/archived and identity-only new games; private
+  candidate runtime/assets; signed preview/autotest tickets on a cookie-free
+  `preview.<GAMES_DOMAIN>` origin; candidate state machine, conflicts, audited
+  decisions; hidden/archived explicit reveal only. Direct draft/review imports
+  also receive an immutable snapshot for later publication.
+- Existing `publish_version()`/`rollback_version()` gates retained: validation,
+  browser evidence, manual review, epoch, candidate readiness, conflicts and
+  live override hash. `force` cannot bypass them. Legacy backfill creates full
+  snapshot only for current version; legacy rollback fails closed.
+- Part B is **not implemented**: no `GameScheduledPublication`, Beat schedule,
+  claim/lease/reaper/retry, cancel UI or automatic `Game.publish_at`.
+- `V_PUBLISHED_UPDATE_BLOCKED` no longer gates ordinary ZIP imports; the
+  candidate workflow replaces the stopgap. All `PROP-LIFECYCLE-001…012` are
+  owner-approved in `OWNER_DECISIONS.md` §E.
+- Report/evidence:
+  `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001_REPORT.md`;
+  runbook: `docs/runbook/publish_version.md`. Evidence: affected selection
+  90 passed; full fresh-DB **1567 passed, 11 skipped, exit 0** (1578
+  collected); ruff/format, mypy 421, migrations/check, JS and dev nginx `-t`
+  passed. GitHub CI/browser E2E/staging/production not run. Next action:
+  independent review; no next task chosen.
 
 ## CRM publish integration — completed 2026-11-29
 
