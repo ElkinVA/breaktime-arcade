@@ -1,6 +1,142 @@
 # NOW — Breaktime Arcade
 
-**Дата:** 2026-11-29
+**Дата:** 2026-12-02
+
+## Production stack integration fix 003 — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-003` on PR #6 branch, base
+  `662e5134`; PR #6 remains Draft/open; no merge or deployment.
+- Reproduced on Docker Compose 5.7.1 / Engine 29.9.3 with the real
+  `compose.yml` + `compose.prod.yml`: `prepare_backup_secret()` succeeded, then
+  ordinary `compose --profile beat up -d --wait ... --scale beat=1` created
+  `backup-secret-init-1` again; it exited 0 but `up --wait` returned **1**
+  because the one-shot exited.
+- Fixed by moving `backup-secret-init` to profile `backup-secret-init` and
+  making `prepare_backup_secret()` run
+  `compose --profile backup-secret-init run --rm --no-deps backup-secret-init`.
+  The service is excluded from the normal `beat` startup; no init container
+  is created by ordinary `up --wait`. A controlled after-fix `up --wait`
+  (synthetic dev image had an unrelated zip-worker health failure) returned
+  **0** with `--scale zip-worker=0`, and `/run/backup-secret/backup_passphrase`
+  was `600 10001:10001 regular file`.
+- Verification: 84 production-runtime + 13 ZIP tests; actual compose profile
+  selection and normal-up exclusions covered; full merged fresh-DB **1636
+  tests: 1616 passed, 20 skipped, 0 failed/errors, exit 0**. Independent
+  reviews: **code ACCEPT; security ACCEPT** (minor test-pinning guidance
+  addressed).
+- Owner inputs unchanged; no production deployment.
+
+## Production stack integration fix 002 — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-002` on PR #6 branch, base
+  `662e5134`; PR #6 remains Draft/open; no merge or deployment.
+- File-mode backup passphrase is now transmitted via a Docker Compose secret
+  and a root-only `backup-secret-init` one-shot, which copies it to a named
+  volume as a 0600 regular file owned by app UID 10001. The read-only volume
+  is mounted only on `web`, `worker`, `beat`, `backup` and `restore-check`;
+  `zip-worker`, `browser-autotest` and `nginx` receive no secret. Inline
+  `BACKUP_PASSPHRASE` mode remains supported; the committed empty secret
+  source keeps Compose config valid when no file is configured.
+- Rollback detects active `backup`/`restore-check` jobs through a read-only
+  Compose `ps --all` with explicit profiles, including running/restarting/
+  paused and one-off `compose run` jobs, before collectstatic, image inspect,
+  secret init, recreation, pending or history changes. A real Docker Compose
+  test starts and pauses profile jobs and starts a one-off run job; normal
+  rollback still uses the previous immutable tag and starts no profiles.
+- Verification: 83 production-runtime + 13 ZIP tests passed on the PR #6 tree;
+  merged PR #4 drill-004 production + ZIP 83 + 13, backup/restore 92; real
+  merged container `manage.py check` passed with the 0600 synthetic file; full
+  merged fresh-DB **1631 tests: 1613 passed, 18 skipped, 0 failed/errors,
+  exit 0**; CI status is in the final task report. Independent reviews:
+  **code ACCEPT after B1/B2 remediation; security ACCEPT; minors addressed
+  (cron profile wrapper, `.gitignore`, passphrase-mode exclusivity, R-081).**
+- Owner inputs unchanged: real backup target/passphrase/credentials/restore
+  drill, domains/TLS/server/SMTP/S3/CDN. No production deployment.
+
+## Production stack integration fix — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-001` on the same PR #6 branch,
+  base `662e5134`; PR #6 remains Draft/open; no merge.
+- `release.sh`/`rollback.sh`/`profile.sh` enforce the complete PR #4 backup
+  contract before build/mutation; `.env.production.example` contains it.
+  Rollback fails closed before collectstatic/recreate/state changes when
+  backup/restore-check is running/restarting/paused and never starts profile
+  services. `profile.sh` pins profile jobs to the current successful immutable
+  tag. `release.sh --bootstrap` is the supported one-time first-deployment
+  path while `/readyz` is still backup-degraded.
+- Verification: targeted 62 production + 13 ZIP host tests passed; merged
+  PR4 tree backup tests 92/92; full fresh-DB **1633 tests: 1608 passed, 25 skipped, 0 failed/errors, exit 0**;
+  reviews **code ACCEPT + security ACCEPT** (no blockers/majors; bootstrap
+  deadlock fixed).
+- GitHub/PR #6/CI: PR #6 remains Draft; branch push updates its head; exact
+  Actions status for the final SHA is reported in the final task report.
+  `gh`/write token are absent, so the PR description was not edited.
+- Owner inputs unchanged: real backup target/passphrase/credentials/restore
+  drill, domains/TLS/server/SMTP/S3/CDN. No production deployment.
+
+## Failed release recovery — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-RUNTIME-FOUNDATION-002` on the same
+  `infra/ARCADE-PRODUCTION-RUNTIME-001` branch, base `662e5134`; PR #6 stays
+  Draft; no merge.
+- `release.sh` now writes a protected `pending-release` marker (candidate
+  tag/SHA, last-known-good tag, timestamp, phase) after build/infra/check and
+  before migrations. Failed releases never enter successful history; new
+  releases refuse unresolved pending; rollback with pending targets
+  last-known-good instead of `history[1]` and clears pending only after health.
+  Successful history is written first, then pending is marked committed and
+  removed; an interrupted commit is reconciled from history. No automatic DB/
+  schema/application rollback is performed.
+- Verification: targeted production tests **42 passed** on host (including real
+  compose/nginx/routing/re-resolution) and **38 passed + 4 Docker-dependent
+  skips** in the web container; JS **47/47**; full fresh-DB **1550 tests: 1525 passed, 25 skipped, 0 failed/errors, exit 0**;
+  ruff **pass**, mypy **414 files success**, Django check **no issues**,
+  makemigrations **no changes**; independent reviews **code ACCEPT + security
+  ACCEPT (no blockers/majors; M1/M2 addressed)**.
+- GitHub: branch pushed; PR #6 remains Draft and its head is updated by the
+  push; the Actions `pull_request` run is triggered. `gh`/write-capable token
+  are absent, so the PR description/draft state cannot be edited via API;
+  exact CI status is recorded in the task report. Owner infrastructure inputs
+  are unchanged.
+- Models: implementation — deepseek-flash[1m]; independent review —
+  code-reviewer and security-auditor (Pro, text-only).
+
+## Production runtime foundation — implemented 2026-12-02
+
+- **Status: IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.**
+  `ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001` on
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`, base
+  `662e5134e0adfa189cf0b261b6521e4b0783a437`; no merge, no real deployment.
+- Added `compose.prod.yml` (isolated project, production env-file override,
+  immutable `sha-<git SHA>` app tag, digest-pinned nginx/postgres,
+  nginx-only public ports, proxy/autotestnet isolation, no Mailpit, one
+  migration/static release path), `infra/nginx/prod.conf.j2` with allowlist
+  renderer, `.env.production.example`, release/rollback scripts/state and
+  `docs/runbook/rollback.md`.
+- Verification: targeted production tests **25 passed** on host (including
+  real `docker compose config`, `nginx -t`, live Host/TLS routing and live
+  Nginx re-resolution after web recreation), **21 passed + 4 Docker-dependent
+  skips** in the web container; existing compose tests **13 passed**; JS
+  **47/47**; full fresh-DB **1533 tests: 1508 passed, 25 skipped, 0
+  failed/errors, exit 0**; ruff **pass**, mypy **414
+  files success**, Django check **no issues**, makemigrations **no changes**;
+  independent reviews **code ACCEPT + security ACCEPT (2nd pass; N1 fixed)**.
+- GitHub CI/Draft PR: **not created/verified**; SSH push auth exists, but
+  `gh` and a GitHub API token are absent, so a Draft PR cannot be created and
+  CI (workflow `push: main` / `pull_request`) cannot be triggered/verified.
+- Owner inputs remain: real portal/games domains, TLS certificates/paths,
+  server IP/ingress, trusted proxy CIDRs/XFF policy, production secrets, SMTP,
+  and S3/CDN if required. Only direct public nginx is supported for XFF.
+- PR #4 files (`compose.yml`, `config/settings/prod.py`, `Dockerfile`,
+  `infra/scripts/restore.sh`) were not modified; backup/restore remains its
+  scope. Rollback is application-only and never touches DB/volumes/schema.
+- Models: plan — architect (Pro); implementation — deepseek-flash[1m];
+  independent review — code-reviewer and security-auditor (Pro, text-only).
+- Next: owner/ChatGPT review and infrastructure inputs; no merge.
 
 ## CRM publish integration — completed 2026-11-29
 

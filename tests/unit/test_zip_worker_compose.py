@@ -60,8 +60,20 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+class _Loader(yaml.SafeLoader):
+    """SafeLoader with the Compose merge tags used by compose.prod.yml."""
+
+
+def _override(loader: Any, node: Any) -> list[Any]:
+    return loader.construct_sequence(node, deep=True)
+
+
+_Loader.add_constructor("!override", _override)
+_Loader.add_constructor("!reset", _override)
+
+
 def _load(name: str) -> dict[str, Any]:
-    return yaml.safe_load((ROOT / name).read_text(encoding="utf-8"))
+    return yaml.load((ROOT / name).read_text(encoding="utf-8"), Loader=_Loader) or {}
 
 
 def _default(value: str) -> str:
@@ -157,14 +169,16 @@ def test_zip_quota_environment_matches_web_exactly() -> None:
         assert zip_worker[name] == web[name]
 
 
-def test_prod_overlay_does_not_define_zip_worker() -> None:
+def test_prod_overlay_only_pins_zip_worker_image() -> None:
     prod = _load("compose.prod.yml") or {}
     services = prod.get("services") or {}
+    service = services.get("zip-worker")
 
-    # The production overlay is currently empty; any future zip-worker
-    # section here must be a deliberate, reviewed change that keeps the
-    # minimal env and isolation asserted above.
-    assert "zip-worker" not in services
+    # Production pins the release image but must not add an env_file or
+    # change the secret-free environment/isolation asserted above.
+    assert service is not None
+    assert set(service) == {"image"}
+    assert service["image"].startswith("ba/app:${IMAGE_TAG:?")
 
 
 def test_zip_broker_is_isolated_from_default_broker() -> None:

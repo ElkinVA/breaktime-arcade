@@ -9,6 +9,25 @@ Desktop/Engine, 2026-11-20. Полный прогон «с нуля» на чи�
 выполнялся; шаги, требующие проверки на новом ПК, отмечены в разделе 11.
 Репозиторий — приватный GitHub `ElkinVA/breaktime-arcade`.
 
+## 0.1 Dev и production — разные контуры
+
+Этот документ описывает **только dev-lite** (`portal.test`, mkcert, `.env`,
+`compose.dev-lite.yml`). Не переносите его шаги на production: production
+использует `compose.prod.yml`, `.env.production`, реальные домены/TLS,
+отдельный compose project и операторские release/rollback скрипты. Owner
+inputs и ограничения перечислены в
+`docs/tasks/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_PLAN.md` и итоговом
+отчёте. Реальный production deploy в этом репозитории не выполнялся.
+
+Production-шаблоны:
+
+- `compose.prod.yml` — overlay поверх `compose.yml`;
+- `infra/nginx/prod.conf.j2` — шаблон публичного Nginx;
+- `.env.production.example` — контракт окружения без секретов;
+- `infra/scripts/release.sh` — release preflight/build/migrate/static/smoke;
+- `infra/scripts/rollback.sh` — application-only rollback;
+- `docs/runbook/rollback.md` — границы и ограничения rollback.
+
 ## 0. Что понадобится
 
 - Windows 10/11 с WSL2 и Ubuntu 22.04 (или Linux-хост).
@@ -253,7 +272,11 @@ make ps
 
 ## 10. Что пока не готово
 
-- `compose.prod.yml`, production Nginx/monitoring/WAL/PITR/S3 — не заполнены.
+- Production foundation (`compose.prod.yml`, Nginx template/release/rollback)
+  реализован как IMPLEMENTED / AWAITING OWNER ACCEPTANCE, но реально не
+  развёрнут: нужны домены, TLS, сервер, секреты и SMTP владельца.
+  Monitoring/alerting, WAL/PITR и S3/off-site DR остаются вне этого пакета
+  (backup/restore — зона PR #4).
 - Staging требует отдельных секретов и разрешения; staging.conf защищён.
 - SDK/iframe/EventLog и manifest/catalog/locales ждут утверждения
   BA-SDK/ENV/GAME. ZIP preflight/extract/worker реализованы и ожидают

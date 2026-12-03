@@ -3212,3 +3212,131 @@ tests: 1056 passed, 8 skipped, exit 0**.
 - **Модели:** реализация — `deepseek-flash[1m]`; review — `code-reviewer`
   (text-only); QA — `qa-engineer`.
 - **Commit:** `b2309a7`; docs-only record follows.
+
+### ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001 — production runtime foundation
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** production overlay `compose.prod.yml` с отдельным project,
+  `.env.production` override, immutable `sha-<git SHA>` tag, digest-пинами,
+  nginx-only публичными портами и одним migration/static путём; production
+  Nginx template + allowlist renderer; `.env.production.example`; защищённая
+  история релизов; release/rollback скрипты и runbook. Rollback — только
+  приложение, без volumes/DB/schema; PR #4 файлы не изменялись.
+- **Проверки:** targeted production tests **25 passed** на host (реальные
+  `docker compose config`, `nginx -t`, live routing и re-resolution после
+  пересоздания web), **21 passed + 4 Docker-dependent skips** в контейнере,
+  existing compose **13 passed**, JS **47/47**;
+  full fresh-DB **1533 tests: 1508 passed, 25 skipped, 0 failed/errors,
+  exit 0**; ruff **pass**, mypy **414 files success**,
+  Django check **no issues**, makemigrations **no changes**; reviews **code
+  ACCEPT + security ACCEPT (2nd pass; N1 fixed)**; CI/PR not created/
+  verified (no gh/API token).
+- **Остаток:** нет реального сервера/доменов/TLS/SMTP/S3 и production
+  deployment; owner inputs обязательны; поддерживается только прямой nginx
+  для XFF.
+- **Модели:** plan — `architect` (Pro); implementation — `deepseek-flash[1m]`;
+  review — `code-reviewer`, `security-auditor` (Pro, text-only).
+- **Commit:** `040f5db`; docs-only record follows.
+
+### ARCADE-PRODUCTION-RUNTIME-FOUNDATION-002 — failed release recovery state
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** защищённый `pending-release` (candidate tag/SHA,
+  last-known-good, timestamp, phase); release отказывает при неразрешённом
+  pending; неуспешный выпуск не попадает в successful history; rollback при
+  pending выбирает last-known-good, очищает marker только после health и не
+  меняет successful history; успешный commit сначала пишет history, затем
+  помечает pending committed и удаляет его; прерванный commit
+  восстанавливается по tag/SHA/timestamp. Автоматического DB/schema/
+  application rollback нет. PR #4 файлы не изменялись.
+- **Проверки:** targeted production **42 passed** host (real compose/nginx/
+  routing/re-resolution), **38 passed + 4 Docker-dependent skips** в
+  контейнере, existing compose **13 passed**, JS **47/47**; full fresh-DB
+  **1550 tests: 1525 passed, 25 skipped, 0 failed/errors, exit 0**; ruff **pass**, mypy **414 files success**,
+  Django check **no issues**, makemigrations **no changes**;
+  reviews **code ACCEPT + security ACCEPT (no blockers/majors; M1/M2
+  addressed)**; PR #6 head updated by push, Actions run triggered; PR
+  description not editable (no gh/write token).
+- **Остаток:** нет production server/доменов/TLS/SMTP/S3 и реального
+  deployment; owner inputs обязательны; rollback application-only, миграции
+  могут быть несовместимы.
+- **Модели:** implementation — `deepseek-flash[1m]`; review —
+  `code-reviewer`, `security-auditor` (Pro, text-only).
+- **Commit:** `3ed4f6e` (docs-only record follows).
+
+### ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-001 — backup preflight and rollback profile consistency
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** `release.sh`/`rollback.sh`/`profile.sh` проверяют полный
+  production backup contract PR #4 (target s3 URI, passphrase/file, forced
+  encryption/upload/restore flags, key ID, HTTPS endpoint, optional credential
+  pair) до build/mutation; `.env.production.example` содержит контракт.
+  Rollback fail-closed до collectstatic/recreate/pending/history при
+  running/restarting/paused backup/restore-check, не останавливает job и не
+  запускает профили. `profile.sh` использует текущий immutable tag из
+  successful history. `release.sh --bootstrap` — явный первый deployment при
+  backup-degraded `/readyz`; обычный release по-прежнему требует `/readyz`.
+  PR #4 не изменялась.
+- **Проверки:** targeted **62 production + 13 ZIP** host passed; merged PR4
+  tree: production/ZIP **75 passed**, backup **92 passed**, Ruff/mypy/Django/
+  makemigrations clean; full merged fresh-DB **1633 tests: 1608 passed, 25 skipped, 0 failed/errors, exit 0**; reviews
+  **code ACCEPT + security ACCEPT**.
+- **Остаток:** real backup target/passphrase/credentials/restore drill,
+  domains/TLS/server/SMTP/S3/CDN; три docs-конфликта PR4/PR6 требуют ручного
+  разрешения; no production deployment.
+- **Модели:** implementation — `deepseek-flash[1m]`; review —
+  `code-reviewer`, `security-auditor` (Pro, text-only).
+- **Commit:** `568bf80` (docs-only record follows).
+
+### ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-002 — passphrase file transport and real Compose job detection
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** file-mode passphrase передаётся через Compose secret и
+  root-only `backup-secret-init`, который копирует его в named volume как
+  regular 0600 файл UID/GID 10001. Read-only volume монтируется только
+  `web`/`worker`/`beat`/`backup`/`restore-check`; `zip-worker`,
+  `browser-autotest`, `nginx` не получают secret/volume/env. `web`/`worker`/
+  `beat`/`backup`/`restore-check` читают
+  `/run/backup-secret/backup_passphrase`; inline `BACKUP_PASSPHRASE` и пустой
+  secret source для Compose config сохранены. Rollback выполняет read-only
+  `compose ps` с явными профилями и fail-closed на running/restarting/paused
+  job до collectstatic, image inspect, init, recreate, pending/history; job не
+  останавливается, профили не запускаются. PR #4 не изменялась.
+- **Проверки:** PR #6 production-runtime **83 passed** + ZIP **13 passed**;
+  merged drill-004 production + ZIP **83 + 13**, backup/restore subset
+  **92 passed**; real merged container file-mode `manage.py check` — success,
+  secret `600 10001:10001 regular file`; inline container check also success;
+  real Docker Compose rollback job test; full merged fresh-DB **1631 tests:
+  1613 passed, 18 skipped, 0 failed/errors, exit 0**; CI in final task report.
+- **Остаток:** real backup target/passphrase/credentials/restore drill,
+  domains/TLS/server/SMTP/S3/CDN; три docs-конфликта PR4/PR6 остаются; no
+  production deployment; file mode requires the wrapper/init step.
+- **Модели:** implementation — `deepseek-flash[1m]`; review —
+  `code-reviewer` (Pro, text-only; first pass rejected B1/B2, second pass
+  accepted after remediation) and `security-auditor` (Pro, text-only; accepted
+  with minors addressed).
+- **Commit:** `a84bf88` (docs-only record follows).
+
+### ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-003 — one-shot secret init vs normal `up --wait`
+
+- **Статус:** IMPLEMENTED / AWAITING OWNER ACCEPTANCE; not Production Ready.
+- **Результат:** на реальном Compose 5.7.1/Engine 29.9.3 с `compose.yml` +
+  `compose.prod.yml` воспроизведено: после `prepare_backup_secret()` обычный
+  `compose --profile beat up -d --wait --scale beat=1` создавал
+  `backup-secret-init-1`; one-shot завершался `Exited (0)`, но `up --wait`
+  возвращал **1** (`container ... exited (0)`). Исправлено: сервис получил
+  профиль `backup-secret-init`, а `prepare_backup_secret()` вызывает
+  `compose --profile backup-secret-init run --rm --no-deps backup-secret-init`.
+  Обычный `beat` startup больше не создаёт init; controlled after-fix
+  `up --wait` (zip-worker synthetic health scaled out) вернул **0**, secret
+  в app-контейнере — `600 10001:10001 regular file`.
+- **Проверки:** 84 production + 13 ZIP; actual compose normal-profile service
+  selection; full merged fresh-DB **1636 tests: 1616 passed, 20 skipped,
+  0 failed/errors, exit 0**; before/after real Compose evidence.
+- **Остаток:** owner infra/target/credentials/restore drill; docs conflicts;
+  no production deployment; synthetic dev image's zip-worker health is not
+  production evidence.
+- **Модели:** implementation — `deepseek-flash[1m]`; independent review —
+  `code-reviewer` and `security-auditor` (Pro, text-only; both ACCEPT, minors
+  addressed/documented).
+- **Commit:** `439cae1` (docs-only record follows).

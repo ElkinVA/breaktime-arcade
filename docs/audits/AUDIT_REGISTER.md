@@ -5,11 +5,66 @@
 Результаты тестов считаются техническими доказательствами, но не заменяют
 решение владельца.
 
-Дата фиксации: 2026-11-20 (актуализация BA-ZIP-PREFLIGHT-001).
+Дата фиксации: 2026-12-02 (актуализация ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001).
 Источник записей: отчёты аудитов в истории работ BA. Для BA-AUDIT-002/
 BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные файлы в проекте не
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
+
+## ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-003
+
+| Поле | Значение |
+|---|---|
+| Цель | Проверить и устранить конфликт one-shot `backup-secret-init` с обычным production `compose up --wait` |
+| Область | `compose.prod.yml` (profile), `infra/scripts/production_lib.sh`, tests/runbook/report; PR #4 не изменялась |
+| Итоговый статус | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE / not Production Ready; CODE REVIEW ACCEPT; SECURITY ACCEPT** |
+| Доказательства | Compose 5.7.1/Engine 29.9.3 actual files: before fix prepare 0, normal `--profile beat up --wait` created init, init Exited(0), up rc1; after fix init absent from normal profile selection, controlled up rc0 with `--scale zip-worker=0`, secret 600 10001:10001; 84 production + 13 ZIP tests; actual compose service-selection test; full merged fresh-DB **1636 tests: 1616 passed, 20 skipped, 0 failed/errors, exit 0** |
+| Остаётся | Independent review/CI/final SHA; synthetic dev image zip-worker health (not production evidence); owner target/credentials/restore drill; docs conflicts; no deployment |
+| Документы | `docs/foundation/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_REPORT.md`, NOW/status/history |
+
+## ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-002
+
+| Поле | Значение |
+|---|---|
+| Цель | Закрыть передачу file-mode passphrase с хоста в production-контейнеры и доказать реальным Compose отказ rollback при активных backup/restore-check |
+| Область | `compose.prod.yml`, `.env.production.example`, `infra/scripts/{production_lib.sh,release.sh,rollback.sh,profile.sh}`, `infra/backup-secrets/empty`, tests/runbook/report; PR #4 не изменялась |
+| Итоговый статус | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE / not Production Ready; CODE REVIEW ACCEPT after B1/B2 remediation; SECURITY ACCEPT with minors addressed; no blockers/majors remaining** |
+| Доказательства | Host/passphrase source split; Compose secret + root `backup-secret-init` → named 0600 volume UID/GID 10001; only web/worker/beat/backup/restore-check mount it; inline mode/default empty source; preflight rejects missing/symlink/mode/empty/short/too-long before Docker; real merged container `manage.py check` passed with 0600 file; read-only profile-aware `compose ps --all` refusal before collectstatic/image inspect/init/recreate/pending/history; real Docker Compose running/paused and one-off `run` tests; targeted 83 production + 13 ZIP; merged 83 + 13 and backup 92; full merged fresh-DB **1631 tests: 1613 passed, 18 skipped, 0 failed/errors, exit 0** |
+| Остаётся | CI/final SHA; owner target/passphrase/credentials/restore drill, domains/TLS/server/SMTP/S3/CDN; direct `--no-deps` bypass can use stale volume (R-081); no production deployment |
+| Документы | `docs/foundation/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_REPORT.md`, runbook, NOW/status/history; R-081 |
+
+## ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Закрыть два блокера интеграции PR #4/#6: backup contract не проверялся release preflight; rollback мог оставить активные backup/restore-check на candidate image |
+| Область | `infra/scripts/{production_lib.sh,release.sh,rollback.sh,profile.sh}`, `.env.production.example`, `docs/runbook/rollback.md`, tests; PR #4 не изменялась |
+| Итоговый статус | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE / not Production Ready; CODE REVIEW ACCEPT; SECURITY ACCEPT; no blockers/majors** |
+| Доказательства | Mandatory backup contract (flags/URI/passphrase/file/key/S3 endpoint/credentials) fail-closed in release/rollback/profile; incomplete `release.sh --check` rc≠0 before Docker, complete synthetic rc0; rollback active backup/restore-check fails before collectstatic/recreate/state mutation; profile wrapper pins current immutable tag; PR #4 integration drill repeated in `/tmp/ba-integration-drill-003`; targeted 62 production + 13 ZIP host tests, merged backup 92, full merged fresh-DB **1633 tests: 1608 passed, 25 skipped, 0 failed/errors, exit 0**; explicit `--bootstrap` first deployment |
+| Остаётся | Owner target/passphrase/credentials/domain/TLS inputs; real production/staging not run; three docs conflicts remain for manual integration; PR #6 Draft/CI updates pending |
+| Документы | `docs/foundation/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_REPORT.md`, plan/runbook, NOW/status; R-080 |
+
+## ARCADE-PRODUCTION-RUNTIME-FOUNDATION-002
+
+| Поле | Значение |
+|---|---|
+| Цель | Закрыть разрыв согласованности release/rollback: pending/failed release не должен оставлять rollback без last-known-good или подменять предыдущий успешный выпуск |
+| Область | `infra/scripts/{production_lib.sh,release.sh,rollback.sh}`, `tests/unit/test_production_runtime.py`, runbook/registries; PR #4 файлы не менялись |
+| Итоговый статус | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE / not Production Ready; CODE REVIEW ACCEPT; SECURITY ACCEPT; no blockers/majors** |
+| Доказательства | Protected `pending-release` (candidate tag/SHA, last-known-good, timestamp, phases pre_migrate/migrating/post_migrate/switching/post_services/committed); release refusal; pending rollback targets last-good; clear only after health; no auto DB/app rollback; interrupted commit reconciliation; 42 production host tests + 13 compose tests passed; fake Docker asserts actual recreate IMAGE_TAG; full fresh-DB **1550 tests: 1525 passed, 25 skipped, 0 failed/errors, exit 0** |
+| Остаётся | Owner inputs/deployment unchanged; migration compatibility still operator decision; pending/history durability same class as existing state (no fsync); PR #6 Draft head updated and Actions run triggered, but no write token for PR description/API edits |
+| Документы | `docs/foundation/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_REPORT.md`, `docs/tasks/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_PLAN.md`, runbook, NOW/status; R-079 |
+
+## ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Production compose overlay, Nginx template/renderer, env contract, безопасный release и application-only rollback без изменения PR #4 и production deploy |
+| Область | `compose.prod.yml`, `infra/nginx/prod.conf.j2`, `infra/scripts/{render_prod_nginx.py,production_lib.sh,release.sh,rollback.sh}`, `.env.production.example`, tests/runbooks/registries; `compose.yml`/`prod.py`/`Dockerfile`/`restore.sh` не менялись |
+| Итоговый статус | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE / not Production Ready; CODE REVIEW ACCEPT; SECURITY ACCEPT (2nd pass; N1 fixed and live-tested)** |
+| Доказательства | 25 production host tests + 13 existing compose tests passed; real `docker compose config`, `nginx -t`, live Host/TLS routing and nginx re-resolution after web recreation; `release.sh --check` exit 0 with real Docker/nginx/openssl/fake git; full fresh-DB **1533 tests: 1508 passed, 25 skipped, 0 failed/errors, exit 0**; ruff/mypy/Django/makemigrations/JS evidence in report; immutable `sha-*` tag, protected state, no destructive DB/volume commands |
+| Остаётся | Real domains/TLS/server/bind/trusted proxy/SMTP/secrets and production deployment are owner inputs; backup/DR/monitoring out of scope (PR #4); residual N4 XFP trust, N5 profile backup/restore containers, N6 db/redis log rotation documented in report/risk; no CI/Draft PR because no GitHub token |
+| Документы | `docs/foundation/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_REPORT.md`, `docs/tasks/ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001_PLAN.md`, `docs/status/BACKLOG.md`, R-078 |
 
 ## ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001
 
