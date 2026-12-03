@@ -16,7 +16,8 @@ implemented.
 - Merge-base: `662e5134e0adfa189cf0b261b6521e4b0783a437`
 - Integration branch: `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`
 - Local merge commit: `3c5b28c`
-- Implementation commit: `PENDING`
+- Implementation commit: `62bccdbef76847bd8338b290bd4ef0252c1d2a23`
+- Final docs HEAD: recorded in the PR/final handoff.
 - Method: branch from exact PR #6 HEAD, `git merge --no-ff` exact PR #10 HEAD.
   No PR base/head, `main`, or historical branch was changed; no force-push,
   merge of PRs, or production deployment.
