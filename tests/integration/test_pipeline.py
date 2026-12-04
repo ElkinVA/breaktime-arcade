@@ -65,6 +65,7 @@ def _manifest(
     version: str = "1.0.0",
     name: str = "Test Game",
     genre: str = "arcade",
+    tags: list[str] | None = None,
 ) -> dict[str, object]:
     return {
         "cartridge": 1,
@@ -75,7 +76,7 @@ def _manifest(
         "name": name,
         "entry": "index.html",
         "genre": genre,
-        "tags": ["reflex"],
+        "tags": ["reflex"] if tags is None else tags,
         "supportedLanguages": ["en"],
         "defaultLanguage": "en",
         "mobileSupport": True,
@@ -138,11 +139,12 @@ def _package(
     version: str = "1.0.0",
     name: str = "Test Game",
     genre: str = "arcade",
+    tags: list[str] | None = None,
     game_js: str = "var started = true;",
     extra: dict[str, bytes] | None = None,
     root_folder: str | None = None,
 ) -> bytes:
-    manifest = _manifest(version=version, name=name, genre=genre)
+    manifest = _manifest(version=version, name=name, genre=genre, tags=tags)
     files: dict[str, bytes] = {
         "manifest.json": json.dumps(manifest).encode(),
         "index.html": (

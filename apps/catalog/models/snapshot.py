@@ -97,7 +97,7 @@ class GameVersionTranslation(ImmutableSnapshotModel):
         on_delete=models.CASCADE,
         related_name="catalog_translations",
     )
-    language = models.ForeignKey("i18n.Language", on_delete=models.CASCADE)
+    language = models.ForeignKey("i18n.Language", on_delete=models.PROTECT)
     name = models.CharField(max_length=128)
     slug = CitextField(max_length=128)
     short_description = models.CharField(max_length=160)
@@ -132,7 +132,7 @@ class GameVersionGenre(ImmutableSnapshotModel):
         on_delete=models.CASCADE,
         related_name="catalog_genres",
     )
-    genre = models.ForeignKey("catalog.Genre", on_delete=models.CASCADE)
+    genre = models.ForeignKey("catalog.Genre", on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -157,7 +157,7 @@ class GameVersionTag(ImmutableSnapshotModel):
         on_delete=models.CASCADE,
         related_name="catalog_tags",
     )
-    tag = models.ForeignKey("catalog.Tag", on_delete=models.CASCADE)
+    tag = models.ForeignKey("catalog.Tag", on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
