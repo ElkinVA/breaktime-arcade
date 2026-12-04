@@ -59,7 +59,7 @@ Readiness summary:
 | Security code | Strong deny-by-default/CSRF/CSP/2FA/ZIP isolation at code level | P1 hardening |
 | Backup/DR/monitoring | Owner targets approved: daily encrypted off-site, 30 days, RPO/RTO <=24 h; real target/restore/monitoring absent | P0 external |
 | Production deployment | Production compose/nginx template implemented and integration-tested on Draft PR #11; domains/TLS/proxy/email/monitoring/backup values absent | P0 external |
-| Final QA | Current legal-package evidence: full fresh DB 1739 passed/21 skipped/0 failed/exit 0; previous CI runs `47325517533` (d57a2d2) and `47327529310` (cce1c52) each all five jobs green; legal package CI pending; staging and browser release gate not run | P0/1 |
+| Final QA | Current legal-package evidence: full fresh DB 1739 passed/21 skipped/0 failed/exit 0; CI run `47348528816` (7385d19) all five jobs green; previous runs `47325517533`/`47327529310` green; staging and browser release gate not run | P0/1 |
 
 ## 1. What is actually implemented
 

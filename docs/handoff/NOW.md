@@ -5,7 +5,7 @@
 ## Minimum legal pages — implemented drafts 2026-12-04
 
 - **Status: IMPLEMENTED — DRAFT TEXTS AND OWNER/LEGAL APPROVAL PENDING;
-  LOCAL VERIFICATION GREEN; FINAL CI PENDING; NOT PRODUCTION READY.** Branch
+  LOCAL AND GITHUB ACTIONS VERIFICATION GREEN; NOT PRODUCTION READY.** Branch
   `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; start head
   `cce1c5263d962dfc9187d984374d98277edfa822`; implementation
@@ -35,8 +35,9 @@
   production runtime gate E2E **1 passed**; full fresh-DB **1739 passed,
   21 skipped, 0 failed/errors, exit 0** (1760 collected); Ruff/mypy/check
   clean; JS 47/47; production check and WSGI/ASGI startup fail closed on
-  drafts. Code and security reviews **ACCEPT** after fixes. Final CI run/SHA
-  are recorded in the package report and PR #11.
+  drafts. Code and security reviews **ACCEPT** after fixes. CI run
+  `47348528816` on `7385d19` completed all five jobs successfully; the
+  docs-only final addendum is recorded in the package report and PR #11.
 - Next: independent verification of the final package and owner/legal
   completion of the marked inputs. Do not merge, deploy or treat the drafts
   as approved.

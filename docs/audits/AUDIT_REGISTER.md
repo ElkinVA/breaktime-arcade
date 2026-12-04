@@ -19,7 +19,7 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 | Цель | Проверить минимальные legal-страницы, consent-версии, локальные URL и production fail-closed gate |
 | Область | `apps/core/legal.py`, `legal_views.py`, templates, registration/footer, settings checks/WSGI/ASGI; PR #11 Draft/open, start `cce1c52`, implementation `15fd322`; legal-тексты остаются черновиками |
 | Итоговый статус | **IMPLEMENTED — DRAFT TEXTS/OWNER-LEGAL APPROVAL PENDING; CODE REVIEW ACCEPT; SECURITY ACCEPT; not Production Ready** |
-| Доказательства | Targeted legal/retention **69 passed**; legal E2E **5 passed**; production runtime gate E2E **1 passed**; Ruff/mypy/Django check clean; JS 47/47; `check --deploy` and WSGI/ASGI startup fail closed on draft/placeholder labels; full fresh-DB **1739 passed/21 skipped/0 failed/exit 0** (1760 collected); CI final values in the report |
+| Доказательства | Targeted legal/retention **69 passed**; legal E2E **5 passed**; production runtime gate E2E **1 passed**; Ruff/mypy/Django check clean; JS 47/47; `check --deploy` and WSGI/ASGI startup fail closed on draft/placeholder labels; full fresh-DB **1739 passed/21 skipped/0 failed/exit 0** (1760 collected); CI run `47348528816` on `7385d19` all five jobs success |
 | Остаётся | Owner/legal controller identity, address, contact, representative, jurisdiction, effective date, providers/safeguards, game rights and RU completeness; R-094/R-095; full-suite/CI before merge; no deployment |
 | Документы | `docs/foundation/ARCADE-LEGAL-MINIMUM-PAGES-001_REPORT.md`, NOW/PROJECT_STATUS/BACKLOG/TASK_HISTORY/RISK_REGISTER |
 

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-04
 **Status:** IMPLEMENTED — DRAFT LEGAL TEXTS AND OWNER/LEGAL APPROVAL PENDING;
-LOCAL VERIFICATION GREEN; FINAL CI PENDING; **NOT PRODUCTION READY**.
+LOCAL AND CI VERIFICATION GREEN; **NOT PRODUCTION READY**.
 
 ## 1. Scope and provenance
 
@@ -252,8 +252,14 @@ Ready.
 ## 9. SHA and final status
 
 - Implementation SHA: `15fd3224742aca2d96aa482768e81bb3bac03b35`.
-- Docs/final SHA and CI run: **PENDING** (filled after the docs commit, push
-  and five-job GitHub Actions run).
+- Docs SHA: `7385d19d4455157a7b93d47636de6e576f495027`.
+- CI run `47348528816` on code/docs SHA `7385d19`: conclusion **success**;
+  jobs **quality**, **django-next**, **frontend**, **e2e** and **image** all
+  completed successfully
+  (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47348528816`).
+- The CI-evidence documentation addendum is a docs-only commit; it does not
+  change the tested code. Its own final-head CI run is reported in the final
+  handoff after push.
 - PR #11 remains Draft/open/unmerged on base
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; `main`, PR #6/#9/#10 and production
   were not changed.

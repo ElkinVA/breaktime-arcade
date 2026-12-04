@@ -18,7 +18,7 @@ sandbox).
 
 - **ID:** `ARCADE-LEGAL-MINIMUM-PAGES-001`.
 - **Статус:** **IMPLEMENTED — DRAFT TEXTS AND OWNER/LEGAL APPROVAL PENDING;
-  LOCAL VERIFICATION GREEN; FINAL CI PENDING; NOT PRODUCTION READY**
+  LOCAL AND GITHUB ACTIONS VERIFICATION GREEN; NOT PRODUCTION READY**
   (2026-12-04).
 - **Основание:** task on PR #11; exact start
   `cce1c5263d962dfc9187d984374d98277edfa822`; owner decision
@@ -37,8 +37,9 @@ sandbox).
   `core.E001`/`E002`; WSGI/ASGI startup with drafts raises
   `ImproperlyConfigured`, approved versions succeed; full fresh-DB
   **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected).
-  Final CI/SHA: see package report. Code and security reviews **ACCEPT**
-  after fixes.
+  CI run `47348528816` on `7385d19` — all five jobs success; final docs-only
+  addendum is recorded in the package report. Code and security reviews
+  **ACCEPT** after fixes.
 - **Commit:** implementation `15fd3224742aca2d96aa482768e81bb3bac03b35`;
   docs/final SHAs in the report and PR #11.
 - **Отчёт:** `docs/foundation/ARCADE-LEGAL-MINIMUM-PAGES-001_REPORT.md`.

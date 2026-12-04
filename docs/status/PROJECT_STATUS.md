@@ -9,7 +9,7 @@ draft isolation; not Production Ready).
 ## 0.0zz. Minimum legal pages — implemented drafts 2026-12-04
 
 - **Status: IMPLEMENTED — DRAFT TEXTS AND OWNER/LEGAL APPROVAL PENDING;
-  LOCAL VERIFICATION GREEN; FINAL CI PENDING; NOT PRODUCTION READY.** Branch
+  LOCAL AND GITHUB ACTIONS VERIFICATION GREEN; NOT PRODUCTION READY.** Branch
   `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
   `cce1c5263d962dfc9187d984374d98277edfa822`; implementation
@@ -47,8 +47,9 @@ draft isolation; not Production Ready).
   **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected);
   Ruff/format clean; mypy 425 files; JS 47/47; Django check clean; production
   `check --deploy` and WSGI/ASGI startup fail closed on drafts. Code and
-  security reviews **ACCEPT** after fixes. Final CI run/SHA are recorded in
-  the package report and PR #11.
+  security reviews **ACCEPT** after fixes. CI run `47348528816` on
+  `7385d19` completed all five jobs successfully; final head/CI addendum is
+  recorded in the package report and PR #11.
 
 ## 0.0zy. Owner decisions and candidate retention — implemented 2026-12-04
 
