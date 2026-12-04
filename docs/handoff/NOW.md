@@ -2,6 +2,29 @@
 
 **Дата:** 2026-12-04
 
+## Snapshot taxonomy delete protection — implemented 2026-12-04
+
+- **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE; GITHUB
+  ACTIONS PENDING; INDEPENDENT REVIEW AND OWNER ACCEPTANCE PENDING; not
+  Production Ready.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, start head
+  `67217f70878f56fae6957fb1415537957593e773`; implementation SHA
+  `849fdea74e19bb40796be18aed069c6f8987890d`; PR #11 Draft/open.
+- Fixed the CRM cascade defect: `GameVersionGenre.genre`,
+  `GameVersionTag.tag` and `GameVersionTranslation.language` are now
+  `PROTECT`; `delete_genre()` and `delete_tag()` reject historical/candidate
+  references before audit and handle `ProtectedError` without a false
+  deleted-audit.
+- Migration `catalog.0018_snapshot_taxonomy_delete_protection` is a
+  state-only reversible `AlterField`; database FK constraints already used
+  `NO ACTION`. Retention still deletes a terminal unpublished version and
+  its snapshots/assets.
+- New scenarios A–E and related regression subset are green; full fresh-DB
+  suite **1675 passed, 21 skipped, 0 failed/errors, exit 0**; production
+  module 86 passed; Ruff 580; mypy 422. CI evidence and the final PR head are
+  recorded in the integration report/PR #11.
+- R-091 mitigated in code/tests; independent review/owner acceptance remain.
+
 ## Production runtime gate integration — verified 2026-12-03
 
 - **Status: TECHNICAL INTEGRATION VERIFIED — INDEPENDENT REVIEW PENDING;

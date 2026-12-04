@@ -199,3 +199,86 @@ a non-200 response and never serves a runtime.
 - Final Actions result on the exact PR head is recorded in the final
   acceptance message and PR #11 checks; if it is not green, this status must
   not be read as accepted.
+
+## 11. Snapshot taxonomy delete protection — 2026-12-04
+
+**Status:** IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE; GITHUB
+ACTIONS PENDING; INDEPENDENT REVIEW AND OWNER ACCEPTANCE PENDING; **not
+Production Ready**.
+
+### Defect
+
+The immutable snapshot relations to taxonomy were declared with
+`on_delete=CASCADE`:
+
+- `GameVersionGenre.genre`
+- `GameVersionTag.tag`
+- `GameVersionTranslation.language`
+
+CRM POST deletion of a genre or tag checked only active `GameGenre`/`GameTag`
+links. A genre/tag present only in an older published version or in an
+unpublished candidate could therefore be deleted through the ORM collector,
+cascading through the snapshot. The database foreign keys were already
+`NO ACTION`, but that does not protect against Django's ORM cascade.
+
+### Fix
+
+- Changed the three snapshot foreign keys to `on_delete=PROTECT`; the
+  existing protected `GameVersionCatalog.primary_genre` remains `PROTECT`.
+- `delete_genre()` now refuses active games, `GameVersionGenre`,
+  `GameVersionCatalog` primary-genre references and protected races.
+- `delete_tag()` now refuses active games and `GameVersionTag` references,
+  and catches `ProtectedError`.
+- Both services audit only inside the transaction; a refusal/pre-check or a
+  `ProtectedError` leaves no "deleted" audit record.
+- No change to snapshot row deletion by version retention: deleting the
+  version remains the only intentional cascade path.
+
+### Migration
+
+`catalog.0018_snapshot_taxonomy_delete_protection` is a state-only
+`AlterField` migration. `sqlmigrate` reports `(no-op)` because the
+PostgreSQL constraints already use `NO ACTION`; the fix is the ORM
+`PROTECT` behavior. Reverse migration was applied and reapplied successfully
+(`0017` → `0018`); no data migration or existing migration edit.
+
+### Mandatory scenarios
+
+- **A — historical tag:** v1 published with `reflex`; v2 published without
+  it; CRM delete rejected, v1 `GameVersionTag` intact, no delete audit;
+  rollback v1 restored the active tag.
+- **B — historical additional genre:** v1 snapshot with an extra genre; v2
+  published without it; CRM delete rejected, snapshot intact, no audit;
+  rollback restored the active genre.
+- **C — unpublished candidate:** candidate snapshot with a tag and an
+  additional genre absent from the active card; both CRM deletes rejected,
+  candidate and `effective_catalog_hash` unchanged, no audit.
+- **D — language snapshot:** deleting a `Language` used by
+  `GameVersionTranslation` raises `ProtectedError`; translation remains.
+- **E — retention:** an expired never-published terminal candidate still
+  deletes its version, all five snapshot tables, private runtime and assets.
+- **F — regression:** existing taxonomy, snapshot immutability, draft
+  isolation, publishing, rollback and retention suites are part of the full
+  run below.
+
+### Verification
+
+- New regression module: **5 passed**.
+- Related taxonomy/retention/draft-isolation/publish-gate/immutability
+  subset: **94 passed**.
+- Full fresh-DB suite: **1675 passed, 21 skipped, 0 failed/errors, exit 0**
+  (1696 collected).
+- Production runtime module: **86 passed**.
+- `makemigrations --check --dry-run`: `No changes detected`.
+- `migrate --plan`: `No planned migration operations`.
+- Production `manage.py check`: no issues.
+- Ruff: **All checks passed**, **580 files** formatted.
+- mypy: **Success, 422 source files**.
+- Implementation SHA: `849fdea74e19bb40796be18aed069c6f8987890d`.
+- The docs/CI record commit and final PR head follow this implementation;
+  CI evidence is recorded in the final acceptance message and PR #11.
+- R-091 is mitigated in code/tests; independent review and owner acceptance
+  remain outstanding.
+- PR #11 description could not be edited from this environment: there is no
+  `gh` binary or GitHub write token; the branch, checks and this report are
+  the available evidence. Do not treat the stale description as current.

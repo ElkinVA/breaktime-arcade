@@ -1,8 +1,32 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-04 (production runtime gate integration; earlier:
-production stack integration fixes, failed release recovery, production runtime
-foundation, published-game draft isolation; not Production Ready).
+**Дата актуализации:** 2026-12-04 (snapshot taxonomy delete protection;
+earlier: production runtime gate integration; production stack integration
+fixes, failed release recovery, production runtime foundation, published-game
+draft isolation; not Production Ready).
+
+## 0.0zx. Snapshot taxonomy delete protection — implemented 2026-12-04
+
+- **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE; GITHUB
+  ACTIONS PENDING; INDEPENDENT REVIEW AND OWNER ACCEPTANCE PENDING; not
+  Production Ready.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open;
+  start head `67217f70878f56fae6957fb1415537957593e773`; implementation SHA
+  `849fdea74e19bb40796be18aed069c6f8987890d`.
+- Root cause: snapshot FKs to `Genre`/`Tag`/`Language` used `CASCADE`; CRM
+  deletion checked only active links, so the ORM collector removed historical
+  or candidate snapshot rows. Database constraints were `NO ACTION` but did
+  not affect the ORM behavior.
+- Fix: three snapshot FKs now `PROTECT`; `delete_genre()`/`delete_tag()` check
+  snapshot references and catch `ProtectedError`; audit occurs only inside
+  the transaction. Migration `catalog.0018` is state-only and reversible.
+- A–E scenarios (historical tag/genre, candidate, language, retention) pass;
+  existing taxonomy/publishing/rollback/immutability suites pass; full
+  fresh-DB **1675 passed, 21 skipped, 0 failed/errors, exit 0**; production
+  module 86 passed; Ruff 580; mypy 422. Final CI/SHA are in the integration
+  report and PR #11.
+- R-091 mitigated in code/tests; production deployment and independent
+  review remain outstanding.
 
 ## 0.0zw. Production runtime gate integration — verified 2026-12-03
 
