@@ -257,9 +257,12 @@ Ready.
   jobs **quality**, **django-next**, **frontend**, **e2e** and **image** all
   completed successfully
   (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47348528816`).
-- The CI-evidence documentation addendum is a docs-only commit; it does not
-  change the tested code. Its own final-head CI run is reported in the final
-  handoff after push.
+- CI-evidence docs head `c94d25de000bd1c7084af851fab44df2116e793e`: CI run
+  `47351144425` completed all five jobs successfully
+  (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47351144425`).
+  The code tested by both runs is identical; the later commit changes only
+  this report and the status/handoff evidence. The final PR head and its
+  docs-only CI run are shown in the final handoff.
 - PR #11 remains Draft/open/unmerged on base
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; `main`, PR #6/#9/#10 and production
   were not changed.
