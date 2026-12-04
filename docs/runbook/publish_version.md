@@ -179,14 +179,14 @@ Legacy version нельзя опубликовать/откатить как ful
 assets, public runtime, original ZIP и append-only publication audit не
 удаляются cleanup'ом никогда.
 
-Candidates: в BA-PLAT-4.2 Appendix D нормативный срок для candidate/private
-artifacts отсутствует. Поэтому `CANDIDATE_RETENTION_DAYS` по умолчанию `0` —
-автоматическая очистка выключена (fail-safe), чтобы не изобретать срок.
-Владельцу предложено решение `PROP-CANDIDATE-RETENTION-001`
-(`docs/decisions/OWNER_DECISIONS.md`, статус NOT APPROVED). Если срок задан
-явно, purge удаляет только terminal `cancelled/expired/failed` candidates
-после `expires_at` (или настроенного cutoff), под row lock, идемпотентно,
-пропускает current/published/audited versions, пишет audit
+Candidates: владелец утвердил ровно 7 дней с момента terminal-перехода
+(`OWNER_DECISIONS.md`, A.17). Срок является policy-константой, а не env-настройкой:
+отсутствующее, нулевое, некорректное, меньшее или большее значение настройки
+игнорируется, поэтому env override не может сократить, отключить или продлить
+срок без нового решения владельца. Purge удаляет только terminal
+`cancelled/expired/failed` candidates, у которых `terminal_at` старше 7 дней;
+`expires_at` и `updated_at` retention clock не являются. Удаление идёт под row
+lock, идемпотентно, пропускает current/published/audited versions, пишет audit
 `game.candidate_cleaned` и удаляет private runtime/assets только после
 commit. Concurrency-safe: повторный запуск ничего не удаляет.
 

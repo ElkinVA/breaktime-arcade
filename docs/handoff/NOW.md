@@ -2,6 +2,45 @@
 
 **Дата:** 2026-12-04
 
+## Minimum legal pages — implemented drafts 2026-12-04
+
+- **Status: IMPLEMENTED — DRAFT TEXTS AND OWNER/LEGAL APPROVAL PENDING;
+  LOCAL VERIFICATION GREEN; FINAL CI PENDING; NOT PRODUCTION READY.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`; start head
+  `cce1c5263d962dfc9187d984374d98277edfa822`; implementation
+  `15fd3224742aca2d96aa482768e81bb3bac03b35`.
+- Added EN draft Terms & Game Rules at `/en/legal/terms/` and Privacy Notice
+  with cookies at `/en/legal/privacy/`; legacy URLs localize with 302 instead
+  of 404. RU and other incomplete locales are redirected to EN, not presented
+  as ready; canonical/hreflang list only ready locales; draft pages are absent
+  from sitemaps.
+- Draft banner is visible. Production `manage.py check` and WSGI/ASGI startup
+  fail closed while `TERMS_VERSION`/`PRIVACY_VERSION` are draft/unapproved.
+  Registration and footer links are locale-aware; both consent checkboxes are
+  mandatory; acceptance stores the exact displayed versions and timestamp;
+  marketing stays separate.
+- Privacy inventory lists actual account, gameplay, moderation, security,
+  recovery/deletion, acceptance, IP-hash and cookie data with per-category
+  purposes/retention. Cookie table: `sessionid`, `csrftoken`,
+  `django_language`, `ba_theme`, `ba_anon`; no ads/tracking added.
+- Owner/legal inputs still missing: controller identity/address/contact/
+  representative, jurisdiction, effective date, version labels, processors,
+  game rights, moderation/acceptance retention and RU completeness. No legal
+  approval or Production Ready claim is made.
+- Candidate retention is now an immutable exactly-7-day policy from
+  `terminal_at`; env/settings overrides (missing, zero, invalid, shorter,
+  longer) are ignored; `GameImportDraft` remains unchanged.
+- Evidence: targeted legal/retention **69 passed**; legal E2E **5 passed**;
+  production runtime gate E2E **1 passed**; full fresh-DB **1739 passed,
+  21 skipped, 0 failed/errors, exit 0** (1760 collected); Ruff/mypy/check
+  clean; JS 47/47; production check and WSGI/ASGI startup fail closed on
+  drafts. Code and security reviews **ACCEPT** after fixes. Final CI run/SHA
+  are recorded in the package report and PR #11.
+- Next: independent verification of the final package and owner/legal
+  completion of the marked inputs. Do not merge, deploy or treat the drafts
+  as approved.
+
 ## Owner decisions and candidate retention — implemented 2026-12-04
 
 - **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE AND GITHUB
@@ -9,7 +48,10 @@
   ACCEPTANCE PENDING; not Production Ready.** Branch
   `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, start head
   `c9f1b6fc627f73b0977be8146fd63501f5fd7af5`; implementation SHA
-  `645217cdb4420552b01ea921dc79c828a7c5a850`; PR #11 Draft/open.
+  `645217cdb4420552b01ea921dc79c828a7c5a850`; docs SHA
+  `d57a2d2ccbd0e4cbf44c864308800569e0e7ef0d`; final package head
+  `cce1c5263d962dfc9187d984374d98277edfa822` (start of the legal package);
+  PR #11 Draft/open on base `infra/ARCADE-PRODUCTION-RUNTIME-001`.
 - Owner policy recorded in `OWNER_DECISIONS` A.17/F and master plan: four-game
   launch target, language/PB/SEO/legal policy, Live Room current rules,
   Part B post-launch deferral, backup targets, infrastructure still unselected.
@@ -22,11 +64,14 @@
   protected; private runtime/assets cleanup is after commit; `GameImportDraft`
   remains 7 days. Targeted regression 95 passed; full fresh-DB **1687 passed,
   21 skipped, 0 failed/errors, exit 0**; production module 86; Ruff 580;
-  mypy 422. Code/security delta reviews ACCEPT; CI run `47325517533` on
-  `d57a2d2` completed with all five jobs successful; full suite/SHA in the
+  mypy 422. Code/security delta reviews ACCEPT. CI run `47325517533` on
+  `d57a2d2` and final CI run `47327529310` on `cce1c52` each completed all
+  five jobs successfully. The 1687/21/0 figure belongs to the tested local
+  tree; the final PR head is `cce1c52`, not `d57a2d2`. Full evidence is in the
   package report and PR #11.
-- Next READY launch block: `ARCADE-LEGAL-MINIMUM-PAGES-001`; legal texts and
-  controller details remain owner/legal gates. Independent review required.
+- Next bounded package: `ARCADE-LEGAL-MINIMUM-PAGES-001` — implemented drafts
+  are recorded below; legal texts/controller details remain owner/legal gates.
+  Independent review required.
 
 ## Snapshot taxonomy delete protection — implemented 2026-12-04
 

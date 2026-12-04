@@ -16,8 +16,11 @@ snapshot-таксономии, но **не merged**, production deploy не вы
 AI HQ заморожен до приёмки сайта. Точные P0/P1 и следующий bounded launch-блок
 — ниже.
 
-**Date:** 2026-12-04. **Audited HEAD:** `c9f1b6fc627f73b0977be8146fd63501f5fd7af5`
-(Draft integration branch PR #11; **not merged into `main`**, `main` unchanged).
+**Date:** 2026-12-04. **Current package start HEAD:**
+`cce1c5263d962dfc9187d984374d98277edfa822` (Draft integration branch PR #11;
+**not merged into `main`**, `main` unchanged). **Last full website audit HEAD:**
+`c9f1b6fc627f73b0977be8146fd63501f5fd7af5`; the plan is being updated by
+`ARCADE-LEGAL-MINIMUM-PAGES-001`.
 **Normative basis:** BA-PLAT-4.2 (12.11.2026), BA-GAME-2.2, BA-SDK-1.1,
 BA-ENV-1.1. **Scope:** the public Breaktime Arcade website and its owner
 workflow. AI Headquarters expansion is explicitly out of scope until this plan
@@ -56,7 +59,7 @@ Readiness summary:
 | Security code | Strong deny-by-default/CSRF/CSP/2FA/ZIP isolation at code level | P1 hardening |
 | Backup/DR/monitoring | Owner targets approved: daily encrypted off-site, 30 days, RPO/RTO <=24 h; real target/restore/monitoring absent | P0 external |
 | Production deployment | Production compose/nginx template implemented and integration-tested on Draft PR #11; domains/TLS/proxy/email/monitoring/backup values absent | P0 external |
-| Final QA | Current Draft-PR evidence: full fresh DB 1675 passed/21 skipped and CI green; staging and browser release gate not run | P0/1 |
+| Final QA | Current legal-package evidence: full fresh DB 1739 passed/21 skipped/0 failed/exit 0; previous CI runs `47325517533` (d57a2d2) and `47327529310` (cce1c52) each all five jobs green; legal package CI pending; staging and browser release gate not run | P0/1 |
 
 ## 1. What is actually implemented
 
@@ -102,7 +105,7 @@ PARTIAL claim is treated as current without code.
 
 | ID | Gap / defect | Evidence | Owner or internal | Required acceptance |
 |---|---|---|---|---|
-| P0-LEGAL-001 | General CRM-managed `ContentPage` and `/<lang>/pages/<slug>/` already exist, but legal pages and the expected `/legal/*` routes are absent; registration/footer do not have working locale-aware legal links, and Terms/Privacy versions remain `"draft"`. The owner approved a minimum scope: combined concise Terms & Game Rules, separate Privacy Notice, cookies section inside Privacy, no separate Cookie Policy on launch. | `apps/content` ContentPage route/tests; `apps/accounts/templates/accounts/register.html`; live 404; OD-LEGAL-001 | **Owner/legal text + internal implementation** | Implement `ARCADE-LEGAL-MINIMUM-PAGES-001` only after approved texts/controller details; locale-aware links, legal URLs and E2E; no invented legal identity or tracking; legal review recorded. |
+| P0-LEGAL-001 | **Draft implementation complete in `ARCADE-LEGAL-MINIMUM-PAGES-001`:** EN draft Terms & Game Rules and Privacy Notice with cookies are served at `/en/legal/terms/` and `/en/legal/privacy/`; legacy URLs redirect; registration/footer links are locale-aware; acceptance versions come from the displayed settings; production `check`/WSGI/ASGI fail closed on draft versions. Controller identity, address, contact, jurisdiction, effective date, provider/safeguard details, game rights and RU completeness remain owner/legal inputs. | `apps/core/legal.py`, `apps/content/legal_views.py`, legal templates, tests, E2E; OD-LEGAL-001 | **Owner/legal approval remaining; internal draft implementation done** | Supply/approve the marked placeholders and version labels; do not claim legal approval or Production Ready before owner/legal sign-off; keep the production fail-closed gate. |
 | P0-PROD-001 | Production compose/Nginx templates and the real-stack runtime gate are implemented and tested on Draft PR #11 (not 0-byte), but production deployment is absent and owner domains/TLS/proxy CIDRs/hosting values are not selected. | PR #11 head `c9f1b6f`; integration report; OD-INFRA-001 | **Owner infrastructure facts + internal staging verification** | Supply/verify real domains, TLS/DNS, hosting, trusted proxies and server; run staging/production preflight; do not invent values. |
 | P0-BACKUP-001 | Owner approved daily encrypted off-site backups, 30-day retention, RPO/RTO <=24 h. Code for encryption/off-site/readiness exists on Draft PR #11, but real target/passphrase, restore drill and RPO/RTO evidence remain absent. | `apps/crm/services/backup.py`; R-078/R-081/R-082; OD-BACKUP-001 | **Owner target + restore drill; internal evidence** | Verify real off-site target, encrypted restore/restore-check and measured RPO/RTO; missing/stale backup must fail readiness. Targets are not evidence. |
 | P0-MON-001 | Monitoring/alerting is absent: `infra/monitoring/prometheus.yml` and `alerts.yml` are 0 bytes; Sentry is optional and DSN empty; throttle fail-open has no external alert. | file sizes; `config/settings/prod.py:39-47`; R-075 | **Owner destination + internal templates** | Metrics/alerts template, real destination configured by owner, fail-open alert tested; no claim before delivery. |
@@ -124,7 +127,7 @@ post-launch Part B; `Game.publish_at` must not be treated as an active scheduler
 | P1-LIVE-001 | Policy resolved by OD-LIVE-001: current implementation and throttling values, 5-minute forfeit/timeout and 120-second host claim/transfer are approved for the first release; no rate changes without confirmed user data. R-074 false 429s at 4+ full rooms/NAT and R-075 fail-open/proxy/alerting remain open until measurements and staging/production verification. | `ADR-LIVE-ROOM-001`; `RISK_REGISTER` R-074/R-075; OD-LIVE-001 |
 | P1-PROXY-001 | Default trusted-proxy networks include all RFC1918; a LAN/VPC peer could spoof XFF and evade IP buckets. Production must require explicit trusted proxies; prod topology remains blocked. | `config/settings/base.py:235-241`; security audit. |
 | P1-READYZ-001 | **Done for readiness semantics:** missing/stale backup now returns 503 when backup checking is enabled; the actual dev backup ran successfully and live `/readyz` is ready. Production off-site/encrypted target/restore remains P0. | `apps/core/health.py`; `tests/unit/test_quality_002.py`; live `/readyz`. |
-| P1-PAGES-001 | **Public route + sitemap implemented:** `ContentPage` has `/<lang>/pages/<slug>/` view, template, language fallback, canonical/hreflang and integration tests; published pages translated into a language are included in that language's sitemap (untranslated fallbacks are not indexed). General about/help content still needs owner/CRM data; legal versioning/pages remain P0. | `apps/content/views.py`, `urls.py`, `page.html`; `apps/core/sitemap.py`; `tests/integration/test_content_pages.py`, `test_seo_sitemap.py`. |
+| P1-PAGES-001 | **Public route + sitemap implemented:** `ContentPage` has `/<lang>/pages/<slug>/` view, template, language fallback, canonical/hreflang and integration tests; published pages translated into a language are included in that language's sitemap (untranslated fallbacks are not indexed). General about/help content still needs owner/CRM data; legal draft pages and the production version gate are implemented, with owner/legal approval still P0. | `apps/content/views.py`, `urls.py`, `page.html`; `apps/core/sitemap.py`; `tests/integration/test_content_pages.py`, `test_seo_sitemap.py`. |
 | P1-ANALYTICS-001 | CRM analytics aggregates existing records, but the spec's `AnalyticsEvent` raw event/partition/90-day retention pipeline is absent (`apps/analytics/models` empty, no migrations). Decide if internal analytics is launch-required and implement it safely. | §2.18; `apps/analytics`; CRM template exists. |
 | P1-A11Y-001 | Targeted accessibility E2E exists, not a formal WCAG 2.2 AA / EN 301 549 audit of public, account, CRM and game screens. | Spec §2.7; card report. |
 | P1-PERF-001 | Spec performance budgets (TTFB/LCP/INP/CLS, catalog HTML, S1–S4 on staging) were not measured on staging; only local/isolated evidence. | §2.7; staging absent. |
@@ -325,10 +328,13 @@ Resolved by the dated owner decision pack in `docs/decisions/OWNER_DECISIONS.md`
 2. **`ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001`** — this package:
    owner decisions recorded; terminal candidate retention 7 days implemented
    with explicit `terminal_at`; local tests/regressions and CI required.
-3. **Next bounded launch block — `ARCADE-LEGAL-MINIMUM-PAGES-001`:** implement
-   minimum Terms & Game Rules, Privacy Notice, cookies section, locale-aware
-   links from registration/footer, working legal URLs and E2E, after approved
-   texts/controller details are supplied. Do not invent legal content.
+3. **`ARCADE-LEGAL-MINIMUM-PAGES-001` — draft implementation complete:** the
+   EN draft legal routes, legacy localization, registration/footer links,
+   exact acceptance versions and production fail-closed gate are implemented
+   on the existing branch. Owner/legal controller identity, contact,
+   jurisdiction, effective date, provider/safeguard details, game rights and
+   any RU translation remain launch blockers; the draft banner stays visible
+   until approval.
 4. **Then external gates:** production/staging topology, email/Sentry,
    backup target/restore drill, monitoring, and final staging/browser gate.
    P0-SCHEDULE/Part B remains post-launch.
@@ -336,18 +342,20 @@ Resolved by the dated owner decision pack in `docs/decisions/OWNER_DECISIONS.md`
    re-open completed throttle-hardening tasks; their evidence remains valid but
    they do not advance website completion.
 
-## 6. Next READY launch task
+## 6. Next bounded task
 
-**Next READY: `ARCADE-LEGAL-MINIMUM-PAGES-001` — minimum legal pages.**
+**Current bounded package: `ARCADE-LEGAL-MINIMUM-PAGES-001` — implemented
+drafts.**
 
-- Scope: concise combined Terms & Game Rules, separate Privacy Notice with a
-  cookies section, locale-aware links from registration and footer, working
-  legal URLs and E2E; no separate Cookie Policy on launch, no ads/third-party
-  behavioural tracking, no invented controller/provider/domain values.
-- Gate: approved texts, effective dates, controller identity/details and legal
-  reviewer are owner/legal inputs and remain launch blockers.
-- Do not implement legal pages in this package; only this plan/backlog
-  placement is approved here.
+- Scope delivered: concise combined Terms & Game Rules, separate Privacy
+  Notice with a cookies section, locale-aware links from registration and
+  footer, working legal URLs/legacy redirects and E2E; no separate Cookie
+  Policy, no ads/third-party behavioural tracking, no invented
+  controller/provider/domain values.
+- Gate: approved texts, effective dates, controller identity/details and
+  legal reviewer remain owner/legal inputs and launch blockers. The
+  production gate is intentionally fail-closed, so a deployment cannot treat
+  the draft as final.
 - Subsequent safe queue: PB hidden-result verification, SEO implementation
   verification, accessibility/staging evidence, then production/backup/email/
   monitoring gates. Part B scheduled publish remains post-launch.

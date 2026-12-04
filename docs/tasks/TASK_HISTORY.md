@@ -1,10 +1,11 @@
 # TASK_HISTORY — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-04 (owner launch decisions and candidate
-retention; earlier: snapshot taxonomy protection, production runtime gate,
-published-game draft isolation review fixes; Live Room throttling residuals and
-WSL autonomy-unit diagnosis; CRM/accounts browser E2E, player start-error i18n,
-email reset race, trusted sandbox).
+**Дата актуализации:** 2026-12-04 (minimum legal draft pages and immutable
+candidate retention; earlier: owner launch decisions, snapshot taxonomy
+protection, production runtime gate, published-game draft isolation review
+fixes; Live Room throttling residuals and WSL autonomy-unit diagnosis;
+CRM/accounts browser E2E, player start-error i18n, email reset race, trusted
+sandbox).
 Хронология подтверждённых работ и аудитов. Запись не является приёмкой.
 Точные даты ранних работ в постоянных файлах не зафиксированы; ниже указано
 «дата не зафиксирована», а не выдуманная дата. Статусы: `COMPLETED`,
@@ -12,6 +13,38 @@ email reset race, trusted sandbox).
 `NOT_ACCEPTED`.
 
 ## 1. Записи работ
+
+### ARCADE-LEGAL-MINIMUM-PAGES-001 — minimum legal pages (drafts)
+
+- **ID:** `ARCADE-LEGAL-MINIMUM-PAGES-001`.
+- **Статус:** **IMPLEMENTED — DRAFT TEXTS AND OWNER/LEGAL APPROVAL PENDING;
+  LOCAL VERIFICATION GREEN; FINAL CI PENDING; NOT PRODUCTION READY**
+  (2026-12-04).
+- **Основание:** task on PR #11; exact start
+  `cce1c5263d962dfc9187d984374d98277edfa822`; owner decision
+  `OD-LEGAL-001` (combined Terms & Game Rules, separate Privacy Notice with
+  cookies, no separate Cookie Policy).
+- **Результат:** EN draft legal routes, legacy localization redirects,
+  registration/footer links, mandatory consent, exact version persistence,
+  draft banner, noindex/sitemap exclusion for drafts, production
+  `check`/WSGI/ASGI fail-closed gate, and immutable exact-7-day candidate
+  retention. Owner/legal identity, contact, jurisdiction, effective date,
+  processors, game rights, moderation/acceptance retention and RU completeness
+  remain explicit placeholders.
+- **Проверки:** targeted legal/retention tests **69 passed**; legal browser
+  E2E **5 passed**; production runtime gate E2E **1 passed**; Ruff/mypy/Django
+  check clean; JS 47/47; production `check --deploy` with drafts fails
+  `core.E001`/`E002`; WSGI/ASGI startup with drafts raises
+  `ImproperlyConfigured`, approved versions succeed; full fresh-DB
+  **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected).
+  Final CI/SHA: see package report. Code and security reviews **ACCEPT**
+  after fixes.
+- **Commit:** implementation `15fd3224742aca2d96aa482768e81bb3bac03b35`;
+  docs/final SHAs in the report and PR #11.
+- **Отчёт:** `docs/foundation/ARCADE-LEGAL-MINIMUM-PAGES-001_REPORT.md`.
+- **Границы:** no legal approval, no Production Ready claim, no production
+  deploy/merge/force-push; PR #11 remains Draft/open on its existing base;
+  no ads/tracking, invented legal data or paid services.
 
 ### ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001 — owner policy + retention
 
@@ -35,10 +68,14 @@ email reset race, trusted sandbox).
   subset **25 passed**; pipeline/retention/snapshot/runtime/draft subset
   **95 passed**; full fresh-DB **1687 passed, 21 skipped, 0 failed/errors,
   exit 0**; production runtime module 86; Ruff 580; mypy 422; production
-  check and migration plans clean; CI run `47325517533` on `d57a2d2` — all
-  five jobs success.
+  check and migration plans clean. CI run `47325517533` on the docs tree
+  `d57a2d2ccbd0e4cbf44c864308800569e0e7ef0d` and final CI run `47327529310`
+  on final head `cce1c5263d962dfc9187d984374d98277edfa822` — each all five
+  jobs success. The 1687/21/0 local count is not attributed to the docs-only
+  SHA.
 - **Commit:** implementation `645217cdb4420552b01ea921dc79c828a7c5a850`; docs
-  `d57a2d2ccbd0e4cbf44c864308800569e0e7ef0d` (CI addendum follows).
+  `d57a2d2ccbd0e4cbf44c864308800569e0e7ef0d`; final head
+  `cce1c5263d962dfc9187d984374d98277edfa822`.
 - **Отчёт:**
   `docs/foundation/ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001_REPORT.md`.
 - **Независимая проверка:** code-reviewer initial reject based on a Python

@@ -1,10 +1,54 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-04 (owner launch decisions and candidate
-retention; earlier: snapshot taxonomy delete protection, production runtime
-gate integration, production stack integration fixes, failed release recovery,
-production runtime foundation, published-game draft isolation; not Production
-Ready).
+**Дата актуализации:** 2026-12-04 (minimum legal draft pages and immutable
+candidate retention; earlier: owner launch decisions, snapshot taxonomy delete
+protection, production runtime gate integration, production stack integration
+fixes, failed release recovery, production runtime foundation, published-game
+draft isolation; not Production Ready).
+
+## 0.0zz. Minimum legal pages — implemented drafts 2026-12-04
+
+- **Status: IMPLEMENTED — DRAFT TEXTS AND OWNER/LEGAL APPROVAL PENDING;
+  LOCAL VERIFICATION GREEN; FINAL CI PENDING; NOT PRODUCTION READY.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
+  `cce1c5263d962dfc9187d984374d98277edfa822`; implementation
+  `15fd3224742aca2d96aa482768e81bb3bac03b35`.
+- Public EN drafts: `/en/legal/terms/` (combined Terms & Game Rules) and
+  `/en/legal/privacy/` (Privacy Notice with cookies section). Legacy
+  `/legal/terms/` and `/legal/privacy/` return 302 to a ready locale; RU/DE/
+  NL/FR/ES are not advertised as legal-ready and redirect to EN. Canonical/
+  hreflang list ready locales only; draft legal pages are absent from sitemaps.
+- Visible “Draft — pending owner/legal approval” banner while versions are
+  draft. Registration and footer links are locale-aware; both consent
+  checkboxes are mandatory; the exact displayed `TERMS_VERSION`/
+  `PRIVACY_VERSION` values are stored with `accepted_at`; marketing remains
+  separate and optional. Historical acceptance rows are not rewritten.
+- Production fail-closed gate: `manage.py check` returns `core.E001`/`E002`,
+  and WSGI/ASGI startup raises `ImproperlyConfigured` while versions are
+  draft/unapproved. Staging disables enforcement for draft preview with
+  `BA_NOINDEX`.
+- Privacy inventory covers account/login, password hash, optional email,
+  profile/theme/language, sessions/results/leaderboards, ratings/moderation,
+  security events, recovery/deletion tokens, acceptance records, IP-derived
+  hashes, rate-limit counters and encrypted backups. Cookie table lists
+  `sessionid`, `csrftoken`, `django_language`, `ba_theme`, `ba_anon`; no
+  advertising/analytics/third-party behavioural tracking was added.
+- Owner/legal inputs remain blank/gated: controller identity/address/contact/
+  representative, jurisdiction, effective date, version labels,
+  liability/legal bases/transfer safeguards, processors, game rights,
+  moderation/acceptance retention and RU completeness. No legal approval or
+  Production Ready claim is made.
+- Retention policy fixed at exactly 7 days from `terminal_at`; settings/env
+  values (missing, zero, invalid, shorter, longer) are ignored; `GameImportDraft`
+  is unchanged.
+- Evidence: targeted legal/retention **69 passed**; legal browser E2E
+  **5 passed**; production runtime gate E2E **1 passed**; full fresh-DB
+  **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected);
+  Ruff/format clean; mypy 425 files; JS 47/47; Django check clean; production
+  `check --deploy` and WSGI/ASGI startup fail closed on drafts. Code and
+  security reviews **ACCEPT** after fixes. Final CI run/SHA are recorded in
+  the package report and PR #11.
 
 ## 0.0zy. Owner decisions and candidate retention — implemented 2026-12-04
 
@@ -13,7 +57,10 @@ Ready).
   ACCEPTANCE PENDING; not Production Ready.** Branch
   `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open;
   start head `c9f1b6fc627f73b0977be8146fd63501f5fd7af5`; implementation SHA
-  `645217cdb4420552b01ea921dc79c828a7c5a850`.
+  `645217cdb4420552b01ea921dc79c828a7c5a850`; docs SHA
+  `d57a2d2ccbd0e4cbf44c864308800569e0e7ef0d`; final package head
+  `cce1c5263d962dfc9187d984374d98277edfa822` (start of
+  `ARCADE-LEGAL-MINIMUM-PAGES-001`).
 - Owner decisions A.17/F recorded: four-game launch target, EN fallback and
   manual language switch, current Live Room rates/5-min forfeit/120-s claim,
   Part B post-launch deferral, public-only PB/hidden owner-private rule, SEO
@@ -30,10 +77,13 @@ Ready).
   separate 7-day retention.
 - Targeted retention/snapshot/pipeline regression: **95 passed**; full
   fresh-DB **1687 passed, 21 skipped, 0 failed/errors, exit 0**; production
-  module 86; Ruff 580; mypy 422. Code/security delta reviews ACCEPT; CI run
-  `47325517533` on `d57a2d2` all five jobs successful; full suite/SHA in the
-  package report and PR #11.
-- Next READY launch block: `ARCADE-LEGAL-MINIMUM-PAGES-001`; external
+  module 86; Ruff 580; mypy 422. Code/security delta reviews ACCEPT. CI run
+  `47325517533` on the docs tree `d57a2d2` and final CI run `47327529310` on
+  `cce1c52` each completed all five jobs successfully. The 1687/21/0 figure
+  belongs to the tested local tree; the final PR head is `cce1c52`. Full
+  evidence is in the package report and PR #11.
+- Next bounded package: `ARCADE-LEGAL-MINIMUM-PAGES-001` (implemented drafts;
+  owner/legal approval still gates production); external
   production/staging/backup/email/monitoring gates remain open.
 
 ## 0.0zx. Snapshot taxonomy delete protection — implemented 2026-12-04
@@ -352,7 +402,9 @@ Ready).
 - Source-permission regression test added; missing/stale backup now fails
   readiness when backup checking is enabled. Public static content route
   `/<lang>/pages/<slug>/` and language-specific sitemap entries implemented
-  with tests; legal/static content and legal versioning remain P0.
+  with tests. Legal draft pages and the production fail-closed version gate
+  are now implemented in `ARCADE-LEGAL-MINIMUM-PAGES-001`; owner/legal
+  approval of texts and real deployment remain P0.
 - Current-HEAD full fresh-DB gate: **1487 passed, 21 skipped, 1 warning,
   exit 0, 1228.19 s**. The reuse-db gate still has two false card failures
   from missing `i18n.0021` seed data; that is a P2 test-infrastructure

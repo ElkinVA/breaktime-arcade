@@ -95,13 +95,18 @@ plan is clean on the integration database.
 ## 7. SHA and final status
 
 - Implementation SHA: `645217cdb4420552b01ea921dc79c828a7c5a850`.
-- Docs/CI-record SHA: `d57a2d2ccbd0e4cbf44c864308800569e0e7ef0d`.
-- GitHub Actions run `47325517533` on `d57a2d2`: **quality, django-next,
-  frontend, e2e and image all completed successfully**
-  (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47325517533`).
-- This documentation addendum is the subsequent branch tip; the final PR head
-  is shown on PR #11. No merge, force-push, retarget, deployment or `main`
-  change was performed.
+- Docs SHA: `d57a2d2ccbd0e4cbf44c864308800569e0e7ef0d`.
+- Final package head: `cce1c5263d962dfc9187d984374d98277edfa822` (the start of
+  `ARCADE-LEGAL-MINIMUM-PAGES-001`).
+- GitHub Actions run `47325517533` on `d57a2d2` and run `47327529310` on
+  `cce1c52`: **quality, django-next, frontend, e2e and image all completed
+  successfully** for each
+  (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47325517533`,
+  `https://github.com/ElkinVA/breaktime-arcade/actions/runs/47327529310`).
+- The local full-suite figure **1687 passed / 21 skipped / 0 failed, exit 0**
+  belongs to the tested implementation/docs tree. It is not a claim that the
+  docs-only or final SHA executed 1687 tests; CI is the per-SHA evidence.
+- No merge, force-push, retarget, deployment or `main` change was performed.
 - R-087 policy closed for retention; R-092 legacy timestamp and R-093 orphan
   cleanup are documented residuals. R-074/R-075, R-083 and external production
   gates remain open.
