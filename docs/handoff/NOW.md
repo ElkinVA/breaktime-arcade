@@ -26,7 +26,8 @@
   passed, 21 skipped, 0 failed/errors, exit 0**. Production module 86 passed;
   Ruff 579 files; mypy 422; JS 47/47. Implementation SHA
   `bb926b1df03f33f71f8015ea6772f428358d82a1`; CI evidence and the final PR
-  head are in the integration report/PR #11.
+  head are in the integration report/PR #11. Actions run `47264025980` on
+  `2bbabc3` completed with all five jobs successful.
 - R-083 partially closed: real gate path and automated E2E proven; error_log
   residual and staging/production deployment remain. Part B not implemented.
 - Next: independent review and owner acceptance; no next task chosen.

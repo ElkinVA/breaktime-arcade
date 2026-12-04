@@ -26,7 +26,8 @@ foundation, published-game draft isolation; not Production Ready).
   21 skipped, 0 failed/errors, exit 0**; automated E2E **1 passed, exit 0**;
   Ruff 579 files; mypy 422; JS 47/47. Implementation SHA
   `bb926b1df03f33f71f8015ea6772f428358d82a1`; final CI/SHA are in the
-  integration report and PR #11.
+  integration report and PR #11. Actions run `47264025980` on `2bbabc3`:
+  all five jobs successful.
 
 ## 0.0zr. Production runtime foundation — implemented 2026-12-02
 

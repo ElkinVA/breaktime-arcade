@@ -159,8 +159,11 @@ a non-200 response and never serves a runtime.
 - JS: 47/47, `check:js` and `test:js` pass (JS files unchanged by this task).
 - `nginx -t` on the rendered production config: success (also covered by the
   production runtime module).
-- GitHub Actions on the final integration SHA: **PENDING** (recorded in
-  section 10 after push).
+- GitHub Actions run `47264025980` on head `2bbabc30314a01eb73788642c1d851d4bf9f70ff`:
+  **quality, django-next, frontend, e2e and image all completed successfully**
+  (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47264025980`).
+  This docs-only follow-up records that result; the exact final PR head is
+  shown on PR #11.
 
 ## 9. Residual risks / limitations
 
@@ -182,10 +185,11 @@ a non-200 response and never serves a runtime.
 - Start SHA: `4afb67a40730fe0e4cb6509ca4671c67e08fb105`.
 - Final implementation SHA: `bb926b1df03f33f71f8015ea6772f428358d82a1`
   (Redis timeout/middleware bypass/unit tests/automated E2E).
-- The documentation update containing this report is the subsequent branch
-  tip; the authoritative final PR head and its Actions run are shown on
-  PR #11. No merge, force-push, retarget, deployment or `main` change was
-  performed.
+- Verified CI head: `2bbabc30314a01eb73788642c1d851d4bf9f70ff`; Actions run
+  `47264025980` completed with quality, django-next, frontend, e2e and image
+  all successful. This documentation addendum is the subsequent branch tip;
+  the authoritative final PR head is shown on PR #11. No merge, force-push,
+  retarget, deployment or `main` change was performed.
 - Local regression on the implementation SHA: full fresh-DB **1670 passed,
   21 skipped, 0 failed/errors, exit 0**; automated E2E **1 passed, exit 0**;
   production runtime module **86 passed**; Ruff 579 files; mypy 422; JS 47/47;
