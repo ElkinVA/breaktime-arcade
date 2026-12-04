@@ -6,7 +6,10 @@ retention and owns the private runtime/asset staging for one GameVersion.
 
 from __future__ import annotations
 
+from typing import Any
+
 from django.db import models
+from django.utils import timezone
 
 from apps.core.fields import UUID7
 from apps.core.ids import uuid7
@@ -32,6 +35,7 @@ class GameVersionCandidate(models.Model):
         (STATUS_PUBLISHED, "Опубликован"),
     ]
     OPEN_STATUSES = (STATUS_UPLOADED, STATUS_VALIDATED, STATUS_READY)
+    TERMINAL_STATUSES = (STATUS_CANCELLED, STATUS_EXPIRED, STATUS_FAILED)
 
     id = models.UUIDField(primary_key=True, default=uuid7, db_default=UUID7(), editable=False)
     game = models.ForeignKey(
@@ -76,6 +80,9 @@ class GameVersionCandidate(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     expires_at = models.DateTimeField(null=True, blank=True)
+    # The retention clock starts only when the candidate reaches a terminal
+    # state. ``updated_at`` is mutable and must not be used for retention.
+    terminal_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
     class Meta:
         db_table = "pipeline_game_version_candidate"
@@ -93,3 +100,19 @@ class GameVersionCandidate(models.Model):
 
     def __str__(self) -> str:
         return f"{self.game_id} {self.status} {str(self.id)[:8]}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Stamp terminal transitions and clear stale stamps on reopen."""
+        if self.status in self.TERMINAL_STATUSES and self.terminal_at is None:
+            self.terminal_at = timezone.now()
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None and "terminal_at" not in update_fields:
+                kwargs["update_fields"] = [*update_fields, "terminal_at"]
+        elif self.status not in self.TERMINAL_STATUSES and self.terminal_at is not None:
+            # A reopened candidate must receive a fresh clock if it becomes
+            # terminal again; never inherit the previous episode's timestamp.
+            self.terminal_at = None
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None and "terminal_at" not in update_fields:
+                kwargs["update_fields"] = [*update_fields, "terminal_at"]
+        super().save(*args, **kwargs)

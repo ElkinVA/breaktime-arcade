@@ -515,9 +515,10 @@ ZIP_ARTIFACTS_ROOT = Path(env("ZIP_ARTIFACTS_ROOT", "/var/ba/zip/artifacts"))
 ZIP_JOB_DEADLINE_SECONDS = env_int("ZIP_JOB_DEADLINE_SECONDS", 50)
 ZIP_JOB_STALE_SECONDS = env_int("ZIP_JOB_STALE_SECONDS", 600)
 ZIP_RUNTIME_ORPHAN_TTL_SECONDS = env_int("ZIP_RUNTIME_ORPHAN_TTL_SECONDS", 60 * 60 * 24)
-# No normative candidate term exists yet. 0 keeps cleanup disabled/fail-safe
-# until the owner records a retention decision.
-CANDIDATE_RETENTION_DAYS = env_int("CANDIDATE_RETENTION_DAYS", 0)
+# Owner-approved: terminal non-published candidates and private artifacts are
+# retained for 7 days from the terminal transition. Missing/zero configuration
+# must not silently disable cleanup; the service falls back to this policy.
+CANDIDATE_RETENTION_DAYS = env_int("CANDIDATE_RETENTION_DAYS", 7)
 ZIP_STAGING_TTL_SECONDS = env_int("ZIP_STAGING_TTL_SECONDS", 60 * 60)
 ZIP_COMPLETED_TTL_SECONDS = env_int("ZIP_COMPLETED_TTL_SECONDS", 60 * 60 * 24)
 ZIP_DISK_RESERVE_BYTES = env_int("ZIP_DISK_RESERVE_BYTES", 150 * 1024 * 1024)

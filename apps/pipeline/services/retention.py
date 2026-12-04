@@ -6,9 +6,12 @@ the per-model deletion report rather than the overall total. The strict
 ``updated_at`` cutoff makes the purge idempotent under at-least-once delivery
 (R-036): a rerun deletes nothing.
 
-Candidate retention has no normative term in BA-PLAT-4.2 Appendix D yet.
-``CANDIDATE_RETENTION_DAYS`` therefore defaults to 0 (disabled/fail-safe); an
-owner decision must set a concrete value before this purge is active.
+Candidate retention follows the owner-approved policy: a terminal
+``cancelled``/``expired``/``failed`` candidate is retained for seven days
+from its terminal transition. The retention clock is ``terminal_at``, not the
+mutable ``updated_at`` or the unrelated lifecycle field ``expires_at``.
+Legacy terminal rows without ``terminal_at`` are left untouched until a
+proven timestamp is available; they are never deleted early.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q, QuerySet
+from django.db.models import ProtectedError, QuerySet
 from django.utils import timezone
 
 from apps.pipeline.models import GameImportDraft, GameVersionCandidate
@@ -30,6 +33,7 @@ from apps.pipeline.models import GameImportDraft, GameVersionCandidate
 logger = logging.getLogger(__name__)
 
 GAME_IMPORT_DRAFT_RETENTION_DAYS = 7
+CANDIDATE_RETENTION_DAYS_DEFAULT = 7
 
 
 def _now(value: datetime | None) -> datetime:
@@ -81,109 +85,115 @@ def _cleanup_asset_file(path: str, root: Path) -> None:
 
 
 def _candidate_retention_days() -> int:
+    raw = getattr(settings, "CANDIDATE_RETENTION_DAYS", CANDIDATE_RETENTION_DAYS_DEFAULT)
     try:
-        return max(0, int(getattr(settings, "CANDIDATE_RETENTION_DAYS", 0)))
-    except TypeError, ValueError:
-        return 0
+        days = int(raw)
+    except TypeError:
+        return CANDIDATE_RETENTION_DAYS_DEFAULT
+    except ValueError:
+        return CANDIDATE_RETENTION_DAYS_DEFAULT
+    return days if days > 0 else CANDIDATE_RETENTION_DAYS_DEFAULT
 
 
 def purge_expired_candidates(*, now: datetime | None = None) -> int:
-    """Remove terminal non-published candidates when an owner term is configured.
+    """Remove terminal non-published candidates after seven terminal days.
 
     Published versions and their runtime/snapshot data are never candidates in
-    a terminal cleanup state and are additionally guarded below. The operation
+    a terminal cleanup state and are additionally guarded below. A missing
+    ``terminal_at`` is treated as not proven and is not deleted. The operation
     is idempotent and row-locked, so concurrent cleanup runs are safe.
     """
     days = _candidate_retention_days()
-    if days <= 0:
-        return 0
-    timestamp = _now(now)
-    cutoff = timestamp - timedelta(days=days)
+    cutoff = _now(now) - timedelta(days=days)
     candidates = GameVersionCandidate.objects.filter(
-        status__in=[
-            GameVersionCandidate.STATUS_CANCELLED,
-            GameVersionCandidate.STATUS_EXPIRED,
-            GameVersionCandidate.STATUS_FAILED,
-        ]
-    ).filter(Q(expires_at__lt=timestamp) | Q(expires_at__isnull=True, updated_at__lt=cutoff))
+        status__in=GameVersionCandidate.TERMINAL_STATUSES,
+        terminal_at__isnull=False,
+        terminal_at__lte=cutoff,
+    )
     candidate_ids = list(candidates.values_list("id", flat=True))
     removed = 0
     for candidate_id in candidate_ids:
-        with transaction.atomic():
-            candidate = (
-                GameVersionCandidate.objects.select_for_update().filter(pk=candidate_id).first()
-            )
-            if candidate is None or candidate.status not in {
-                GameVersionCandidate.STATUS_CANCELLED,
-                GameVersionCandidate.STATUS_EXPIRED,
-                GameVersionCandidate.STATUS_FAILED,
-            }:
-                continue
-            expires = candidate.expires_at
-            if expires is not None and expires >= timestamp:
-                continue
-            if expires is None and candidate.updated_at >= cutoff:
-                continue
-            version = candidate.version
-            if version is not None:
-                if version.current_for_games.exists():
+        try:
+            with transaction.atomic():
+                candidate = (
+                    GameVersionCandidate.objects.select_for_update().filter(pk=candidate_id).first()
+                )
+                if (
+                    candidate is None
+                    or candidate.status not in GameVersionCandidate.TERMINAL_STATUSES
+                    or candidate.terminal_at is None
+                    or candidate.terminal_at > cutoff
+                ):
                     continue
+                version = candidate.version
+                if version is not None:
+                    if version.current_for_games.exists():
+                        continue
+                    from apps.crm.models import AdminAuditLog
+
+                    if AdminAuditLog.objects.filter(
+                        action__in=[
+                            AdminAuditLog.ACTION_GAME_PUBLISHED,
+                            AdminAuditLog.ACTION_GAME_ROLLED_BACK,
+                        ],
+                        after_data__current_version_id=str(version.pk),
+                    ).exists():
+                        continue
+                candidate_status = candidate.status
+                candidate_id_str = str(candidate.pk)
+                game_id = candidate.game_id
+                version_id = str(candidate.version_id) if candidate.version_id else None
+                private_runtime = candidate.private_runtime_path
+                asset_files = []
+                if version is not None:
+                    asset_files = [
+                        str(asset.file.path) for asset in version.catalog_assets.all() if asset.file
+                    ]
+                candidate.delete()
+                if version is not None:
+                    version.delete()
                 from apps.crm.models import AdminAuditLog
+                from apps.crm.services.audit import record_audit
 
-                if AdminAuditLog.objects.filter(
-                    action__in=[
-                        AdminAuditLog.ACTION_GAME_PUBLISHED,
-                        AdminAuditLog.ACTION_GAME_ROLLED_BACK,
-                    ],
-                    after_data__current_version_id=str(version.pk),
-                ).exists():
-                    continue
-            candidate_status = candidate.status
-            candidate_id_str = str(candidate.pk)
-            game_id = candidate.game_id
-            version_id = str(candidate.version_id) if candidate.version_id else None
-            private_runtime = candidate.private_runtime_path
-            asset_files = []
-            if version is not None:
-                asset_files = [
-                    str(asset.file.path) for asset in version.catalog_assets.all() if asset.file
-                ]
-            candidate.delete()
-            if version is not None:
-                version.delete()
-            from apps.crm.models import AdminAuditLog
-            from apps.crm.services.audit import record_audit
-
-            record_audit(
-                actor=None,
-                action=AdminAuditLog.ACTION_GAME_CANDIDATE_CLEANED,
-                object_type="game",
-                object_id=game_id,
-                before={
-                    "candidate_id": candidate_id_str,
-                    "version_id": version_id,
-                    "status": candidate_status,
-                },
-                after={"candidate_id": candidate_id_str, "status": "deleted"},
-                ip=None,
+                record_audit(
+                    actor=None,
+                    action=AdminAuditLog.ACTION_GAME_CANDIDATE_CLEANED,
+                    object_type="game",
+                    object_id=game_id,
+                    before={
+                        "candidate_id": candidate_id_str,
+                        "version_id": version_id,
+                        "status": candidate_status,
+                    },
+                    after={"candidate_id": candidate_id_str, "status": "deleted"},
+                    ip=None,
+                )
+                removed += 1
+                if private_runtime:
+                    transaction.on_commit(
+                        functools.partial(
+                            _remove_private_tree,
+                            Path(private_runtime),
+                            Path(settings.ZIP_CANDIDATE_RUNTIME_ROOT),
+                        )
+                    )
+                for asset_path in asset_files:
+                    transaction.on_commit(
+                        functools.partial(
+                            _cleanup_asset_file,
+                            asset_path,
+                            Path(settings.ZIP_CANDIDATE_ASSET_ROOT),
+                        )
+                    )
+        except ProtectedError:
+            # One legacy version with protected gameplay/room references must
+            # not wedge cleanup for every later candidate. The transaction is
+            # rolled back, so the candidate remains and is retried later.
+            logger.warning(
+                "pipeline.candidate_cleanup_protected",
+                extra={"candidate_id": str(candidate_id)},
             )
-            removed += 1
-            if private_runtime:
-                transaction.on_commit(
-                    functools.partial(
-                        _remove_private_tree,
-                        Path(private_runtime),
-                        Path(settings.ZIP_CANDIDATE_RUNTIME_ROOT),
-                    )
-                )
-            for asset_path in asset_files:
-                transaction.on_commit(
-                    functools.partial(
-                        _cleanup_asset_file,
-                        asset_path,
-                        Path(settings.ZIP_CANDIDATE_ASSET_ROOT),
-                    )
-                )
+            continue
     return removed
 
 

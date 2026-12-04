@@ -255,6 +255,7 @@ def test_candidate_retention_still_removes_expired_snapshot_and_assets(
 
     GameVersionCandidate.objects.filter(pk=candidate.pk).update(
         status=GameVersionCandidate.STATUS_CANCELLED,
+        terminal_at=timezone.now() - timedelta(days=10),
         updated_at=timezone.now() - timedelta(days=10),
     )
 

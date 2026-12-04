@@ -816,6 +816,8 @@ def decide_conflict(
     with transaction.atomic():
         locked = GameVersionCandidate.objects.select_for_update().get(pk=candidate.pk)
         previous_status = locked.status
+        if previous_status not in GameVersionCandidate.OPEN_STATUSES:
+            raise SnapshotError("V_CANDIDATE_NOT_OPEN")
         conflicts = locked.gate_snapshot.get("conflicts", []) if locked.gate_snapshot else []
         if key not in conflict_keys(conflicts):
             raise SnapshotError("V_CANDIDATE_CONFLICT_UNKNOWN")
@@ -872,7 +874,8 @@ def cancel_candidate(
             raise SnapshotError("V_CANDIDATE_NOT_OPEN")
         previous = locked.status
         locked.status = GameVersionCandidate.STATUS_CANCELLED
-        locked.save(update_fields=["status", "updated_at"])
+        locked.terminal_at = timezone.now()
+        locked.save(update_fields=["status", "terminal_at", "updated_at"])
         from apps.crm.models import AdminAuditLog
         from apps.crm.services.audit import record_audit
 
