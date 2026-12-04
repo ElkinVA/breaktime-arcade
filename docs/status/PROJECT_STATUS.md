@@ -1,10 +1,43 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-04 (minimum legal draft pages and immutable
-candidate retention; earlier: owner launch decisions, snapshot taxonomy delete
-protection, production runtime gate integration, production stack integration
-fixes, failed release recovery, production runtime foundation, published-game
-draft isolation; not Production Ready).
+**Дата актуализации:** 2026-12-04 (legal closeout, owner input register and
+factual cookie inventory; earlier: minimum legal draft pages, owner launch
+decisions, snapshot taxonomy delete protection, production runtime gate
+integration, production stack integration fixes, failed release recovery,
+production runtime foundation, published-game draft isolation; not Production
+Ready).
+
+## 0.0zzz. Legal closeout and owner input register — implemented 2026-12-04
+
+- **Status: IMPLEMENTED — COOKIE INVENTORY CORRECTED; OWNER/LEGAL INPUTS STILL
+  NOT PROVIDED; LOCAL VERIFICATION GREEN; FINAL CI PENDING; NOT PRODUCTION
+  READY.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
+  `601662e9f9711f20ba50cf719a620a9a6b99ccf7` (final legal package head);
+  implementation `191bc6b75514526f04f94a2feb3d77ef21c20ee1`; docs/final SHAs
+  are recorded in the closeout report.
+- Factual cookie inventory: `django_language` is **not** set by the legal pages
+  or URL language switcher. It is set only by `game_play()` in
+  `apps/catalog/views.py` as a session cookie (`max_age=None`), Path=/, Secure
+  on HTTPS, SameSite=Lax, for the unprefixed game session API. Browser E2E now
+  verifies the actual cookie context and `Set-Cookie` behavior; the Privacy
+  Notice row was corrected. No new language endpoint/cookie setter was added.
+- `docs/decisions/LEGAL_AND_INFRA_OWNER_INPUTS.md` created: all controller,
+  legal-text, version, provider, game-right, R-095 retention and
+  infrastructure fields are explicitly `NOT PROVIDED`; no invented values.
+- R-094 remains **OPEN** (owner/legal approval and placeholders); R-095 remains
+  **OPEN** (acceptance-record retention after anonymisation). The production
+  gate checks draft markers and a strict label shape, but a syntactically valid
+  label is not proof of legal approval.
+- Historical evidence preserved separately: previous legal package start
+  `cce1c52`, implementation `15fd322`, docs `7385d19`; previous full suites
+  1675/21, 1687/21 and 1739/21; old CI runs remain historical points.
+- Evidence: targeted legal/retention **69 passed**; legal browser E2E
+  **7 passed** including actual cookie/Set-Cookie assertions; full fresh-DB
+  **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected). CI
+  and final SHAs are recorded in the closeout report and final handoff. No
+  legal approval, merge or deploy.
 
 ## 0.0zz. Minimum legal pages — implemented drafts 2026-12-04
 
@@ -13,7 +46,8 @@ draft isolation; not Production Ready).
   `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
   `cce1c5263d962dfc9187d984374d98277edfa822`; implementation
-  `15fd3224742aca2d96aa482768e81bb3bac03b35`.
+  `15fd3224742aca2d96aa482768e81bb3bac03b35`; docs `7385d19`; final legal
+  package head `601662e`.
 - Public EN drafts: `/en/legal/terms/` (combined Terms & Game Rules) and
   `/en/legal/privacy/` (Privacy Notice with cookies section). Legacy
   `/legal/terms/` and `/legal/privacy/` return 302 to a ready locale; RU/DE/
@@ -32,8 +66,9 @@ draft isolation; not Production Ready).
   profile/theme/language, sessions/results/leaderboards, ratings/moderation,
   security events, recovery/deletion tokens, acceptance records, IP-derived
   hashes, rate-limit counters and encrypted backups. Cookie table lists
-  `sessionid`, `csrftoken`, `django_language`, `ba_theme`, `ba_anon`; no
-  advertising/analytics/third-party behavioural tracking was added.
+  `sessionid`, `csrftoken`, `django_language`, `ba_theme`, `ba_anon`;
+  `django_language` is set only by the game play view as a session cookie
+  (see the closeout section). No advertising/tracking cookies were added.
 - Owner/legal inputs remain blank/gated: controller identity/address/contact/
   representative, jurisdiction, effective date, version labels,
   liability/legal bases/transfer safeguards, processors, game rights,
@@ -47,9 +82,10 @@ draft isolation; not Production Ready).
   **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected);
   Ruff/format clean; mypy 425 files; JS 47/47; Django check clean; production
   `check --deploy` and WSGI/ASGI startup fail closed on drafts. Code and
-  security reviews **ACCEPT** after fixes. CI run `47348528816` on
-  `7385d19` completed all five jobs successfully; final head/CI addendum is
-  recorded in the package report and PR #11.
+  security reviews **ACCEPT** after fixes. Final legal package head
+  `601662e` has CI run `47353801409` (all five jobs success); earlier runs
+  `47348528816` and `47351144425` are separate historical points. Final
+  docs-only addendum is recorded in the package report and PR #11.
 
 ## 0.0zy. Owner decisions and candidate retention — implemented 2026-12-04
 

@@ -2,6 +2,30 @@
 
 **Дата:** 2026-12-04
 
+## Legal closeout and owner input register — implemented 2026-12-04
+
+- **Status: IMPLEMENTED — COOKIE INVENTORY CORRECTED; OWNER/LEGAL INPUTS STILL
+  NOT PROVIDED; NOT PRODUCTION READY.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
+  `601662e9f9711f20ba50cf719a620a9a6b99ccf7`; implementation
+  `191bc6b75514526f04f94a2feb3d77ef21c20ee1`.
+- `django_language` is set only by the game play view
+  (`apps/catalog/views.py:283-291`): session cookie, `max_age=None`, Path=/,
+  Secure on HTTPS, SameSite=Lax, used by the unprefixed game session API.
+  Legal pages and the URL language switcher do not set it. The Privacy Notice
+  row was corrected and browser E2E now verifies actual cookies/Set-Cookie
+  behavior; no new endpoint/cookie setter was added.
+- `docs/decisions/LEGAL_AND_INFRA_OWNER_INPUTS.md` records every A–F owner/
+  legal/infrastructure field as `NOT PROVIDED`; no invented values.
+- R-094 remains OPEN; R-095 remains OPEN. The production gate accepts only
+  draft-free, correctly shaped labels, but a valid label is not a legal
+  approval record.
+- Targeted legal/retention **69 passed**; legal browser E2E **7 passed**
+  including actual cookie assertions; full fresh-DB **1739 passed, 21 skipped,
+  0 failed/errors, exit 0**. SHAs and CI are recorded in the closeout report
+  and final handoff. No merge, deploy or legal approval.
+
 ## Minimum legal pages — implemented drafts 2026-12-04
 
 - **Status: IMPLEMENTED — DRAFT TEXTS AND OWNER/LEGAL APPROVAL PENDING;
@@ -9,7 +33,8 @@
   `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; start head
   `cce1c5263d962dfc9187d984374d98277edfa822`; implementation
-  `15fd3224742aca2d96aa482768e81bb3bac03b35`.
+  `15fd3224742aca2d96aa482768e81bb3bac03b35`; final legal package head
+  `601662e`.
 - Added EN draft Terms & Game Rules at `/en/legal/terms/` and Privacy Notice
   with cookies at `/en/legal/privacy/`; legacy URLs localize with 302 instead
   of 404. RU and other incomplete locales are redirected to EN, not presented
@@ -23,7 +48,8 @@
 - Privacy inventory lists actual account, gameplay, moderation, security,
   recovery/deletion, acceptance, IP-hash and cookie data with per-category
   purposes/retention. Cookie table: `sessionid`, `csrftoken`,
-  `django_language`, `ba_theme`, `ba_anon`; no ads/tracking added.
+  `django_language`, `ba_theme`, `ba_anon`; `django_language` is set only by
+  the game play view as a session cookie. No ads/tracking added.
 - Owner/legal inputs still missing: controller identity/address/contact/
   representative, jurisdiction, effective date, version labels, processors,
   game rights, moderation/acceptance retention and RU completeness. No legal
@@ -36,8 +62,8 @@
   21 skipped, 0 failed/errors, exit 0** (1760 collected); Ruff/mypy/check
   clean; JS 47/47; production check and WSGI/ASGI startup fail closed on
   drafts. Code and security reviews **ACCEPT** after fixes. CI run
-  `47348528816` on `7385d19` completed all five jobs successfully; the
-  docs-only final addendum is recorded in the package report and PR #11.
+  `47353801409` on final legal head `601662e` completed all five jobs
+  successfully; earlier runs `47348528816`/`47351144425` are historical.
 - Next: independent verification of the final package and owner/legal
   completion of the marked inputs. Do not merge, deploy or treat the drafts
   as approved.

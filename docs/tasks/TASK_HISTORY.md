@@ -1,11 +1,11 @@
 # TASK_HISTORY — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-04 (minimum legal draft pages and immutable
-candidate retention; earlier: owner launch decisions, snapshot taxonomy
-protection, production runtime gate, published-game draft isolation review
-fixes; Live Room throttling residuals and WSL autonomy-unit diagnosis;
-CRM/accounts browser E2E, player start-error i18n, email reset race, trusted
-sandbox).
+**Дата актуализации:** 2026-12-04 (legal closeout and owner input register;
+earlier: minimum legal draft pages, immutable candidate retention, owner launch
+decisions, snapshot taxonomy protection, production runtime gate,
+published-game draft isolation review fixes; Live Room throttling residuals and
+WSL autonomy-unit diagnosis; CRM/accounts browser E2E, player start-error i18n,
+email reset race, trusted sandbox).
 Хронология подтверждённых работ и аудитов. Запись не является приёмкой.
 Точные даты ранних работ в постоянных файлах не зафиксированы; ниже указано
 «дата не зафиксирована», а не выдуманная дата. Статусы: `COMPLETED`,
@@ -13,6 +13,31 @@ sandbox).
 `NOT_ACCEPTED`.
 
 ## 1. Записи работ
+
+### ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001 — legal closeout
+
+- **ID:** `ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001`.
+- **Статус:** **IMPLEMENTED — OWNER/LEGAL INPUTS NOT PROVIDED; LOCAL
+  VERIFICATION GREEN; FINAL CI PENDING; NOT PRODUCTION READY** (2026-12-04).
+- **Основание:** start `601662e9f9711f20ba50cf719a620a9a6b99ccf7`, PR #11
+  Draft/open on base `infra/ARCADE-PRODUCTION-RUNTIME-001`.
+- **Результат:** cookie inventory сверен с кодом: `django_language`
+  устанавливается только `game_play()` как session cookie (max_age=None),
+  Path=/, Secure on HTTPS, SameSite=Lax; legal pages/URL switcher его не
+  ставят. Privacy row исправлен, E2E проверяет фактические cookies/Set-Cookie.
+  Создан `docs/decisions/LEGAL_AND_INFRA_OWNER_INPUTS.md` со всеми A–F
+  полями `NOT PROVIDED`; R-094/R-095 остаются OPEN; production gate и
+  historical evidence сохранены.
+- **Проверки:** targeted legal/retention **69 passed**; legal browser E2E
+  **7 passed** including actual cookie inventory; full fresh-DB **1739
+  passed/21 skipped/0 failed/exit 0**; Ruff/mypy/check clean; JS 47/47;
+  CI — см. closeout report.
+- **Commit:** implementation `191bc6b75514526f04f94a2feb3d77ef21c20ee1`;
+  docs/final SHAs in the closeout report and PR #11.
+- **Отчёт:**
+  `docs/foundation/ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001_REPORT.md`.
+- **Границы:** no legal approval, no merge/deploy, no main/PR #6/#9/#10,
+  no changes to `anonymize_user()`/`UserLegalAcceptance` retention.
 
 ### ARCADE-LEGAL-MINIMUM-PAGES-001 — minimum legal pages (drafts)
 
@@ -37,11 +62,12 @@ sandbox).
   `core.E001`/`E002`; WSGI/ASGI startup with drafts raises
   `ImproperlyConfigured`, approved versions succeed; full fresh-DB
   **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected).
-  CI run `47348528816` on `7385d19` — all five jobs success; final docs-only
-  addendum is recorded in the package report. Code and security reviews
-  **ACCEPT** after fixes.
+  CI run `47353801409` on final legal head `601662e` — all five jobs success;
+  earlier runs `47348528816`/`47351144425` are historical. Code and security
+  reviews **ACCEPT** after fixes. The closeout package corrects the
+  `django_language` row to its actual game-play setter.
 - **Commit:** implementation `15fd3224742aca2d96aa482768e81bb3bac03b35`;
-  docs/final SHAs in the report and PR #11.
+  docs `7385d19`; final legal package head `601662e`.
 - **Отчёт:** `docs/foundation/ARCADE-LEGAL-MINIMUM-PAGES-001_REPORT.md`.
 - **Границы:** no legal approval, no Production Ready claim, no production
   deploy/merge/force-push; PR #11 remains Draft/open on its existing base;

@@ -17,10 +17,11 @@ AI HQ заморожен до приёмки сайта. Точные P0/P1 и �
 — ниже.
 
 **Date:** 2026-12-04. **Current package start HEAD:**
-`cce1c5263d962dfc9187d984374d98277edfa822` (Draft integration branch PR #11;
-**not merged into `main`**, `main` unchanged). **Last full website audit HEAD:**
-`c9f1b6fc627f73b0977be8146fd63501f5fd7af5`; the plan is being updated by
-`ARCADE-LEGAL-MINIMUM-PAGES-001`.
+`601662e9f9711f20ba50cf719a620a9a6b99ccf7` (Draft integration branch PR #11;
+**not merged into `main`**, `main` unchanged). **Legal package start:**
+`cce1c5263d962dfc9187d984374d98277edfa822`; **last full website audit HEAD:**
+`c9f1b6fc627f73b0977be8146fd63501f5fd7af5`. The current plan is updated by
+`ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001`.
 **Normative basis:** BA-PLAT-4.2 (12.11.2026), BA-GAME-2.2, BA-SDK-1.1,
 BA-ENV-1.1. **Scope:** the public Breaktime Arcade website and its owner
 workflow. AI Headquarters expansion is explicitly out of scope until this plan
@@ -59,7 +60,7 @@ Readiness summary:
 | Security code | Strong deny-by-default/CSRF/CSP/2FA/ZIP isolation at code level | P1 hardening |
 | Backup/DR/monitoring | Owner targets approved: daily encrypted off-site, 30 days, RPO/RTO <=24 h; real target/restore/monitoring absent | P0 external |
 | Production deployment | Production compose/nginx template implemented and integration-tested on Draft PR #11; domains/TLS/proxy/email/monitoring/backup values absent | P0 external |
-| Final QA | Current legal-package evidence: full fresh DB 1739 passed/21 skipped/0 failed/exit 0; CI run `47348528816` (7385d19) all five jobs green; previous runs `47325517533`/`47327529310` green; staging and browser release gate not run | P0/1 |
+| Final QA | Current legal/closeout evidence: full fresh DB 1739 passed/21 skipped/0 failed/exit 0; legal E2E **7** (closeout; previously 5), production runtime gate E2E 1; legal head `601662e` CI `47353801409` and earlier `47348528816`/`47351144425` green; closeout final CI pending; staging and browser release gate not run | P0/1 |
 
 ## 1. What is actually implemented
 
@@ -105,15 +106,15 @@ PARTIAL claim is treated as current without code.
 
 | ID | Gap / defect | Evidence | Owner or internal | Required acceptance |
 |---|---|---|---|---|
-| P0-LEGAL-001 | **Draft implementation complete in `ARCADE-LEGAL-MINIMUM-PAGES-001`:** EN draft Terms & Game Rules and Privacy Notice with cookies are served at `/en/legal/terms/` and `/en/legal/privacy/`; legacy URLs redirect; registration/footer links are locale-aware; acceptance versions come from the displayed settings; production `check`/WSGI/ASGI fail closed on draft versions. Controller identity, address, contact, jurisdiction, effective date, provider/safeguard details, game rights and RU completeness remain owner/legal inputs. | `apps/core/legal.py`, `apps/content/legal_views.py`, legal templates, tests, E2E; OD-LEGAL-001 | **Owner/legal approval remaining; internal draft implementation done** | Supply/approve the marked placeholders and version labels; do not claim legal approval or Production Ready before owner/legal sign-off; keep the production fail-closed gate. |
-| P0-PROD-001 | Production compose/Nginx templates and the real-stack runtime gate are implemented and tested on Draft PR #11 (not 0-byte), but production deployment is absent and owner domains/TLS/proxy CIDRs/hosting values are not selected. | PR #11 head `c9f1b6f`; integration report; OD-INFRA-001 | **Owner infrastructure facts + internal staging verification** | Supply/verify real domains, TLS/DNS, hosting, trusted proxies and server; run staging/production preflight; do not invent values. |
+| P0-LEGAL-001 | **Draft implementation complete and closeout-reviewed:** EN draft Terms & Game Rules and Privacy Notice with the factual cookie inventory are served at `/en/legal/terms/` and `/en/legal/privacy/`; legacy URLs redirect; registration/footer links are locale-aware; acceptance versions come from the displayed settings; production `check`/WSGI/ASGI fail closed on draft/placeholder versions. The actual `django_language` setter on `/games/<slug>/play/` is documented and E2E-tested. Controller identity, address, contact, jurisdiction, effective date, provider/safeguard details, game rights and RU completeness remain owner/legal inputs. | `apps/core/legal.py`, `apps/content/legal_views.py`, `templates/legal/privacy_en.html`, `tests/e2e/test_legal_e2e.py`; `LEGAL_AND_INFRA_OWNER_INPUTS.md`; OD-LEGAL-001 | **Owner/legal approval remaining; internal draft/closeout done** | Complete `LEGAL_AND_INFRA_OWNER_INPUTS.md` A–F and approve the version labels; do not claim legal approval or Production Ready before owner/legal sign-off; keep the production fail-closed gate. |
+| P0-PROD-001 | Production compose/Nginx templates and the real-stack runtime gate are implemented and tested on Draft PR #11 (not 0-byte), but production deployment is absent and owner domains/TLS/proxy CIDRs/hosting values are not selected. | PR #11 head `601662e`; integration report; `LEGAL_AND_INFRA_OWNER_INPUTS.md` F1–F8; OD-INFRA-001 | **Owner infrastructure facts + internal staging verification** | Supply/verify real domains, TLS/DNS, hosting, trusted proxies and server; run staging/production preflight; do not invent values. |
 | P0-BACKUP-001 | Owner approved daily encrypted off-site backups, 30-day retention, RPO/RTO <=24 h. Code for encryption/off-site/readiness exists on Draft PR #11, but real target/passphrase, restore drill and RPO/RTO evidence remain absent. | `apps/crm/services/backup.py`; R-078/R-081/R-082; OD-BACKUP-001 | **Owner target + restore drill; internal evidence** | Verify real off-site target, encrypted restore/restore-check and measured RPO/RTO; missing/stale backup must fail readiness. Targets are not evidence. |
 | P0-MON-001 | Monitoring/alerting is absent: `infra/monitoring/prometheus.yml` and `alerts.yml` are 0 bytes; Sentry is optional and DSN empty; throttle fail-open has no external alert. | file sizes; `config/settings/prod.py:39-47`; R-075 | **Owner destination + internal templates** | Metrics/alerts template, real destination configured by owner, fail-open alert tested; no claim before delivery. |
 | P0-EMAIL-001 | Transactional email provider is not configured: production settings require `EMAIL_HOST/USER/PASSWORD`/From but no provider/SPF/DKIM/DMARC/bounce webhook exists. Password reset/verification cannot work in production. | `config/settings/prod.py:23-35`; owner action B2 | **Owner provider + internal bounce flow** | Real EU provider, deliverability, bounce handling, staging mail-sandbox E2E for verification/reset. |
 | P0-UPDATE-001 | Part A draft isolation is implemented on Draft PR #11, including candidate snapshots and rollback; it is not merged/deployed, and independent code/security review plus owner acceptance remain pending. | PR #11; `apps/pipeline/services/snapshot.py`; `tests/integration/test_draft_isolation.py`; report | **Independent review + owner acceptance** | Keep `V_PUBLISHED_UPDATE_BLOCKED` effective until review/staging; do not bypass; accept only after owner-visible update/rollback evidence and review. |
 | P0-DEV-001 | **Fixed in dev 2026-11-29:** `worker` was false-unhealthy because its 5-second `celery inspect ping` deadline was too short; the process was alive and `-t 10` succeeded. A mode-600 source file made `web` return 502. `make up` starts Beat (base `beat` plus dev-lite `manual` compose profiles); the earlier profile-mismatch premise was wrong. Beat/worker are healthy, all three 5-minute tasks were observed, `rooms-expire` completed 40 expired/54 cleaned, and the backup task repaired `/readyz`. | `compose.yml:112-121`; `8fefa24`; `ARCADE-LIVE-BEAT-VERIFY-001_REPORT.md`; live stack | **Completed in dev; staging/production still separate** | Worker healthy after `make up`; Beat schedule/tasks observed; source permissions guarded; `web`/`/en/`/`/readyz` recorded. |
 | P0-CATALOG-001 | Owner approved the target launch set: Who's Undercover — Pass & Play, Who's Undercover Live — Live Room, Archer, Neon Snake. This is not a readiness claim; per-game quality, rights/licenses and product acceptance remain open. | OD-LAUNCH-001; live catalogue; game manifests; `PRODUCT_ACCEPTANCE_REPORT.md` | **Owner per-game acceptance + rights evidence** | Record rights/licenses and per-game acceptance; no automatic publication; keep the four-game scope while resolving readiness. |
-| P0-FINAL-QA-001 | No final green gate at current HEAD/staging. Current Draft-PR local/CI evidence is green (full fresh DB 1675 passed/21 skipped; five Actions jobs), but isolated browser/staging acceptance at the release commit is not run. | current PR #11 evidence; earlier isolated 59/59 at `37df8d7`; staging absent | **Internal after infrastructure + owner staging** | Fresh-DB Python gate, isolated browser E2E, staging browser/API, security, backup/restore and performance evidence at the release commit; no critical/major findings. |
+| P0-FINAL-QA-001 | No final staging gate. Current Draft-PR evidence is green: full fresh-DB 1739 passed/21 skipped/0 failed; legal E2E **7** (closeout; previously 5); production runtime gate E2E 1; legal head `601662e` CI `47353801409` all five jobs; closeout final CI pending; staging acceptance remains absent. | current PR #11 evidence; earlier isolated 59/59 at `37df8d7`; staging absent | **Internal after infrastructure + owner staging** | Fresh-DB Python gate, isolated browser E2E, staging browser/API, security, backup/restore and performance evidence at the release commit; no critical/major findings. |
 
 `P0-SCHEDULE-001` is **not a pre-launch blocker** after OD-SCHEDULE-001.
 Target-bound scheduled publish, Beat claim/cancel/retry and schedule UI remain a
@@ -137,8 +138,8 @@ post-launch Part B; `Game.publish_at` must not be treated as an active scheduler
 | P1-ACCOUNT-001 | Owner decisions pending: device cookie + cookie-policy consent, PoW/progressive challenge after IP thresholds, hard-limit semantics, account-lockout DoS policy. | `ARCADE-OWNER-THROTTLE-DIVERGENCE-001`; spec Appendix E. |
 | P1-SOURCE-PERM-001 | **Guard added:** source files were mode 600 and made the web process fail (observed 502); normalized to 644 and `tests/unit/test_source_permissions.py` now fails if source becomes non-world-readable. | live log `PermissionError .../throttling.py`; new regression test; platform baseline report. |
 | P1-ARTIFACTS-001 | Dev-published artifacts are stale relative to source: both published versions are 1.0.0, `whos_undercover` source is 1.0.1, and both `e2e_report.playwright=false` in dev. A production publication gate requires a fresh import/publish and browser-autotest evidence. | QA DB/runtime audit; `games-src/*/manifest.json`; `catalog_game_version` evidence. |
-| P1-CI-001 | Current Draft-PR CI is green (run `47275365334` on `c9f1b6f`; five jobs), but the branch is not merged to `main`; the release commit/staging gate remains unverified. | PR #11 checks; integration report; OD-INFRA-001 |
-| P1-LEGAL-OPS-001 | Cookie consent/versioning, legal review, DSA/complaints and content rights remain owner/legal gates. The minimal legal page scope is approved but texts/controller details are not supplied. | `OWNER_DECISIONS` OD-LEGAL-001; `RISK_REGISTER`. |
+| P1-CI-001 | Current Draft-PR CI is green (run `47353801409` on `601662e`; five jobs; earlier legal runs `47348528816`/`47351144425` also green), but the branch is not merged to `main`; the release staging gate remains unverified. | PR #11 checks; integration report; OD-INFRA-001 |
+| P1-LEGAL-OPS-001 | Cookie consent/versioning, legal review, DSA/complaints and content rights remain owner/legal gates. The minimal legal page scope is approved but texts/controller details are not supplied. | `OWNER_DECISIONS` OD-LEGAL-001; `LEGAL_AND_INFRA_OWNER_INPUTS.md`; `RISK_REGISTER` R-094/R-095. |
 
 ### 2.3 P2 — important before final acceptance, not launch-blocking
 
@@ -171,15 +172,16 @@ post-launch Part B; `Game.publish_at` must not be treated as an active scheduler
 
 Actual evidence at audit time:
 
-- **Current audit point (2026-12-04, PR #11 head `c9f1b6f`):** full fresh-DB
-  Python gate **1675 passed, 21 skipped, 0 failed/errors, exit 0**; candidate
-  retention/snapshot targeted modules green; Ruff 580, mypy 422, production
-  `manage.py check` clean; GitHub Actions run `47275365334` — quality,
-  django-next, frontend, e2e, image all success. This is Draft evidence, not a
-  merged release or staging acceptance. The subsequent package local gate is
-  **1687 passed, 21 skipped, exit 0**; package head `d57a2d2` has GitHub Actions
-  run `47325517533` with all five jobs success; a docs-only addendum is the
-  final PR head.
+- **Current evidence (2026-12-04, PR #11 head `601662e`):** full fresh-DB
+  Python gate **1739 passed, 21 skipped, 0 failed/errors, exit 0**; legal E2E
+  **7 passed** including actual cookie inventory; production runtime gate E2E
+  **1 passed**; Ruff/mypy/production `manage.py check` clean; GitHub Actions
+  run `47353801409` — quality, django-next, frontend, e2e, image all success.
+  This is Draft evidence, not a merged release or staging acceptance.
+  Historical points: `c9f1b6f` 1675/21/run `47275365334`; `d57a2d2`
+  1687/21/run `47325517533`; legal `7385d19` run `47348528816`; docs-only
+  `c94d25d` run `47351144425`. None of these historical runs is evidence for
+  the current head by itself.
 - Latest documented isolated browser suite: **59 passed, 0 failed, 0 skipped**
   (959.51 s) at `37df8d7`, including the real 120-second Live Room host-loss
   scenario in a disposable `ba-e2e` project with real ZIP import/publish.
@@ -195,8 +197,9 @@ Actual evidence at audit time:
 - Both published games have `leaderboard_enabled=false`; Archer/Neon Snake
   have leaderboards enabled but are unpublished. There is no published
   leaderboard/record journey in the current catalogue.
-- Missing launch-critical browser E2E: legal/consent, full CRM ZIP upload →
-  publish → rollback, real published-game score/leaderboard/rating, password
+- Legal/consent browser E2E is now covered (7 passed, including actual cookie
+  inventory). Remaining launch-critical browser E2E gaps: full CRM ZIP upload
+  → publish → rollback, real published-game score/leaderboard/rating, password
   reset/verification through Mailpit, rating vote UI, mobile/touch Live Room,
   and published-game update (blocked by draft isolation). Existing service,
   integration and unit tests do not replace these journeys.
@@ -225,7 +228,8 @@ Actual evidence at audit time:
 - **P0-DEV-001** — dev worker/Beat/readiness/static-content/source-permission
   fixes: completed and evidenced.
 - **P0 current verification** — Draft-PR fresh Python gate: green
-  (1675 passed, 21 skipped); snapshot/PB/SEO/staging verification items remain.
+  (1739 passed, 21 skipped; CI `47353801409` on `601662e`);
+  snapshot/PB/SEO/staging verification items remain.
   The CRM view journey has independent review/security ACCEPT.
 - **P0-BACKUP-001 (code part)** — encryption at rest, upload abstractions,
   fail-closed readiness, restore-check and tests can be implemented with
@@ -335,28 +339,30 @@ Resolved by the dated owner decision pack in `docs/decisions/OWNER_DECISIONS.md`
    jurisdiction, effective date, provider/safeguard details, game rights and
    any RU translation remain launch blockers; the draft banner stays visible
    until approval.
-4. **Then external gates:** production/staging topology, email/Sentry,
+4. **`ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001` — closeout:** the
+   factual cookie inventory (`django_language` is set by the game play view as
+   a session cookie, not by legal pages/URL switcher), owner/legal input
+   register and evidence synchronization are implemented; R-094/R-095 remain
+   OPEN. No legal approval or deployment.
+5. **Then external gates:** production/staging topology, email/Sentry,
    backup target/restore drill, monitoring, and final staging/browser gate.
    P0-SCHEDULE/Part B remains post-launch.
-5. Do not start AI HQ feature work while these website tasks are open. Do not
+6. Do not start AI HQ feature work while these website tasks are open. Do not
    re-open completed throttle-hardening tasks; their evidence remains valid but
    they do not advance website completion.
 
 ## 6. Next bounded task
 
-**Current bounded package: `ARCADE-LEGAL-MINIMUM-PAGES-001` — implemented
-drafts.**
+**Current bounded package: `ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001`.**
 
-- Scope delivered: concise combined Terms & Game Rules, separate Privacy
-  Notice with a cookies section, locale-aware links from registration and
-  footer, working legal URLs/legacy redirects and E2E; no separate Cookie
-  Policy, no ads/third-party behavioural tracking, no invented
-  controller/provider/domain values.
-- Gate: approved texts, effective dates, controller identity/details and
-  legal reviewer remain owner/legal inputs and launch blockers. The
-  production gate is intentionally fail-closed, so a deployment cannot treat
-  the draft as final.
+- Scope delivered: corrected cookie inventory and actual browser Set-Cookie
+  verification, synchronized registries, and `LEGAL_AND_INFRA_OWNER_INPUTS.md`
+  with all A–F fields explicitly `NOT PROVIDED`.
+- Gate: no legal text, controller identity, provider, game-right or R-095
+  decision is supplied or approved. The production gate remains fail-closed;
+  the draft banner remains.
 - Subsequent safe queue: PB hidden-result verification, SEO implementation
   verification, accessibility/staging evidence, then production/backup/email/
-  monitoring gates. Part B scheduled publish remains post-launch.
+  monitoring gates, only with real owner inputs. Part B scheduled publish
+  remains post-launch.
 - Do not start AI HQ tasks.

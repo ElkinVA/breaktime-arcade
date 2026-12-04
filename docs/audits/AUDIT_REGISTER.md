@@ -5,12 +5,24 @@
 Результаты тестов считаются техническими доказательствами, но не заменяют
 решение владельца.
 
-Дата фиксации: 2026-12-04 (актуализация ARCADE-LEGAL-MINIMUM-PAGES-001;
-ранее — ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001).
+Дата фиксации: 2026-12-04 (актуализация
+ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001; ранее —
+ARCADE-LEGAL-MINIMUM-PAGES-001, ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001).
 Источник записей: отчёты аудитов в истории работ BA. Для BA-AUDIT-002/
 BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные файлы в проекте не
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
+
+## ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Закрыть cookie-inventory замечание, синхронизировать реестры и зафиксировать незаполненные owner/legal inputs |
+| Область | `templates/legal/privacy_en.html`, `tests/e2e/test_legal_e2e.py`, `docs/decisions/LEGAL_AND_INFRA_OWNER_INPUTS.md`, status/risk/audit registers; PR #11 Draft/open, start `601662e` |
+| Итоговый статус | **IMPLEMENTED — COOKIE INVENTORY CORRECTED; OWNER/LEGAL INPUTS NOT PROVIDED; not Production Ready** |
+| Доказательства | `django_language` actual setter/lifetime verified in `apps/catalog/views.py`; targeted legal/retention **69 passed**; legal browser E2E **7 passed** including actual cookie context; full fresh-DB **1739 passed/21 skipped/0 failed/exit 0** (1760 collected); owner register A–F all `NOT PROVIDED`; R-094/R-095 OPEN; CI in closeout report |
+| Остаётся | All A–F owner/legal/infrastructure inputs; R-094/R-095; legal approval; staging/production; no deployment |
+| Документы | `docs/foundation/ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001_REPORT.md`, `LEGAL_AND_INFRA_OWNER_INPUTS.md`, NOW/PROJECT_STATUS/BACKLOG/TASK_HISTORY/RISK_REGISTER |
 
 ## ARCADE-LEGAL-MINIMUM-PAGES-001
 
@@ -19,7 +31,7 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 | Цель | Проверить минимальные legal-страницы, consent-версии, локальные URL и production fail-closed gate |
 | Область | `apps/core/legal.py`, `legal_views.py`, templates, registration/footer, settings checks/WSGI/ASGI; PR #11 Draft/open, start `cce1c52`, implementation `15fd322`; legal-тексты остаются черновиками |
 | Итоговый статус | **IMPLEMENTED — DRAFT TEXTS/OWNER-LEGAL APPROVAL PENDING; CODE REVIEW ACCEPT; SECURITY ACCEPT; not Production Ready** |
-| Доказательства | Targeted legal/retention **69 passed**; legal E2E **5 passed**; production runtime gate E2E **1 passed**; Ruff/mypy/Django check clean; JS 47/47; `check --deploy` and WSGI/ASGI startup fail closed on draft/placeholder labels; full fresh-DB **1739 passed/21 skipped/0 failed/exit 0** (1760 collected); CI run `47348528816` on `7385d19` all five jobs success |
+| Доказательства | Targeted legal/retention **69 passed**; legal E2E **5 passed**; production runtime gate E2E **1 passed**; Ruff/mypy/Django check clean; JS 47/47; `check --deploy` and WSGI/ASGI startup fail closed on draft/placeholder labels; full fresh-DB **1739 passed/21 skipped/0 failed/exit 0** (1760 collected); final CI run `47353801409` on `601662e` all five jobs success; earlier runs `47348528816`/`47351144425` historical |
 | Остаётся | Owner/legal controller identity, address, contact, representative, jurisdiction, effective date, providers/safeguards, game rights and RU completeness; R-094/R-095; full-suite/CI before merge; no deployment |
 | Документы | `docs/foundation/ARCADE-LEGAL-MINIMUM-PAGES-001_REPORT.md`, NOW/PROJECT_STATUS/BACKLOG/TASK_HISTORY/RISK_REGISTER |
 

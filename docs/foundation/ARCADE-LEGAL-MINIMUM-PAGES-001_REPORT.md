@@ -122,9 +122,11 @@ retention period or “no third parties”; provider and safeguard details are
 explicit placeholders.
 
 The cookies table lists the actual first-party cookies:
-`sessionid`, `csrftoken`, `django_language`, `ba_theme`, `ba_anon`. No
-advertising, tracking-technology or third-party behavioural-tracking cookies
-or scripts were added.
+`sessionid`, `csrftoken`, `django_language`, `ba_theme`, `ba_anon`. A later
+closeout corrected the exact `django_language` behavior: it is set only by
+`game_play()` as a session cookie, not by legal pages or the URL switcher.
+No advertising, tracking-technology or third-party behavioural-tracking
+cookies or scripts were added.
 
 ### 4.6 Files and migrations
 
