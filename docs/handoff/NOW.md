@@ -9,7 +9,8 @@
   `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
   `601662e9f9711f20ba50cf719a620a9a6b99ccf7`; implementation
-  `191bc6b75514526f04f94a2feb3d77ef21c20ee1`.
+  `191bc6b75514526f04f94a2feb3d77ef21c20ee1`; docs `b13e39b`; final
+  docs-only `a592229`.
 - `django_language` is set only by the game play view
   (`apps/catalog/views.py:283-291`): session cookie, `max_age=None`, Path=/,
   Secure on HTTPS, SameSite=Lax, used by the unprefixed game session API.
@@ -23,9 +24,10 @@
   approval record.
 - Targeted legal/retention **69 passed**; legal browser E2E **7 passed**
   including actual cookie assertions; full fresh-DB **1739 passed, 21 skipped,
-  0 failed/errors, exit 0**. CI run `47375676794` on `b13e39b` completed all
-  five jobs successfully; final SHAs are recorded in the closeout report and
-  final handoff. No merge, deploy or legal approval.
+  0 failed/errors, exit 0**. CI run `47375676794` on `b13e39b` and final
+  docs-only run `47378902530` on `a592229` each completed all five jobs
+  successfully. The full suite belongs to the `b13e39b` tested tree; it was
+  not re-run after the docs-only commit. No merge, deploy or legal approval.
 
 ## Minimum legal pages — implemented drafts 2026-12-04
 

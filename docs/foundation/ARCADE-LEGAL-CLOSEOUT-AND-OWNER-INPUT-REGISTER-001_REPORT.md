@@ -8,6 +8,10 @@ READY**.
 ## 1. Scope and provenance
 
 - Start SHA: `601662e9f9711f20ba50cf719a620a9a6b99ccf7` (final legal package head).
+- Metadata reconciliation start: `a592229a3dd9aa642b4463f845faab65c33af8bc`
+  (previous final docs-only closeout head); this task changes documentation
+  only and does not change application, template, test, runtime or migration
+  code.
 - Branch: `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`.
 - Draft PR #11: https://github.com/ElkinVA/breaktime-arcade/pull/11 — Draft,
   open, unmerged, base `infra/ARCADE-PRODUCTION-RUNTIME-001`.
@@ -139,11 +143,30 @@ result is recorded below after push.
 
 ## 9. SHA and final status
 
+- Start SHA: `601662e9f9711f20ba50cf719a620a9a6b99ccf7`.
 - Implementation SHA: `191bc6b75514526f04f94a2feb3d77ef21c20ee1`.
-- Docs SHA: `b13e39b8a412a041c18bb8baf2e07fb3c23dccc3`.
-- CI run `47375676794` on `b13e39b`: conclusion **success**; jobs
-  **quality**, **django-next**, **frontend**, **e2e** and **image** all
-  completed successfully
+- Main docs SHA: `b13e39b8a412a041c18bb8baf2e07fb3c23dccc3`.
+- Code/tests were verified on the tree ending at `b13e39b`; CI run
+  `47375676794` on that SHA completed **quality, django-next, frontend, e2e
+  and image** successfully
   (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47375676794`).
-- A docs-only CI-evidence addendum may follow; the tested code is unchanged.
-  The final PR head is reported in the final handoff.
+- Final docs-only closeout SHA: `a592229a3dd9aa642b4463f845faab65c33af8bc`;
+  CI run `47378902530` on that SHA completed all five jobs successfully
+  (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47378902530`).
+- The full fresh-DB result **1739 passed / 21 skipped / 0 failed/errors**
+  belongs to the tested code tree ending at `b13e39b`. It was not re-run
+  after the docs-only `a592229` commit and is not presented as a new local
+  run for that commit.
+- Historical runs remain separately labelled: `47325517533` on `d57a2d2`,
+  `47327529310` on `cce1c52`, `47348528816` on `7385d19`, `47351144425` on
+  `c94d25d`; none is current evidence for a later SHA.
+- PR #11 remains Draft/open/unmerged on base
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`; no merge, force-push, retarget,
+  deployment or legal approval.
+
+## 10. PR description status
+
+The PR #11 description could not be edited from this environment: no GitHub
+write credential or authenticated `gh` client is available. It must be updated
+manually/owner-side with the cookie setter fact and the SHA/CI chain above.
+This is an open documentation action, not a code or legal gate.

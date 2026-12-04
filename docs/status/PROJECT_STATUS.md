@@ -15,8 +15,8 @@ Ready).
   `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
   `601662e9f9711f20ba50cf719a620a9a6b99ccf7` (final legal package head);
-  implementation `191bc6b75514526f04f94a2feb3d77ef21c20ee1`; docs/final SHAs
-  are recorded in the closeout report.
+  implementation `191bc6b75514526f04f94a2feb3d77ef21c20ee1`; docs `b13e39b`;
+  final docs-only `a592229`.
 - Factual cookie inventory: `django_language` is **not** set by the legal pages
   or URL language switcher. It is set only by `game_play()` in
   `apps/catalog/views.py` as a session cookie (`max_age=None`), Path=/, Secure
@@ -36,9 +36,10 @@ Ready).
 - Evidence: targeted legal/retention **69 passed**; legal browser E2E
   **7 passed** including actual cookie/Set-Cookie assertions; full fresh-DB
   **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected).
-  CI run `47375676794` on `b13e39b` completed all five jobs successfully;
-  final SHAs are recorded in the closeout report and final handoff. No legal
-  approval, merge or deploy.
+  CI run `47375676794` on `b13e39b` and final docs-only run
+  `47378902530` on `a592229` each completed all five jobs successfully. The
+  full suite belongs to the tested tree ending at `b13e39b`; it was not
+  re-run after the docs-only commit. No legal approval, merge or deploy.
 
 ## 0.0zz. Minimum legal pages — implemented drafts 2026-12-04
 

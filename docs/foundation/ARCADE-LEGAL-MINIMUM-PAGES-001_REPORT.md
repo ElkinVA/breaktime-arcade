@@ -263,8 +263,12 @@ Ready.
   `47351144425` completed all five jobs successfully
   (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47351144425`).
   The code tested by both runs is identical; the later commit changes only
-  this report and the status/handoff evidence. The final PR head and its
-  docs-only CI run are shown in the final handoff.
+  this report and the status/handoff evidence.
+- Subsequent closeout chain: implementation
+  `191bc6b75514526f04f94a2feb3d77ef21c20ee1`, main docs
+  `b13e39b8a412a041c18bb8baf2e07fb3c23dccc3` with CI `47375676794`, and final
+  docs-only closeout head `a592229a3dd9aa642b4463f845faab65c33af8bc` with CI
+  `47378902530`; all five jobs succeeded on both SHAs.
 - PR #11 remains Draft/open/unmerged on base
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; `main`, PR #6/#9/#10 and production
   were not changed.

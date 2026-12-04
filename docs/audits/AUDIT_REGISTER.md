@@ -20,7 +20,7 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 | Цель | Закрыть cookie-inventory замечание, синхронизировать реестры и зафиксировать незаполненные owner/legal inputs |
 | Область | `templates/legal/privacy_en.html`, `tests/e2e/test_legal_e2e.py`, `docs/decisions/LEGAL_AND_INFRA_OWNER_INPUTS.md`, status/risk/audit registers; PR #11 Draft/open, start `601662e` |
 | Итоговый статус | **IMPLEMENTED — COOKIE INVENTORY CORRECTED; OWNER/LEGAL INPUTS NOT PROVIDED; not Production Ready** |
-| Доказательства | `django_language` actual setter/lifetime verified in `apps/catalog/views.py`; targeted legal/retention **69 passed**; legal browser E2E **7 passed** including actual cookie context; full fresh-DB **1739 passed/21 skipped/0 failed/exit 0** (1760 collected); owner register A–F all `NOT PROVIDED`; R-094/R-095 OPEN; CI run `47375676794` on `b13e39b` all five jobs success |
+| Доказательства | `django_language` actual setter/lifetime verified in `apps/catalog/views.py`; targeted legal/retention **69 passed**; legal browser E2E **7 passed** including actual cookie context; full fresh-DB **1739 passed/21 skipped/0 failed/exit 0** (1760 collected); owner register A–F all `NOT PROVIDED`; R-094/R-095 OPEN; CI run `47375676794` on `b13e39b` and final docs-only `47378902530` on `a592229` both all five jobs success |
 | Остаётся | All A–F owner/legal/infrastructure inputs; R-094/R-095; legal approval; staging/production; no deployment |
 | Документы | `docs/foundation/ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001_REPORT.md`, `LEGAL_AND_INFRA_OWNER_INPUTS.md`, NOW/PROJECT_STATUS/BACKLOG/TASK_HISTORY/RISK_REGISTER |
 
