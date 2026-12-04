@@ -174,8 +174,9 @@ Actual evidence at audit time:
   `manage.py check` clean; GitHub Actions run `47275365334` — quality,
   django-next, frontend, e2e, image all success. This is Draft evidence, not a
   merged release or staging acceptance. The subsequent package local gate is
-  **1687 passed, 21 skipped, exit 0**; its final head/CI will be recorded after
-  push.
+  **1687 passed, 21 skipped, exit 0**; package head `d57a2d2` has GitHub Actions
+  run `47325517533` with all five jobs success; a docs-only addendum is the
+  final PR head.
 - Latest documented isolated browser suite: **59 passed, 0 failed, 0 skipped**
   (959.51 s) at `37df8d7`, including the real 120-second Live Room host-loss
   scenario in a disposable `ba-e2e` project with real ZIP import/publish.

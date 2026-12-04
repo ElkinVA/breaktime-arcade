@@ -1,9 +1,9 @@
 # ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001 — report
 
 **Date:** 2026-12-04
-**Status:** IMPLEMENTED — LOCAL TECHNICAL VERIFICATION IN PROGRESS;
-INDEPENDENT CODE/SECURITY REVIEW ACCEPTED (delta); OWNER ACCEPTANCE PENDING;
-**NOT PRODUCTION READY**.
+**Status:** IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE AND GITHUB
+ACTIONS GREEN; INDEPENDENT CODE/SECURITY REVIEWS ACCEPT (delta); OWNER
+ACCEPTANCE PENDING; **NOT PRODUCTION READY**.
 
 ## 1. Scope and provenance
 
@@ -95,8 +95,13 @@ plan is clean on the integration database.
 ## 7. SHA and final status
 
 - Implementation SHA: `645217cdb4420552b01ea921dc79c828a7c5a850`.
-- Docs SHA / final PR head and GitHub Actions: **PENDING**, recorded in the
-  final acceptance message and PR #11.
+- Docs/CI-record SHA: `d57a2d2ccbd0e4cbf44c864308800569e0e7ef0d`.
+- GitHub Actions run `47325517533` on `d57a2d2`: **quality, django-next,
+  frontend, e2e and image all completed successfully**
+  (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47325517533`).
+- This documentation addendum is the subsequent branch tip; the final PR head
+  is shown on PR #11. No merge, force-push, retarget, deployment or `main`
+  change was performed.
 - R-087 policy closed for retention; R-092 legacy timestamp and R-093 orphan
   cleanup are documented residuals. R-074/R-075, R-083 and external production
   gates remain open.

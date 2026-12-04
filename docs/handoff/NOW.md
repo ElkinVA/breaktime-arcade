@@ -4,9 +4,9 @@
 
 ## Owner decisions and candidate retention — implemented 2026-12-04
 
-- **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE;
-  INDEPENDENT CODE/SECURITY REVIEWS ACCEPT (delta); GITHUB ACTIONS PENDING;
-  OWNER ACCEPTANCE PENDING; not Production Ready.** Branch
+- **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE AND GITHUB
+  ACTIONS GREEN; INDEPENDENT CODE/SECURITY REVIEWS ACCEPT (delta); OWNER
+  ACCEPTANCE PENDING; not Production Ready.** Branch
   `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, start head
   `c9f1b6fc627f73b0977be8146fd63501f5fd7af5`; implementation SHA
   `645217cdb4420552b01ea921dc79c828a7c5a850`; PR #11 Draft/open.
@@ -22,7 +22,8 @@
   protected; private runtime/assets cleanup is after commit; `GameImportDraft`
   remains 7 days. Targeted regression 95 passed; full fresh-DB **1687 passed,
   21 skipped, 0 failed/errors, exit 0**; production module 86; Ruff 580;
-  mypy 422. Code/security delta reviews ACCEPT; full suite/SHA/CI in the
+  mypy 422. Code/security delta reviews ACCEPT; CI run `47325517533` on
+  `d57a2d2` completed with all five jobs successful; full suite/SHA in the
   package report and PR #11.
 - Next READY launch block: `ARCADE-LEGAL-MINIMUM-PAGES-001`; legal texts and
   controller details remain owner/legal gates. Independent review required.

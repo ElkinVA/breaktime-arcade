@@ -16,9 +16,9 @@ email reset race, trusted sandbox).
 ### ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001 — owner policy + retention
 
 - **ID:** `ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001`.
-- **Статус:** **IMPLEMENTED — LOCAL TECHNICAL VERIFICATION IN PROGRESS;
-  INDEPENDENT CODE/SECURITY REVIEW ACCEPTED (delta); OWNER ACCEPTANCE PENDING;
-  NOT PRODUCTION READY** (2026-12-04).
+- **Статус:** **IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE AND
+  GITHUB ACTIONS GREEN; INDEPENDENT CODE/SECURITY REVIEWS ACCEPT (delta);
+  OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY** (2026-12-04).
 - **Основание:** owner decision message 2026-12-04; integration branch/PR #11,
   exact start `c9f1b6fc627f73b0977be8146fd63501f5fd7af5`.
 - **Результат:** owner decisions A.17/F recorded (four-game launch target,
@@ -35,8 +35,10 @@ email reset race, trusted sandbox).
   subset **25 passed**; pipeline/retention/snapshot/runtime/draft subset
   **95 passed**; full fresh-DB **1687 passed, 21 skipped, 0 failed/errors,
   exit 0**; production runtime module 86; Ruff 580; mypy 422; production
-  check and migration plans clean.
-- **Commit:** `645217cdb4420552b01ea921dc79c828a7c5a850`.
+  check and migration plans clean; CI run `47325517533` on `d57a2d2` — all
+  five jobs success.
+- **Commit:** implementation `645217cdb4420552b01ea921dc79c828a7c5a850`; docs
+  `d57a2d2ccbd0e4cbf44c864308800569e0e7ef0d` (CI addendum follows).
 - **Отчёт:**
   `docs/foundation/ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001_REPORT.md`.
 - **Независимая проверка:** code-reviewer initial reject based on a Python
