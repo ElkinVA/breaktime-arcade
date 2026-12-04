@@ -16,7 +16,8 @@ Ready).
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
   `601662e9f9711f20ba50cf719a620a9a6b99ccf7` (final legal package head);
   implementation `191bc6b75514526f04f94a2feb3d77ef21c20ee1`; docs `b13e39b`;
-  final docs-only `a592229`.
+  final docs-only `a592229`; metadata reconciliation `136ee17` with CI
+  `47383578633`.
 - Factual cookie inventory: `django_language` is **not** set by the legal pages
   or URL language switcher. It is set only by `game_play()` in
   `apps/catalog/views.py` as a session cookie (`max_age=None`), Path=/, Secure

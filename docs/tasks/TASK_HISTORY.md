@@ -34,7 +34,8 @@ email reset race, trusted sandbox).
   CI run `47375676794` on `b13e39b` and final docs-only `47378902530` on
   `a592229` — both all five jobs success.
 - **Commit:** implementation `191bc6b75514526f04f94a2feb3d77ef21c20ee1`;
-  docs `b13e39b`; final docs-only `a592229`.
+  docs `b13e39b`; final docs-only `a592229`; metadata reconciliation
+  `136ee17` with CI `47383578633`.
 - **Отчёт:**
   `docs/foundation/ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001_REPORT.md`.
 - **Границы:** no legal approval, no merge/deploy, no main/PR #6/#9/#10,

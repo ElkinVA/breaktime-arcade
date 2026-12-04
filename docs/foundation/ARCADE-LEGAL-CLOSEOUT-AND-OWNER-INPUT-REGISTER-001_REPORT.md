@@ -157,6 +157,10 @@ result is recorded below after push.
   belongs to the tested code tree ending at `b13e39b`. It was not re-run
   after the docs-only `a592229` commit and is not presented as a new local
   run for that commit.
+- Metadata-reconciliation docs SHA: `136ee1791e3df2e7b596f1f4313f78a773785b4c`;
+  CI run `47383578633` on that SHA completed all five jobs successfully
+  (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47383578633`).
+  This commit changed documentation only; it did not re-run the full suite.
 - Historical runs remain separately labelled: `47325517533` on `d57a2d2`,
   `47327529310` on `cce1c52`, `47348528816` on `7385d19`, `47351144425` on
   `c94d25d`; none is current evidence for a later SHA.

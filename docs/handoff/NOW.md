@@ -10,7 +10,8 @@
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
   `601662e9f9711f20ba50cf719a620a9a6b99ccf7`; implementation
   `191bc6b75514526f04f94a2feb3d77ef21c20ee1`; docs `b13e39b`; final
-  docs-only `a592229`.
+  docs-only `a592229`; metadata reconciliation `136ee17` with CI
+  `47383578633`.
 - `django_language` is set only by the game play view
   (`apps/catalog/views.py:283-291`): session cookie, `max_age=None`, Path=/,
   Secure on HTTPS, SameSite=Lax, used by the unprefixed game session API.
