@@ -202,8 +202,8 @@ a non-200 response and never serves a runtime.
 
 ## 11. Snapshot taxonomy delete protection — 2026-12-04
 
-**Status:** IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE; GITHUB
-ACTIONS PENDING; INDEPENDENT REVIEW AND OWNER ACCEPTANCE PENDING; **not
+**Status:** IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE AND GITHUB
+ACTIONS GREEN; INDEPENDENT REVIEW AND OWNER ACCEPTANCE PENDING; **not
 Production Ready**.
 
 ### Defect
@@ -275,6 +275,10 @@ PostgreSQL constraints already use `NO ACTION`; the fix is the ORM
 - Ruff: **All checks passed**, **580 files** formatted.
 - mypy: **Success, 422 source files**.
 - Implementation SHA: `849fdea74e19bb40796be18aed069c6f8987890d`.
+- Docs/CI-record SHA: `74fed398d00144984af272508eb6c8fe5554126c`; GitHub Actions
+  run `47273489907` completed with quality, django-next, frontend, e2e and
+  image all successful.
+  (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47273489907`).
 - The docs/CI record commit and final PR head follow this implementation;
   CI evidence is recorded in the final acceptance message and PR #11.
 - R-091 is mitigated in code/tests; independent review and owner acceptance

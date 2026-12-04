@@ -4,8 +4,8 @@
 
 ## Snapshot taxonomy delete protection — implemented 2026-12-04
 
-- **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE; GITHUB
-  ACTIONS PENDING; INDEPENDENT REVIEW AND OWNER ACCEPTANCE PENDING; not
+- **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE AND GITHUB
+  ACTIONS GREEN; INDEPENDENT REVIEW AND OWNER ACCEPTANCE PENDING; not
   Production Ready.** Branch
   `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, start head
   `67217f70878f56fae6957fb1415537957593e773`; implementation SHA
@@ -21,8 +21,9 @@
   its snapshots/assets.
 - New scenarios A–E and related regression subset are green; full fresh-DB
   suite **1675 passed, 21 skipped, 0 failed/errors, exit 0**; production
-  module 86 passed; Ruff 580; mypy 422. CI evidence and the final PR head are
-  recorded in the integration report/PR #11.
+  module 86 passed; Ruff 580; mypy 422. CI run `47273489907` on
+  `74fed39` completed with all five jobs successful; final PR head is in
+  PR #11.
 - R-091 mitigated in code/tests; independent review/owner acceptance remain.
 
 ## Production runtime gate integration — verified 2026-12-03

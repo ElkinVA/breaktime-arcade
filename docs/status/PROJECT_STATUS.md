@@ -7,8 +7,8 @@ draft isolation; not Production Ready).
 
 ## 0.0zx. Snapshot taxonomy delete protection — implemented 2026-12-04
 
-- **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE; GITHUB
-  ACTIONS PENDING; INDEPENDENT REVIEW AND OWNER ACCEPTANCE PENDING; not
+- **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE AND GITHUB
+  ACTIONS GREEN; INDEPENDENT REVIEW AND OWNER ACCEPTANCE PENDING; not
   Production Ready.** Branch
   `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open;
   start head `67217f70878f56fae6957fb1415537957593e773`; implementation SHA
@@ -23,7 +23,8 @@ draft isolation; not Production Ready).
 - A–E scenarios (historical tag/genre, candidate, language, retention) pass;
   existing taxonomy/publishing/rollback/immutability suites pass; full
   fresh-DB **1675 passed, 21 skipped, 0 failed/errors, exit 0**; production
-  module 86 passed; Ruff 580; mypy 422. Final CI/SHA are in the integration
+  module 86 passed; Ruff 580; mypy 422. GitHub Actions run `47273489907` on
+  `74fed39` all five jobs successful; final CI/SHA are in the integration
   report and PR #11.
 - R-091 mitigated in code/tests; production deployment and independent
   review remain outstanding.
