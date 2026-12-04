@@ -2,6 +2,31 @@
 
 **Дата:** 2026-12-04
 
+## Owner decisions and candidate retention — implemented 2026-12-04
+
+- **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE;
+  INDEPENDENT CODE/SECURITY REVIEWS ACCEPT (delta); GITHUB ACTIONS PENDING;
+  OWNER ACCEPTANCE PENDING; not Production Ready.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, start head
+  `c9f1b6fc627f73b0977be8146fd63501f5fd7af5`; implementation SHA
+  `645217cdb4420552b01ea921dc79c828a7c5a850`; PR #11 Draft/open.
+- Owner policy recorded in `OWNER_DECISIONS` A.17/F and master plan: four-game
+  launch target, language/PB/SEO/legal policy, Live Room current rules,
+  Part B post-launch deferral, backup targets, infrastructure still unselected.
+- Candidate retention now uses an explicit `terminal_at` and deletes
+  `cancelled`/`expired`/`failed` only after **7 days from terminal transition**.
+  `expires_at` no longer shortens retention; missing/legacy timestamps are not
+  deleted early; blocked/open are untouched. Migration `pipeline.0005` gives
+  legacy terminal rows a conservative migration-time `terminal_at`.
+- Published/current/rollback versions, snapshots and publication audit remain
+  protected; private runtime/assets cleanup is after commit; `GameImportDraft`
+  remains 7 days. Targeted regression 95 passed; full fresh-DB **1687 passed,
+  21 skipped, 0 failed/errors, exit 0**; production module 86; Ruff 580;
+  mypy 422. Code/security delta reviews ACCEPT; full suite/SHA/CI in the
+  package report and PR #11.
+- Next READY launch block: `ARCADE-LEGAL-MINIMUM-PAGES-001`; legal texts and
+  controller details remain owner/legal gates. Independent review required.
+
 ## Snapshot taxonomy delete protection — implemented 2026-12-04
 
 - **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE AND GITHUB
@@ -221,11 +246,11 @@
   documented. PostgreSQL triggers reject `UPDATE` (including
   `QuerySet.update()`) on all snapshot tables; only empty→non-empty
   `catalog_hash` fill is allowed.
-- Candidate retention has no normative term in Appendix D: no term invented,
-  `CANDIDATE_RETENTION_DAYS=0` (disabled/fail-safe), owner question
-  `PROP-CANDIDATE-RETENTION-001` is NOT APPROVED. If configured, purge is
-  terminal-only, audited, idempotent, row-locked and skips
-  current/published/audited versions. Quota counts candidate runtime/assets
+- Candidate retention: **superseded by owner approval 2026-12-04** (7 days
+  from terminal transition; see the top section/OD-CANDIDATE-RETENTION-001).
+  Historical record: no normative term in Appendix D, cleanup was disabled by
+  default; configured purge was terminal-only, audited, idempotent, row-locked
+  and skipped current/published/audited versions. Quota counts candidate runtime/assets
   roots with nested-root deduplication.
 - Capability tokens are removed from nginx, Gunicorn and Django access logs;
   request IDs are preserved. The production nginx template must add the gate

@@ -1,9 +1,10 @@
 # TASK_HISTORY — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-03 (published-game draft isolation review
-fixes; earlier: Part A, lifecycle design proposal, Live Room throttling
-residuals and WSL autonomy-unit diagnosis; CRM browser E2E, accounts browser
-E2E, player start-error i18n, email reset race, trusted sandbox).
+**Дата актуализации:** 2026-12-04 (owner launch decisions and candidate
+retention; earlier: snapshot taxonomy protection, production runtime gate,
+published-game draft isolation review fixes; Live Room throttling residuals and
+WSL autonomy-unit diagnosis; CRM/accounts browser E2E, player start-error i18n,
+email reset race, trusted sandbox).
 Хронология подтверждённых работ и аудитов. Запись не является приёмкой.
 Точные даты ранних работ в постоянных файлах не зафиксированы; ниже указано
 «дата не зафиксирована», а не выдуманная дата. Статусы: `COMPLETED`,
@@ -11,6 +12,39 @@ E2E, player start-error i18n, email reset race, trusted sandbox).
 `NOT_ACCEPTED`.
 
 ## 1. Записи работ
+
+### ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001 — owner policy + retention
+
+- **ID:** `ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001`.
+- **Статус:** **IMPLEMENTED — LOCAL TECHNICAL VERIFICATION IN PROGRESS;
+  INDEPENDENT CODE/SECURITY REVIEW ACCEPTED (delta); OWNER ACCEPTANCE PENDING;
+  NOT PRODUCTION READY** (2026-12-04).
+- **Основание:** owner decision message 2026-12-04; integration branch/PR #11,
+  exact start `c9f1b6fc627f73b0977be8146fd63501f5fd7af5`.
+- **Результат:** owner decisions A.17/F recorded (four-game launch target,
+  EN/fallback language policy, current Live Room rates/5m/120s, Part B
+  post-launch deferral, public-only PB and owner-private hidden result, SEO
+  index/noindex, minimum legal pages, backup targets, infrastructure inputs).
+  Terminal candidate retention changed to 7 days from explicit
+  `terminal_at`; `expires_at` no longer shortens retention; missing timestamps
+  are not deleted early; migration `pipeline.0005` adds the field and gives
+  legacy terminal rows a conservative migration-time timestamp;
+  private runtime/assets cleanup remains after commit; published/current/
+  rollback/audit protection retained; GameImportDraft remains 7 days.
+- **Проверки:** targeted candidate retention **17 passed**; retention/snapshot
+  subset **25 passed**; pipeline/retention/snapshot/runtime/draft subset
+  **95 passed**; full fresh-DB **1687 passed, 21 skipped, 0 failed/errors,
+  exit 0**; production runtime module 86; Ruff 580; mypy 422; production
+  check and migration plans clean.
+- **Commit:** `645217cdb4420552b01ea921dc79c828a7c5a850`.
+- **Отчёт:**
+  `docs/foundation/ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001_REPORT.md`.
+- **Независимая проверка:** code-reviewer initial reject based on a Python
+  ≤3.13 interpretation of the repo's Python 3.14 PEP 758 syntax; delta
+  **accept** after portability/M1 fixes. security-auditor initial reject,
+  delta **accept** after M1/M2 fixes; documented file-cleanup residual M3.
+- **Границы:** no Part B, no AI HQ, no production deploy/merge/force-push;
+  PR #11 remains Draft/open on its existing base.
 
 ### ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001 — review fixes
 

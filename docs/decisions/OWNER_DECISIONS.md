@@ -9,6 +9,8 @@
 До BA-DOC-001 решения владельца существовали только в истории диалогов; здесь они впервые сохранены в проекте. Отдельного подписанного acceptance-файла нет.
 
 Дата фиксации: 2026-11-19 (актуализация BA-DOC-002).
+Актуализация 2026-12-04: добавлен A.17 (launch policy) и Section F переведён
+в OWNER APPROVED; предыдущие решения не перезаписаны.
 Актуализация 2026-11-22: технические решения по делегированию
 `OD-AUTONOMY-006` вынесены в раздел D и в
 [ADR-APPF-001](ADR-APPF-001.md); они не являются решениями владельца.
@@ -366,6 +368,25 @@ security evidence получены. Logger guard
 |---|---|---|
 | OD-WEBSITE-001 | **APPROVED — WEBSITE FIRST.** Сначала полностью завершить Breaktime Arcade как законченный игровой сайт, провести аудит/QA, закрыть P0-блокеры и получить формальную приёмку владельца; только затем масштабно развивать AI Headquarters | AI HQ разрешено поддерживать только как инструмент разработки/QA/checkpoint/recovery; не начинать новые крупные AI HQ инициативы. Не выполнять READY-задачи автоматически без доказанной необходимости для сайта. Не менять rate limiting без доказательств и решения владельца. R-074/R-075 не закрывать формально |
 
+### A.17. Launch policy and retention decisions (2026-12-04)
+
+Источник: прямое сообщение владельца 2026-12-04. Решения ниже являются
+продуктовыми/политическими границами; они не означают, что соответствующие
+функции реализованы, развёрнуты или приняты.
+
+| ID | Решение владельца | Конкретные границы |
+|---|---|---|
+| OD-LAUNCH-001 | **OWNER APPROVED — 2026-12-04.** Первый релизный набор: Who's Undercover — Pass & Play, Who's Undercover Live — Live Room, Archer, Neon Snake | Это целевой состав, а не подтверждение готовности. Для каждой игры обязательны отдельные quality/rights/licenses checks и фиксация результата приёмки; автоматически ничего не публиковать |
+| OD-LANG-001 | **OWNER APPROVED — 2026-12-04.** EN — основной язык и fallback. Автоопределение браузера разрешено только для полностью готовых и включённых локалей; ручное переключение сохраняется; неполные переводы не выдаются за готовые; RU включать в автоопределение только после подтверждённой готовности | Canonical/hreflang и language switcher не должны рекламировать неготовые локали |
+| OD-LIVE-001 | **OWNER APPROVED — 2026-12-04.** Сохранить текущую Live Room реализацию и действующие throttling values для первого запуска; 5 минут для forfeit/timeout; 120 секунд для host claim/transfer; не менять лимиты без подтверждённых пользовательских данных. R-074/R-075 остаются открытыми техническими рисками | Не объявлять Live Room production-ready; измерения и staging/production проверка остаются обязательными |
+| OD-SCHEDULE-001 | **OWNER APPROVED — 2026-12-04.** Part B scheduled publishing отложена до завершения запуска сайта. Target-bound scheduling, Celery Beat claim/cancel/retry и schedule UI не являются блокерами первого релиза; Part A draft isolation остаётся необходимой; `Game.publish_at` не превращать обратно в scheduler без separate task | Part B не реализовывать в рамках launch-блока |
+| OD-PB-001 | **OWNER APPROVED — 2026-12-04.** В публичные Personal Best и leaderboard попадают только `is_public=true`. Скрытый результат виден только владельцу в приватном профиле и явно помечен как скрытый; он не влияет на публичный рейтинг и не раскрывается публичными API | Требуется отдельная verification/backlog item, если текущий profile не показывает владельцу скрытые результаты с меткой |
+| OD-SEO-001 | **OWNER APPROVED — 2026-12-04.** Индексировать: главную, публичные страницы опубликованных игр, содержательные публичные жанровые страницы и полезные опубликованные ContentPage. Не индексировать: поиск, параметрические фильтры, пустые жанры, play shell, аккаунты/приватные страницы, hidden/draft/candidate content. Canonical/hreflang — только для реально готовых локалей | Implementation verification остаётся отдельной задачей; policy не заменяет проверку sitemap/robots/canonical |
+| OD-LEGAL-001 | **OWNER APPROVED — 2026-12-04.** Минимальный legal scope: краткие Terms & Game Rules можно объединить в один документ; Privacy Notice отдельно; cookies — раздел Privacy Notice, отдельная Cookie Policy на старте не требуется. Не подключать рекламные трекеры/сторонний behavioural tracking; не внедрять тяжёлую CMP без необходимости. При появлении необязательных tracking cookies согласие получать до установки | Не выдумывать controller name, address, email, domain или providers. Недостающие значения — owner input и launch gate. Legal pages в этом пакете не реализуются |
+| OD-CANDIDATE-RETENTION-001 | **OWNER APPROVED — 2026-12-04.** Non-published candidates в `cancelled`/`expired`/`failed` хранятся **7 дней после terminal-перехода**. `blocked` и открытые candidates не удалять. Published versions и их snapshots, public runtime и append-only publication audit не удалять. Отдельный 7-дневный срок `GameImportDraft` не меняется | `expires_at` — lifecycle-поле, не retention clock. Время перехода в terminal фиксируется отдельно; старые записи без доказанного terminal timestamp не удалять раньше доказанного срока |
+| OD-BACKUP-001 | **OWNER APPROVED — 2026-12-04.** Ежедневные зашифрованные off-site backups; хранение 30 дней; целевые RPO/RTO — не более 24 часов. Это цели, а не доказательство работающего backup/restore; реальный target и restore drill отсутствуют. Собирать минимум необходимых данных; не продавать данные; при запросе удаления — удаление или анонимизация с учётом необходимых юридических/операционных сроков; не вводить произвольные новые сроки без инвентаризации | Production target/passphrase/credentials и restore drill — внешние gates; не выдавать targets за evidence |
+| OD-INFRA-001 | **OWNER APPROVED — 2026-12-04 — STATUS ONLY.** Домен, сервер, hosting, TLS topology, email provider, monitoring destination и off-site backup destination пока не выбраны | Не подставлять вымышленные значения и не считать инфраструктурные gates закрытыми |
+
 ## E. Решения владельца — ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001
 
 **Статус раздела: OWNER APPROVED — 2026-12-03.** Владелец утвердил все
@@ -392,17 +413,22 @@ scheduled publication, Beat/claim/cancel/retry, schedule UI) **не
 | PROP-LIFECYCLE-011 | **OWNER APPROVED — 2026-12-03; Part B not implemented** | Будущее пропущенное окно не публикуется задним числом; после grace — `expired`, требуется новое расписание. В Part A нет scheduler. |
 | PROP-LIFECYCLE-012 | **OWNER APPROVED — 2026-12-03** | `Game.publish_at` остаётся legacy/deprecated projection; автоматическая миграция старых значений и новые расписания из них не создаются. |
 
-## F. Требует решения владельца — candidate/artifact retention
+## F. Candidate/artifact retention — OWNER APPROVED (2026-12-04)
 
-**Статус: НЕ УТВЕРЖДЕНО.** BA-PLAT-4.2 Appendix D задаёт 7 дней для
-`GameImportDraft` и бессрочное хранение исходных пакетов/рабочих бандлов пока
-существует игра, но не задаёт отдельный срок для terminal candidate/private
-artifacts. В коде `CANDIDATE_RETENTION_DAYS` по умолчанию `0` (cleanup
-выключен/fail-safe); произвольный срок не подставляется.
+**Статус: OWNER APPROVED — 2026-12-04.** Владелец утвердил хранение
+non-published candidates в `cancelled`/`expired`/`failed` в течение **7 дней
+после перехода в terminal-состояние**. `blocked` и открытые candidates не
+удаляются; published versions и их snapshots, public runtime и append-only
+publication audit не удаляются. Отдельный 7-дневный срок `GameImportDraft`
+сохраняется без изменений.
 
-| ID | Вопрос | Что требуется |
+`expires_at` остаётся lifecycle-полем кандидата и не является сроком
+retention. Retention использует отдельный `terminal_at`; для старых terminal
+записей без него запись не удаляется раньше доказанного срока.
+
+| ID | Решение владельца | Конкретное правило |
 |---|---|---|
-| PROP-CANDIDATE-RETENTION-001 | Какой нормативный срок хранения применять к `cancelled`/`expired`/`failed` non-published candidate и его private runtime/assets? | Утвердить срок или подтвердить бессрочное хранение до отдельного решения; после этого задать `CANDIDATE_RETENTION_DAYS` и проверить cleanup. Published versions/snapshots/runtime и audit не удаляются в любом случае. |
+| PROP-CANDIDATE-RETENTION-001 | **OWNER APPROVED — 2026-12-04** | 7 дней после `terminal_at` для `cancelled`, `expired`, `failed`; `blocked`/open не затрагиваются; published versions и их snapshots/runtime/audit не удаляются; `GameImportDraft` — отдельные 7 дней |
 
 ## Неразрешённые вопросы
 
@@ -419,7 +445,7 @@ artifacts. В коде `CANDIDATE_RETENTION_DAYS` по умолчанию `0` (c
 | Тексты и версии Terms/Privacy, публикация `/legal/*` | **Требует решения владельца/юриста**; в dev используются `draft` |
 | Транзакционный email-провайдер и политика bounce | **Адаптер решён технически** (ADR D12); выбор/подключение провайдера, credentials и webhooks — **внешнее действие владельца** |
 | Роли, CRM step-up и уведомления о смене ролей; retention/шифрование 2FA-данных | **Решено Architect технически** (ADR D10/D11); реализация — отдельные задачи; legal/security confirmation для production остаётся |
-| Retention-сроки | **Решено Architect:** сроки Приложения D обязательны, `[PROP]`-сроки — временные внутренние значения; юридическая проверка ПДн/бэкапов остаётся |
+| Retention-сроки | **OWNER APPROVED (candidate):** terminal non-published candidates — 7 дней после terminal-перехода (OD-CANDIDATE-RETENTION-001/PROP-CANDIDATE-RETENTION-001); общие сроки Приложения D и юридическая проверка ПДн/бэкапов остаются |
 | Production requirements | **Решено Architect:** письменный baseline (ADR D13); deploy/домены/TLS/S3/CDN/Sentry/credentials — **внешние действия**, не выполнялись |
 
 ## Внешний аудит 2026-11-25 — требуются решения владельца
@@ -432,7 +458,7 @@ artifacts. В коде `CANDIDATE_RETENTION_DAYS` по умолчанию `0` (c
 | Browser autotest на staging при Basic Auth и внешнем порту 8444 (внутренний listener 8443) | **Временно выключен** в `config/settings/staging.py`; включение требует решения владельца о staging-топологии и credentials harness |
 | AI HQ Developer/QA должны работать в отдельном unprivileged container/VM с task-only mount, без host Docker/SSH/credentials | **Решено владельцем:** простейшая надёжная изоляция; реализовано namespace+Landlock (`f303b01`/`86b21d6`/`b3f42ce`, security ACCEPT), product acceptance pending |
 | Отдельный Redis broker/ACL для ZIP worker, запрет publish в default queue | **Решено технически:** отдельный `redis-zip` без auth/секретов, zip-worker только в `zipnet`; стоимость — +1 Redis (лимит 96 МБ, idle ~10–20 МБ), volume и dispatcher; оценка в `docs/tasks/REDIS-ZIP-ISOLATION-001.md`; product acceptance pending |
-| Семантика скрытых leaderboard-строк для PB/rank (`is_public`) | **Требует продуктового решения** до появления moderation hide |
+| Семантика скрытых leaderboard-строк для PB/rank (`is_public`) | **OWNER APPROVED — 2026-12-04 (OD-PB-001):** public PB/leaderboard только `is_public=true`; hidden result виден только владельцу в private profile с меткой; implementation verification — отдельный backlog item |
 
 ## Источники
 

@@ -1,9 +1,39 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-04 (snapshot taxonomy delete protection;
-earlier: production runtime gate integration; production stack integration
-fixes, failed release recovery, production runtime foundation, published-game
-draft isolation; not Production Ready).
+**Дата актуализации:** 2026-12-04 (owner launch decisions and candidate
+retention; earlier: snapshot taxonomy delete protection, production runtime
+gate integration, production stack integration fixes, failed release recovery,
+production runtime foundation, published-game draft isolation; not Production
+Ready).
+
+## 0.0zy. Owner decisions and candidate retention — implemented 2026-12-04
+
+- **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE;
+  INDEPENDENT CODE/SECURITY REVIEWS ACCEPT (delta); GITHUB ACTIONS PENDING;
+  OWNER ACCEPTANCE PENDING; not Production Ready.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open;
+  start head `c9f1b6fc627f73b0977be8146fd63501f5fd7af5`; implementation SHA
+  `645217cdb4420552b01ea921dc79c828a7c5a850`.
+- Owner decisions A.17/F recorded: four-game launch target, EN fallback and
+  manual language switch, current Live Room rates/5-min forfeit/120-s claim,
+  Part B post-launch deferral, public-only PB/hidden owner-private rule, SEO
+  index/noindex policy, minimum legal documents, daily encrypted off-site
+  backup targets (30 days, RPO/RTO <=24 h), and infrastructure values still
+  unselected. Decision records do not mean production readiness.
+- Candidate retention is now 7 days from `terminal_at` for
+  `cancelled`/`expired`/`failed`; `expires_at` does not shorten it; missing
+  terminal timestamps are not deleted early; `blocked`/open candidates are
+  untouched. Migration `pipeline.0005_candidate_terminal_at` gives legacy
+  terminal rows a conservative migration-time timestamp.
+- Published/current/rollback versions and publication audit remain protected;
+  private runtime/assets are deleted after commit; `GameImportDraft` remains a
+  separate 7-day retention.
+- Targeted retention/snapshot/pipeline regression: **95 passed**; full
+  fresh-DB **1687 passed, 21 skipped, 0 failed/errors, exit 0**; production
+  module 86; Ruff 580; mypy 422. Code/security delta reviews ACCEPT; full
+  suite/SHA/CI/final review recorded in the package report and PR #11.
+- Next READY launch block: `ARCADE-LEGAL-MINIMUM-PAGES-001`; external
+  production/staging/backup/email/monitoring gates remain open.
 
 ## 0.0zx. Snapshot taxonomy delete protection — implemented 2026-12-04
 
@@ -207,10 +237,11 @@ draft isolation; not Production Ready).
   by catalog filters. PostgreSQL triggers reject `UPDATE` on all snapshot
   tables, including `QuerySet.update()`; only initial `catalog_hash` fill is
   allowed.
-- Candidate retention has no normative term; `CANDIDATE_RETENTION_DAYS=0`
-  (disabled/fail-safe), `PROP-CANDIDATE-RETENTION-001` is NOT APPROVED.
-  Configured purge is terminal-only, audited, idempotent and preserves
-  current/published/audited data. Quota includes candidate roots.
+- Candidate retention: **superseded by owner approval 2026-12-04** (top
+  section; OD-CANDIDATE-RETENTION-001). Historical record: no normative term;
+  cleanup was disabled by default and only a configured purge was
+  terminal-only, audited, idempotent and current/published/audited-safe. Quota
+  includes candidate roots.
 - Capability tokens are redacted from nginx, Gunicorn and Django access logs;
   request IDs remain. Production nginx template must add the gate/log format
   in its own change.
@@ -298,14 +329,16 @@ draft isolation; not Production Ready).
 - Full audit and ordered plan:
   [`WEBSITE_COMPLETION_MASTER_PLAN.md`](WEBSITE_COMPLETION_MASTER_PLAN.md).
   Verdict: substantial dev/demo product; **not launch-complete**.
-- P0 blockers: legal/static content and consent are not implemented
+- **Historical 2026-11-29 website audit (superseded 2026-12-04):** P0 blockers
+  legal/static content and consent were not implemented
   (`/en/legal/terms/` = 404; `apps/content` legal/urls/views empty);
-  `compose.prod.yml` and `infra/nginx/prod.conf.j2` are 0 bytes; production
-  backup/DR (`restore.sh` empty, `BACKUP_TARGET_URI` unused) and monitoring
-  (`prometheus.yml`/`alerts.yml` empty) are absent; real transactional email
-  provider missing; published-game update is blocked by draft isolation and
-  scheduled publish is dead code; launch catalogue/rights and final
-  current-HEAD/staging QA are open.
+  `compose.prod.yml` and `infra/nginx/prod.conf.j2` were 0 bytes at that
+  snapshot; production backup/DR and monitoring were absent; real transactional
+  email provider missing; published-game update blocked and scheduled publish
+  unfinished; launch catalogue/rights and final current-HEAD/staging QA open.
+  Current status: Part A/production runtime template are implemented on Draft
+  PR #11; scheduled publish is owner-approved post-launch; legal/backup/email/
+  monitoring/staging gates remain as described in the current master plan.
 - Immediate site-critical defects found live: `web` was 502 because
   `apps/gameplay/api/throttling.py` was mode 600 (fixed by restoring 644 and
   restarting web; `/en/` and `/healthz` now 200); `worker` was false-unhealthy
