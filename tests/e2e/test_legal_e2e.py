@@ -1,4 +1,8 @@
-"""Browser E2E for public legal pages, registration consent and cookies."""
+"""Browser E2E for public legal pages, registration consent and cookies.
+
+Requires a seeded published game (`make undercover-seed`; CI's e2e job does
+this before `make e2e`) for the actual `django_language` cookie assertion.
+"""
 
 from __future__ import annotations
 
@@ -99,6 +103,9 @@ def test_guest_reads_english_terms_and_privacy_drafts(page: Page) -> None:
 
     cookie_names = {cookie["name"] for cookie in page.context.cookies()}
     assert cookie_names <= ALLOWED_COOKIES, cookie_names
+    # The legal pages themselves must not set the language cookie; the actual
+    # setter is exercised by test_cookie_inventory_matches_browser.
+    assert "django_language" not in cookie_names
 
     expected_netloc = urlsplit(BASE_URL).netloc
     external = {
@@ -107,6 +114,51 @@ def test_guest_reads_english_terms_and_privacy_drafts(page: Page) -> None:
         if urlsplit(url).netloc and urlsplit(url).netloc != expected_netloc
     }
     assert external == set(), external
+
+
+def test_cookie_inventory_matches_browser(page: Page) -> None:
+    """Verify the actual Set-Cookie/browser behavior, not only page text.
+
+    `django_language` is set by the game play view (the unprefixed session API
+    needs the same language as the /<lang>/ page). The legal pages and the URL
+    language switcher do not set it.
+    """
+    page.goto(f"{BASE_URL}/en/legal/privacy/", wait_until="domcontentloaded")
+    legal_cookies = {cookie["name"] for cookie in page.context.cookies()}
+    assert "django_language" not in legal_cookies
+    assert legal_cookies <= ALLOWED_COOKIES
+
+    play = page.goto(
+        f"{BASE_URL}/en/games/whos-undercover/play/",
+        wait_until="domcontentloaded",
+    )
+    assert play is not None and play.status == 200
+
+    cookies = {cookie["name"]: cookie for cookie in page.context.cookies()}
+    language = cookies.get("django_language")
+    assert language is not None, cookies
+    assert language["value"] == "en"
+    assert language["expires"] == -1  # session cookie, no Max-Age
+    assert language["path"] == "/"
+    assert language["sameSite"] == "Lax"
+    assert language["secure"] is True
+    assert "csrftoken" in cookies
+    assert cookies["csrftoken"]["expires"] > 0
+    assert set(cookies) <= ALLOWED_COOKIES, cookies
+
+
+def test_theme_toggle_sets_only_the_theme_cookie(page: Page) -> None:
+    page.goto(f"{BASE_URL}/en/", wait_until="domcontentloaded")
+    page.locator("[data-theme-toggle]").first.click()
+
+    cookies = {cookie["name"]: cookie for cookie in page.context.cookies()}
+    theme = cookies.get("ba_theme")
+    assert theme is not None
+    assert theme["value"] in {"light", "dark"}
+    assert theme["expires"] > 0
+    assert theme["path"] == "/"
+    assert theme["sameSite"] == "Lax"
+    assert set(cookies) <= ALLOWED_COOKIES
 
 
 def test_incomplete_locale_and_legacy_urls_redirect_to_english(page: Page) -> None:
@@ -174,6 +226,12 @@ def test_registration_requires_both_checkboxes_and_saves_exact_versions(page: Pa
     assert stored["terms"] == terms_version
     assert stored["privacy"] == privacy_version
     assert stored["accepted_at"]
+
+    cookies = {cookie["name"]: cookie for cookie in page.context.cookies()}
+    assert cookies["sessionid"]["httpOnly"] is True
+    assert cookies["sessionid"]["secure"] is True
+    assert cookies["csrftoken"]["secure"] is True
+    assert set(cookies) <= ALLOWED_COOKIES
 
 
 def test_metadata_sitemap_and_draft_signals(page: Page) -> None:

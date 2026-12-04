@@ -150,8 +150,15 @@
         </tr>
         <tr>
             <td><code>django_language</code></td>
-            <td>Remembers the interface language where the portal sets it.</td>
-            <td>Session cookie (until you close your browser) when set by the portal.</td>
+            <td>
+                Set only when you open a game play page, so the unprefixed game
+                session API uses the same language as the <code>/&lt;lang&gt;/</code>
+                page. It is not set by the legal pages or the URL language switcher.
+            </td>
+            <td>
+                Session cookie (until you close your browser); Path=/;
+                SameSite=Lax; Secure on HTTPS.
+            </td>
             <td>Functional</td>
         </tr>
         <tr>
