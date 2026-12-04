@@ -1,9 +1,9 @@
 # ARCADE-PRODUCTION-RUNTIME-GATE-INTEGRATION-001 — report
 
-**Date:** 2026-12-03
-**Status:** TECHNICAL INTEGRATION VERIFIED — INDEPENDENT REVIEW PENDING;
-**NOT PRODUCTION READY**. PR #6 + PR #10 integration only; Part B not
-implemented.
+**Date:** 2026-12-04 (integration started 2026-12-03)
+**Status:** TECHNICAL INTEGRATION VERIFIED — AUTOMATED E2E ADDED;
+INDEPENDENT REVIEW PENDING; **NOT PRODUCTION READY**. PR #6 + PR #10
+integration only; Part B not implemented.
 
 ## 1. Exact sources and integration
 
@@ -17,10 +17,14 @@ implemented.
 - Integration branch: `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`
 - Local merge commit: `3c5b28c`
 - Implementation commit: `62bccdbef76847bd8338b290bd4ef0252c1d2a23`
-- Integration HEAD: `6bc7969bf16210df49d90e7180e00be909708c19`; this
-  docs record commit is the pushed branch tip.
-- Draft PR/CI creation: **BLOCKED** — this environment has SSH push only; no
-  `gh`/GitHub write token is available. Existing PRs were not modified.
+- Integration HEAD at task start: `4afb67a40730fe0e4cb6509ca4671c67e08fb105`.
+- Draft PR #11: `https://github.com/ElkinVA/breaktime-arcade/pull/11`,
+  base `infra/ARCADE-PRODUCTION-RUNTIME-001`; opened as Draft and left
+  open/unmerged. PR #6/#9/#10 were not modified by this task.
+- Final implementation SHA and GitHub Actions evidence: section 10; the final
+  PR-head Actions result is recorded on PR #11 and in the final acceptance
+  message. Earlier CI run `47162502424` on start SHA `4afb67a`
+  completed with all five jobs successful.
 - Method: branch from exact PR #6 HEAD, `git merge --no-ff` exact PR #10 HEAD.
   No PR base/head, `main`, or historical branch was changed; no force-push,
   merge of PRs, or production deployment.
@@ -52,6 +56,14 @@ incomplete integration environment, **not** an incompatibility between
 
 The previous diagnostic `return`/`error_page` workaround was discarded; it
 would bypass auth because `return` runs before `auth_request` access checks.
+The final implementation instead:
+
+- adds 1 s `SOCKET_CONNECT_TIMEOUT`/`SOCKET_TIMEOUT` to the default Redis cache
+  so cache failure falls back to PostgreSQL quickly;
+- excludes **only the exact** `/internal/runtime-gate` path from
+  `LanguagePrefixMiddleware`, preserving all other middleware and all other
+  internal paths;
+- keeps PostgreSQL as the authorization source of truth.
 
 ## 3. Additional integration fix
 
@@ -95,10 +107,17 @@ check. No authorization check was weakened.
 | Direct `/_runtime_gate` (game and portal) | **404** |
 | Direct `/internal/runtime-gate` (game and portal) | **404** |
 | Candidate/draft public paths (game and portal, mixed case) | **404**, token absent from body |
+| Redis paused (not responding) | **200 current**, latency < 3 s |
+| Redis stopped (connection refused) | **200 current**, latency < 3 s |
+| PostgreSQL stopped | **fail closed**, no current/old runtime body |
 
 The gate runs for every runtime request; `try_files` serves the physical file
 only after a 204 gate response. Traversal is rejected on the raw
 `X-Original-URI` before Nginx's normalized path can select another hash.
+Redis is not an authorization source: the exact gate route bypasses the
+language registry, cache waits are bounded at 1 s, and PostgreSQL alone
+authorizes the current runtime. With PostgreSQL unavailable the gate returns
+a non-200 response and never serves a runtime.
 
 ## 6. Logs and privacy
 
@@ -122,23 +141,57 @@ only after a 204 gate response. Traversal is rejected on the raw
 
 - Production runtime module: **86 passed** on host Docker, including rendered
   config, `nginx -t`, real nginx + mock upstream, spoof and traversal matrix.
-- Full fresh-DB suite: **1667 passed, 21 skipped, exit 0** (1688 collected).
-- `manage.py migrate --noinput`, `migrate --plan`, `makemigrations --check`,
-  and production `manage.py check`: passed on the integration DB.
-- Ruff check/format: `All checks passed!`, 577 files formatted.
+- **Automated end-to-end test**: **1 passed, exit 0** on Docker host;
+  `tests/e2e/test_production_runtime_gate_e2e.py` spins isolated PostgreSQL
+  18, Redis 8, Gunicorn 27.0.1, Django 5.2.19 `settings.prod`, real Nginx
+  1.29.8 and the rendered `prod.conf.j2`; it exercises the full HTTP matrix
+  with status and body checks, Redis pause/stop, PostgreSQL stop, spoofed
+  headers, private paths and log redaction. Run:
+  `BA_E2E=1 uv run pytest tests/e2e/test_production_runtime_gate_e2e.py -m e2e`
+  (or the existing `make e2e` in CI).
+- Full fresh-DB suite: **1670 passed, 21 skipped, 0 failed/errors, exit 0**
+  (1691 collected; the E2E module is skipped without `BA_E2E=1`).
+- `manage.py migrate --noinput`, `migrate --plan` (`No planned migration
+  operations`), `makemigrations --check` (`No changes detected`), and
+  production `manage.py check` (`no issues`) passed on the integration DB.
+- Ruff check/format: `All checks passed!`, 579 files formatted.
 - mypy: `Success: no issues found in 422 source files`.
-- JS: 47/47, `check:js` pass.
+- JS: 47/47, `check:js` and `test:js` pass (JS files unchanged by this task).
 - `nginx -t` on the rendered production config: success (also covered by the
   production runtime module).
-- GitHub Actions on the final integration SHA: **PENDING**.
+- GitHub Actions on the final integration SHA: **PENDING** (recorded in
+  section 10 after push).
 
 ## 9. Residual risks / limitations
 
-- **R-083 remains partially open:** real integration proof exists, but Nginx
-  `error_log` can still include a failing request line and production
-  deployment was not performed.
+- **R-083 remains partially open:** real integration and automated E2E
+  proof exists, but Nginx `error_log` can still include a failing request line
+  and production deployment was not performed.
 - Production uses the real owner domains/TLS/proxy/Redis/SMTP/S3 values; this
   integration used synthetic values. No production deployment.
-- Redis is a hard dependency of production Django middleware; an unavailable
-  cache makes the gate latency unacceptable even though it is fail-closed.
+- Redis is not on the runtime-gate authorization path: only the exact
+  `/internal/runtime-gate` route bypasses the language registry, remaining
+  middleware paths have bounded 1 s cache waits, and with Redis paused/stopped
+  the gate still authorized the current runtime in under 3 s. General portal
+  routes still depend on Redis as infrastructure, but can fall back to
+  PostgreSQL rather than block indefinitely.
 - Part B scheduled publishing remains unimplemented; PR #6/#9/#10 untouched.
+
+## 10. Final SHA and CI
+
+- Start SHA: `4afb67a40730fe0e4cb6509ca4671c67e08fb105`.
+- Final implementation SHA: `bb926b1df03f33f71f8015ea6772f428358d82a1`
+  (Redis timeout/middleware bypass/unit tests/automated E2E).
+- The documentation update containing this report is the subsequent branch
+  tip; the authoritative final PR head and its Actions run are shown on
+  PR #11. No merge, force-push, retarget, deployment or `main` change was
+  performed.
+- Local regression on the implementation SHA: full fresh-DB **1670 passed,
+  21 skipped, 0 failed/errors, exit 0**; automated E2E **1 passed, exit 0**;
+  production runtime module **86 passed**; Ruff 579 files; mypy 422; JS 47/47;
+  migration plan/check and production `manage.py check` clean.
+- Earlier Actions run `47162502424` on start SHA `4afb67a` completed with all
+  five jobs successful: quality, django-next, frontend, e2e, image.
+- Final Actions result on the exact PR head is recorded in the final
+  acceptance message and PR #11 checks; if it is not green, this status must
+  not be read as accepted.

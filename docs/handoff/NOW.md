@@ -1,6 +1,35 @@
 # NOW — Breaktime Arcade
 
-**Дата:** 2026-12-02
+**Дата:** 2026-12-04
+
+## Production runtime gate integration — verified 2026-12-03
+
+- **Status: TECHNICAL INTEGRATION VERIFIED — INDEPENDENT REVIEW PENDING;
+  NOT PRODUCTION READY.** Integration branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`; PR #11 Draft/open, base
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`; PR #6/#9/#10 unchanged.
+- Real stack Nginx 1.29.8 → Gunicorn 27.0.1 → Django 5.2.19 (`settings.prod`)
+  → PostgreSQL 18, with Redis. Verified current 200; old/candidate/hidden/
+  wrong-host/unknown denied; traversal denied; spoofed headers denied;
+  private and internal paths 404.
+- Root cause of the earlier apparent auth_request hang was a missing Redis
+  cache in the lab (`LanguagePrefixMiddleware` blocked on cache), not
+  Gunicorn. Default cache now has 1 s connect/read timeouts and the exact
+  `/internal/runtime-gate` path is excluded from `LanguagePrefixMiddleware`;
+  Redis outage no longer affects gate authorization, and PostgreSQL
+  unavailability fails closed.
+- Added X-Forwarded-Proto: https to the gate proxy (production SSL redirect)
+  and a reproducible `tests/e2e/test_production_runtime_gate_e2e.py` covering
+  the full matrix with status/body checks, Redis pause/stop, PostgreSQL stop,
+  log redaction and request IDs.
+- Automated E2E is **1 passed, exit 0**; full fresh-DB suite is **1670
+  passed, 21 skipped, 0 failed/errors, exit 0**. Production module 86 passed;
+  Ruff 579 files; mypy 422; JS 47/47. Implementation SHA
+  `bb926b1df03f33f71f8015ea6772f428358d82a1`; CI evidence and the final PR
+  head are in the integration report/PR #11.
+- R-083 partially closed: real gate path and automated E2E proven; error_log
+  residual and staging/production deployment remain. Part B not implemented.
+- Next: independent review and owner acceptance; no next task chosen.
 
 ## Production stack integration fix 003 — implemented 2026-12-02
 
@@ -137,8 +166,6 @@
 - Models: plan — architect (Pro); implementation — deepseek-flash[1m];
   independent review — code-reviewer and security-auditor (Pro, text-only).
 - Next: owner/ChatGPT review and infrastructure inputs; no merge.
-
-**Дата:** 2026-12-03
 
 ## Published-game draft isolation — review fixes 2026-12-03
 

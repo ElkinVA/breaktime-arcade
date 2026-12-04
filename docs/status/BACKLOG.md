@@ -1,9 +1,8 @@
 # BACKLOG — Breaktime Arcade
 
-**Дата:** 2026-12-02 (production runtime, integration fixes and failed-release recovery).
-
-**Дата:** 2026-12-03 (published-game draft isolation review fixes; earlier:
-published-game lifecycle design, R-036 Phase 1, BA-APPF-002 / DB-001 session
+**Дата:** 2026-12-04 (production runtime gate final acceptance; earlier:
+production runtime/integration fixes, published-game draft isolation review
+fixes and lifecycle design, R-036 Phase 1, BA-APPF-002 / DB-001 session
 cleanup).
 Единый backlog. Статусы: `IN_PROGRESS`, `READY`, `BLOCKED`,
 `DONE_NOT_ACCEPTED`, `ACCEPTED`. Приоритет: `Blocker`, `Critical`, `Major`,
@@ -14,6 +13,7 @@ cleanup).
 
 | ID | Пакет | Приоритет | Статус | Зависимости / границы |
 |---|---|---|---|---|
+| ARCADE-RUNTIME-GATE-FINAL-ACCEPTANCE-001 | Final acceptance: Redis resilience, automated production-Nginx E2E, full regression | Critical | **IMPLEMENTED / TECHNICAL VERIFICATION COMPLETE — INDEPENDENT REVIEW + OWNER ACCEPTANCE PENDING; not Production Ready** (2026-12-04) | PR #11 Draft/open, base `infra/ARCADE-PRODUCTION-RUNTIME-001`; start SHA `4afb67a40730fe0e4cb6509ca4671c67e08fb105`; implementation SHA `bb926b1df03f33f71f8015ea6772f428358d82a1`; 1 s Redis timeouts + exact `/internal/runtime-gate` language-middleware bypass; real Nginx 1.29.8 → Gunicorn 27.0.1 → Django 5.2.19 `settings.prod` → PostgreSQL 18 E2E matrix, Redis pause/stop, PostgreSQL stop, log redaction; full fresh-DB **1670 passed/21 skipped/0 failed/exit 0**; automated E2E **1 passed/exit 0**; Ruff 579, mypy 422, JS 47/47; CI/SHA in integration report and PR #11. R-083 remains partial; production deployment and error_log residual remain. |
 | ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-003 | One-shot secret init vs normal `up --wait` | Critical | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE; CODE+SECURITY ACCEPT; not Production Ready** | Same PR #6; `backup-secret-init` moved to its own profile, explicit profile only in `prepare_backup_secret()`; normal `--profile beat up --wait` no longer creates/exits the init; 84 production + 13 ZIP tests; full merged fresh DB 1636/1616/20/exit 0; real Compose before/after evidence; owner inputs unchanged. |
 | ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-002 | Passphrase file transport and real Compose active-job detection | Critical | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE; CODE+SECURITY ACCEPT after B1/B2 remediation; not Production Ready** | Same PR #6; host/file split + Compose secret + root init volume (0600 app UID); only five app services; inline mode preserved; read-only profile-aware `compose ps --all` rollback refusal before mutations. 83 production + 13 ZIP; merged drill 83+13; backup 92; full merged fresh DB 1631/1613/18/exit 0; real merged container `manage.py check`; owner target/passphrase/credentials/restore drill remain. |
 | ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-001 | Backup preflight and rollback profile-service consistency | Critical | **IMPLEMENTED / AWAITING OWNER ACCEPTANCE; reviews CODE+SECURITY ACCEPT; not Production Ready** | Same PR #6; mandatory PR4 backup contract in release/rollback/profile, bootstrap first release, active backup/restore-check rollback refusal before mutations, tag-pinned profile wrapper. Targeted 62 production + 13 ZIP host; merged backup 92; full merged fresh DB 1633/1608 passed/25 skipped/exit 0; owner target/passphrase/credentials/restore drill remain. |

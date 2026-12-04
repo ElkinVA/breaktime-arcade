@@ -1,12 +1,32 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-02 (production stack integration fix, failed
-release recovery and production runtime foundation, not Production Ready;
-card experience and LR-3 option B; product completion mode;
-Platform Integration Baseline; autonomous timer stopped; CRM/accounts browser
-E2E; player start-error i18n; email reset race; trusted sandbox config; owner
-checkpoint/notifications; autonomy heartbeat auth; player submit/restart
-hardening; LR-3; LR-2b; CI restore).
+**Дата актуализации:** 2026-12-04 (production runtime gate integration; earlier:
+production stack integration fixes, failed release recovery, production runtime
+foundation, published-game draft isolation; not Production Ready).
+
+## 0.0zw. Production runtime gate integration — verified 2026-12-03
+
+- **Status: TECHNICAL INTEGRATION VERIFIED — INDEPENDENT REVIEW PENDING;
+  NOT PRODUCTION READY.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open, base
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`. PR #6/#9/#10 unchanged.
+- Real path Nginx 1.29.8 → auth_request → Gunicorn 27.0.1 → Django 5.2.19
+  (`settings.prod`) → PostgreSQL 18, with Redis; current 200, old/candidate/
+  hidden/wrong-host/unknown denied, traversal denied, spoofed headers denied,
+  private/internal paths 404.
+- Earlier apparent hang was missing Redis cache (`LanguagePrefixMiddleware`),
+  not Gunicorn. Default cache has 1 s connect/read timeouts; exact
+  `/internal/runtime-gate` bypasses language middleware. Gate proxy sends
+  `X-Forwarded-Proto: https`; PostgreSQL unavailability fails closed.
+- Automated `tests/e2e/test_production_runtime_gate_e2e.py` covers the matrix
+  with status/body checks, Redis pause/stop, PostgreSQL stop, redaction and
+  request IDs; connected to the existing e2e job via `make e2e`.
+- R-083 partially closed; error_log residual and staging/production deployment
+  remain. Evidence: production module 86 passed; full fresh-DB **1670 passed,
+  21 skipped, 0 failed/errors, exit 0**; automated E2E **1 passed, exit 0**;
+  Ruff 579 files; mypy 422; JS 47/47. Implementation SHA
+  `bb926b1df03f33f71f8015ea6772f428358d82a1`; final CI/SHA are in the
+  integration report and PR #11.
 
 ## 0.0zr. Production runtime foundation — implemented 2026-12-02
 
@@ -135,12 +155,6 @@ hardening; LR-3; LR-2b; CI restore).
 - Refs/CI: PR #4 read-only `1d304ac`; PR #6 head updates later; CI exact SHA
   reported in final task report. Owner backup target/passphrase/credentials/
   restore drill and domains/TLS/server/SMTP/S3 remain BLOCKED.
-
-**Дата актуализации:** 2026-12-03 (published-game draft isolation review fixes;
-earlier: Part A, lifecycle design proposal, card experience and LR-3 option B,
-product completion, Platform Integration Baseline, autonomous timer,
-CRM/accounts browser E2E, email reset race, trusted sandbox, autonomy
-heartbeat, player submit/restart hardening, LR-3, LR-2b, CI restore).
 
 ## 0.0zu. Published-game draft isolation review fixes — 2026-12-03
 
