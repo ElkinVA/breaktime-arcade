@@ -81,6 +81,12 @@ from apps.accounts.services.two_factor import (
     verify_recovery_code,
     verify_totp,
 )
+from apps.core.legal import (
+    LEGAL_DOCUMENTS,
+    is_document_draft,
+    legal_path,
+    legal_version,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -167,13 +173,20 @@ def register(request: HttpRequest) -> HttpResponse:
                 return redirect("account:profile")
         else:
             release_registration(device, _ip(request))
+    language = str(getattr(request, "LANGUAGE_CODE", "en")).lower()
+    terms_document = LEGAL_DOCUMENTS["terms"]
+    privacy_document = LEGAL_DOCUMENTS["privacy"]
     return render(
         request,
         "accounts/register.html",
         {
             "form": form,
-            "terms_url": settings.LEGAL_TERMS_URL,
-            "privacy_url": settings.LEGAL_PRIVACY_URL,
+            "terms_url": legal_path("terms", language),
+            "privacy_url": legal_path("privacy", language),
+            "terms_version": legal_version(terms_document),
+            "privacy_version": legal_version(privacy_document),
+            "legal_is_draft": is_document_draft(terms_document)
+            or is_document_draft(privacy_document),
         },
         status=503 if unavailable else 200,
     )

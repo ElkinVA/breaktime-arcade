@@ -172,6 +172,10 @@ def _django_env(database_url: str, redis_url: str) -> dict[str, str]:
         "EMAIL_USER": "integration",
         "EMAIL_PASSWORD": "integration",
         "DEFAULT_FROM_EMAIL": f"no-reply@{PROD_DOMAIN}",
+        # Production legal versions are fail-closed; this gate test must boot
+        # with a synthetic approved pair, not the draft defaults.
+        "TERMS_VERSION": "gate-terms-v1",
+        "PRIVACY_VERSION": "gate-privacy-v1",
     }
 
 

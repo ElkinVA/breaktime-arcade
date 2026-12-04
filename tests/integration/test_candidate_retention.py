@@ -5,6 +5,8 @@ from __future__ import annotations
 import shutil
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 from uuid import uuid4
 
 import pytest
@@ -15,6 +17,7 @@ from django.utils import timezone
 from apps.catalog.models import Game, GameVersion, Genre
 from apps.crm.models import AdminAuditLog
 from apps.pipeline.models import GameVersionCandidate
+from apps.pipeline.services import retention
 from apps.pipeline.services.retention import purge_expired_candidates
 from apps.pipeline.services.snapshot import (
     SnapshotError,
@@ -73,19 +76,33 @@ def _candidate(
     return candidate
 
 
-@override_settings(CANDIDATE_RETENTION_DAYS=0)
+def test_missing_configuration_uses_owner_policy() -> None:
+    with mock.patch.object(retention, "settings", SimpleNamespace()):
+        assert retention._candidate_retention_days() == 7
+
+
+@pytest.mark.parametrize("configured", [0, -1, 1, 6, 8, 30, None, "invalid", "7"])
 @pytest.mark.django_db
-def test_zero_or_missing_configuration_does_not_disable_owner_policy(
+def test_configuration_cannot_change_owner_policy(
     tmp_path: Path,
+    configured: object,
 ) -> None:
+    """Zero, invalid, shorter, and longer settings must not alter the term."""
     now = timezone.now()
-    candidate = _candidate(
+    expired = _candidate(
         tmp_path,
         GameVersionCandidate.STATUS_CANCELLED,
         terminal_at=now - timedelta(days=10),
     )
-    assert purge_expired_candidates(now=now) == 1
-    assert not GameVersionCandidate.objects.filter(pk=candidate.pk).exists()
+    recent = _candidate(
+        tmp_path,
+        GameVersionCandidate.STATUS_EXPIRED,
+        terminal_at=now - timedelta(days=6, hours=23),
+    )
+    with override_settings(CANDIDATE_RETENTION_DAYS=configured):
+        assert purge_expired_candidates(now=now) == 1
+    assert not GameVersionCandidate.objects.filter(pk=expired.pk).exists()
+    assert GameVersionCandidate.objects.filter(pk=recent.pk).exists()
 
 
 @override_settings(CANDIDATE_RETENTION_DAYS=7)
@@ -290,7 +307,6 @@ def test_audited_publication_version_is_never_cleaned_as_terminal_candidate(
     assert GameVersion.objects.filter(pk=candidate.version_id).exists()
 
 
-@override_settings(CANDIDATE_RETENTION_DAYS=7)
 @override_settings(CANDIDATE_RETENTION_DAYS=7)
 @pytest.mark.django_db
 def test_audited_rollback_version_is_never_cleaned_as_terminal_candidate(

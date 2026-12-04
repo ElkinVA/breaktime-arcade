@@ -100,6 +100,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "django.template.context_processors.i18n",
                 "apps.core.context_processors.platform",
+                "apps.content.context_processors.legal",
                 "apps.crm.context_processors.crm",
                 "apps.i18n.context_processors.i18n",
                 "apps.theme.context_processors.theme",
@@ -192,6 +193,19 @@ LOGOUT_REDIRECT_URL = "catalog:home"
 # В dev допускается draft; production должен задать реальные версии.
 TERMS_VERSION = env("TERMS_VERSION", "draft")
 PRIVACY_VERSION = env("PRIVACY_VERSION", "draft")
+# Legal pages are advertised only for locales whose full texts exist. English
+# is primary; other locales become ready only after both translations are
+# complete and the code below is updated in the same reviewed change.
+LEGAL_READY_LANGUAGES = ("en",)
+# Development and staging may render drafts with a visible banner. Production
+# overrides this to True; Django checks and WSGI/ASGI startup then fail closed
+# until both version labels are non-draft and match the release label format.
+# A syntactically valid non-draft label is treated as owner-declared approval;
+# this settings gate is not an external legal signature or approval registry.
+LEGAL_ENFORCE_APPROVED_VERSIONS = False
+# Deprecated deployment variables retained only for environment compatibility.
+# No runtime code consumes them: registration/footer links are generated from
+# the locale-aware legal routes. Do not use these values to change legal links.
 LEGAL_TERMS_URL = env("LEGAL_TERMS_URL", "/legal/terms/")
 LEGAL_PRIVACY_URL = env("LEGAL_PRIVACY_URL", "/legal/privacy/")
 TOTP_ISSUER = env("TOTP_ISSUER", "Breaktime Arcade")
@@ -515,10 +529,11 @@ ZIP_ARTIFACTS_ROOT = Path(env("ZIP_ARTIFACTS_ROOT", "/var/ba/zip/artifacts"))
 ZIP_JOB_DEADLINE_SECONDS = env_int("ZIP_JOB_DEADLINE_SECONDS", 50)
 ZIP_JOB_STALE_SECONDS = env_int("ZIP_JOB_STALE_SECONDS", 600)
 ZIP_RUNTIME_ORPHAN_TTL_SECONDS = env_int("ZIP_RUNTIME_ORPHAN_TTL_SECONDS", 60 * 60 * 24)
-# Owner-approved: terminal non-published candidates and private artifacts are
-# retained for 7 days from the terminal transition. Missing/zero configuration
-# must not silently disable cleanup; the service falls back to this policy.
-CANDIDATE_RETENTION_DAYS = env_int("CANDIDATE_RETENTION_DAYS", 7)
+# Owner-approved (A.17): terminal non-published candidates and private
+# artifacts are retained for exactly 7 days from the terminal transition.
+# This is a policy term, not an env knob: settings overrides, including zero,
+# invalid, shorter, or longer values, are ignored by the retention service.
+CANDIDATE_RETENTION_DAYS = 7
 ZIP_STAGING_TTL_SECONDS = env_int("ZIP_STAGING_TTL_SECONDS", 60 * 60)
 ZIP_COMPLETED_TTL_SECONDS = env_int("ZIP_COMPLETED_TTL_SECONDS", 60 * 60 * 24)
 ZIP_DISK_RESERVE_BYTES = env_int("ZIP_DISK_RESERVE_BYTES", 150 * 1024 * 1024)

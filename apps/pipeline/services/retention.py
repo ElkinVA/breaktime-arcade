@@ -33,7 +33,10 @@ from apps.pipeline.models import GameImportDraft, GameVersionCandidate
 logger = logging.getLogger(__name__)
 
 GAME_IMPORT_DRAFT_RETENTION_DAYS = 7
-CANDIDATE_RETENTION_DAYS_DEFAULT = 7
+# Owner decision A.17: exactly seven days from the terminal transition. This is
+# a policy term, not a deployment knob; no environment override may shorten,
+# disable, or extend it without a new owner decision.
+CANDIDATE_RETENTION_DAYS = 7
 
 
 def _now(value: datetime | None) -> datetime:
@@ -85,14 +88,19 @@ def _cleanup_asset_file(path: str, root: Path) -> None:
 
 
 def _candidate_retention_days() -> int:
-    raw = getattr(settings, "CANDIDATE_RETENTION_DAYS", CANDIDATE_RETENTION_DAYS_DEFAULT)
-    try:
-        days = int(raw)
-    except TypeError:
-        return CANDIDATE_RETENTION_DAYS_DEFAULT
-    except ValueError:
-        return CANDIDATE_RETENTION_DAYS_DEFAULT
-    return days if days > 0 else CANDIDATE_RETENTION_DAYS_DEFAULT
+    """Return the immutable owner-approved candidate retention term.
+
+    The setting is kept for visibility in settings/tests, but it is not an
+    operational knob: a missing, zero, invalid, shorter, or longer value is
+    ignored so an env override cannot silently change the approved policy.
+    """
+    configured = getattr(settings, "CANDIDATE_RETENTION_DAYS", CANDIDATE_RETENTION_DAYS)
+    if configured != CANDIDATE_RETENTION_DAYS:
+        logger.warning(
+            "pipeline.candidate_retention_override_ignored",
+            extra={"configured": repr(configured)},
+        )
+    return CANDIDATE_RETENTION_DAYS
 
 
 def purge_expired_candidates(*, now: datetime | None = None) -> int:

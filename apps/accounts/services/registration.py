@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime
 
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
@@ -17,7 +16,10 @@ from apps.accounts.models import (
     UserProfile,
 )
 from apps.accounts.services.nickname import nickname_skeleton, normalize_nickname
+from apps.core.legal import LEGAL_DOCUMENTS, legal_version
 from apps.i18n.models import Language
+
+MAX_LEGAL_VERSION_LENGTH = 64
 
 
 def _ip_hash(ip: str | None) -> str:
@@ -44,6 +46,17 @@ def register_user(
         raise ValidationError("Требуется подтверждение возраста 16+.")
     if not terms_accepted or not privacy_accepted:
         raise ValidationError("Требуется принять условия и политику.")
+
+    # Use the same normalized value that the legal page displays, so a value
+    # with surrounding whitespace cannot be displayed as "v1" but stored as
+    # " v1 ". Overlong labels fail as a form error, not a database DataError.
+    terms_version = legal_version(LEGAL_DOCUMENTS["terms"])
+    privacy_version = legal_version(LEGAL_DOCUMENTS["privacy"])
+    if (
+        len(terms_version) > MAX_LEGAL_VERSION_LENGTH
+        or len(privacy_version) > MAX_LEGAL_VERSION_LENGTH
+    ):
+        raise ValidationError("Версия юридического документа слишком длинная.")
 
     normalized = normalize_nickname(nickname)
     skeleton = nickname_skeleton(normalized)
@@ -75,8 +88,8 @@ def register_user(
         EmailAddress.objects.create(user=user, email=email)
     UserLegalAcceptance.objects.create(
         user=user,
-        terms_version=settings.TERMS_VERSION,
-        privacy_version=settings.PRIVACY_VERSION,
+        terms_version=terms_version,
+        privacy_version=privacy_version,
         ip_hash=_ip_hash(ip),
     )
     return user

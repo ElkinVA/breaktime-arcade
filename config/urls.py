@@ -7,6 +7,7 @@ from django.conf.urls.i18n import i18n_patterns
 from django.conf.urls.static import static
 from django.urls import include, path
 
+from apps.content import legal_views
 from apps.core import health, sitemap
 from apps.core.runtime_gate import runtime_gate
 from apps.crm import views as crm_views
@@ -27,6 +28,20 @@ urlpatterns = [
     path("", include("apps.theme.urls")),
     # CRM (без языкового префикса, с защищённым префиксом)
     path("crm/", include("apps.crm.urls", namespace="crm")),
+    # Legacy unprefixed legal URLs remain reachable and are localized instead
+    # of returning 404.
+    path(
+        "legal/terms/",
+        legal_views.legacy_legal_redirect,
+        {"document_slug": "terms"},
+        name="legal_terms_legacy",
+    ),
+    path(
+        "legal/privacy/",
+        legal_views.legacy_legal_redirect,
+        {"document_slug": "privacy"},
+        name="legal_privacy_legacy",
+    ),
     # Private runtime transport is served only on CANDIDATE_PREVIEW_HOST by
     # nginx; the view rejects portal hosts explicitly.
     path(
