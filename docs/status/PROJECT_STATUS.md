@@ -17,7 +17,7 @@ Ready).
   `601662e9f9711f20ba50cf719a620a9a6b99ccf7` (final legal package head);
   implementation `191bc6b75514526f04f94a2feb3d77ef21c20ee1`; docs `b13e39b`;
   final docs-only `a592229`; metadata reconciliation `136ee17` with CI
-  `47383578633`.
+  `47383578633`; final metadata baseline `46b766e` with CI `47386124716`.
 - Factual cookie inventory: `django_language` is **not** set by the legal pages
   or URL language switcher. It is set only by `game_play()` in
   `apps/catalog/views.py` as a session cookie (`max_age=None`), Path=/, Secure
@@ -37,10 +37,13 @@ Ready).
 - Evidence: targeted legal/retention **69 passed**; legal browser E2E
   **7 passed** including actual cookie/Set-Cookie assertions; full fresh-DB
   **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected).
-  CI run `47375676794` on `b13e39b` and final docs-only run
-  `47378902530` on `a592229` each completed all five jobs successfully. The
-  full suite belongs to the tested tree ending at `b13e39b`; it was not
-  re-run after the docs-only commit. No legal approval, merge or deploy.
+  CI runs `47375676794` on `b13e39b`, `47378902530` on `a592229`,
+  `47383578633` on `136ee17` and `47386124716` on `46b766e` each completed
+  all five jobs successfully. The sequence after `b13e39b` — `a592229`,
+  `136ee17`, `46b766e` and the record-finalization changes — is docs-only.
+  The full suite belongs to the tested tree ending at `b13e39b`; it was not
+  re-run after that tree, and 1739/21/0 is not a new result for the later
+  docs-only commits. No legal approval, merge or deploy.
 
 ## 0.0zz. Minimum legal pages — implemented drafts 2026-12-04
 

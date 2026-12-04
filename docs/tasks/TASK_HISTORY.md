@@ -31,11 +31,14 @@ email reset race, trusted sandbox).
 - **Проверки:** targeted legal/retention **69 passed**; legal browser E2E
   **7 passed** including actual cookie inventory; full fresh-DB **1739
   passed/21 skipped/0 failed/exit 0**; Ruff/mypy/check clean; JS 47/47;
-  CI run `47375676794` on `b13e39b` and final docs-only `47378902530` on
-  `a592229` — both all five jobs success.
+  CI runs `47375676794` on `b13e39b`, `47378902530` on `a592229`,
+  `47383578633` on `136ee17` and `47386124716` on `46b766e` — all five jobs
+  success. Commits after `b13e39b` are docs-only; the full suite was not
+  re-run and 1739/21/0 belongs only to the `b13e39b` tested tree.
 - **Commit:** implementation `191bc6b75514526f04f94a2feb3d77ef21c20ee1`;
   docs `b13e39b`; final docs-only `a592229`; metadata reconciliation
-  `136ee17` with CI `47383578633`.
+  `136ee17` with CI `47383578633`; final metadata baseline `46b766e` with CI
+  `47386124716`.
 - **Отчёт:**
   `docs/foundation/ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001_REPORT.md`.
 - **Границы:** no legal approval, no merge/deploy, no main/PR #6/#9/#10,

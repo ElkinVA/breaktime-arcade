@@ -7,11 +7,14 @@ READY**.
 
 ## 1. Scope and provenance
 
-- Start SHA: `601662e9f9711f20ba50cf719a620a9a6b99ccf7` (final legal package head).
+- Original closeout start SHA: `601662e9f9711f20ba50cf719a620a9a6b99ccf7`
+  (final legal package head).
 - Metadata reconciliation start: `a592229a3dd9aa642b4463f845faab65c33af8bc`
-  (previous final docs-only closeout head); this task changes documentation
-  only and does not change application, template, test, runtime or migration
-  code.
+  (previous final docs-only closeout head).
+- Record-finalization start / final metadata baseline:
+  `46b766e2fc0461a98c9be37bb8dcca9b6f9cf484` (current final docs-only head
+  before this record-finalization task). This task changes documentation only
+  and does not change application, template, test, runtime or migration code.
 - Branch: `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`.
 - Draft PR #11: https://github.com/ElkinVA/breaktime-arcade/pull/11 — Draft,
   open, unmerged, base `infra/ARCADE-PRODUCTION-RUNTIME-001`.
@@ -90,7 +93,7 @@ legal/retention **69 passed**, legal browser E2E **7 passed** (previously 5),
 full fresh-DB **1739 passed/21 skipped/0 failed/exit 0**, and Ruff/mypy clean.
 The previous legal package evidence remains 1739/21/0, legal E2E 5, runtime
 gate E2E 1, final legal head `601662e` and CI `47353801409`; the closeout CI
-result is recorded below after push.
+result and the later docs-only CI points are recorded in §9.
 
 ## 6. Tests and evidence
 
@@ -161,6 +164,17 @@ result is recorded below after push.
   CI run `47383578633` on that SHA completed all five jobs successfully
   (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47383578633`).
   This commit changed documentation only; it did not re-run the full suite.
+- Final metadata baseline (record-finalization start):
+  `46b766e2fc0461a98c9be37bb8dcca9b6f9cf484`; CI run `47386124716` on that
+  SHA completed all five jobs successfully
+  (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47386124716`).
+  This commit is docs-only and did not re-run the full suite.
+- The sequence after `b13e39b` — `a592229`, `136ee17`, `46b766e` and the
+  record-finalization changes — contains no application, template, test,
+  migration or runtime changes. The full fresh-DB suite was not re-run after
+  `b13e39b`; its 1739/21/0 result belongs only to that tested tree. The
+  record-finalization commit SHA and CI are stated in the final handoff, not
+  pre-claimed here.
 - Historical runs remain separately labelled: `47325517533` on `d57a2d2`,
   `47327529310` on `cce1c52`, `47348528816` on `7385d19`, `47351144425` on
   `c94d25d`; none is current evidence for a later SHA.
@@ -170,7 +184,12 @@ result is recorded below after push.
 
 ## 10. PR description status
 
-The PR #11 description could not be edited from this environment: no GitHub
-write credential or authenticated `gh` client is available. It must be updated
-manually/owner-side with the cookie setter fact and the SHA/CI chain above.
-This is an open documentation action, not a code or legal gate.
+The PR #11 description was updated by the owner through GitHub. It now
+correctly states that `game_play()` in `apps/catalog/views.py:283-291` sets
+`settings.LANGUAGE_COOKIE_NAME` (currently `django_language`) as a session
+cookie (`max_age=None`), with `Path=/`, `Secure` on HTTPS and `SameSite=Lax`,
+and that legal pages and the URL language switcher do not set it; the browser
+E2E verifies the real cookie behavior and no new setter/endpoint was added.
+The description also records the implementation/docs/docs-only/metadata SHA
+chain and the four five-job CI runs. No further description edit is required
+from this task.

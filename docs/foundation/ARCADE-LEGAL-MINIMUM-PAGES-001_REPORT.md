@@ -266,9 +266,14 @@ Ready.
   this report and the status/handoff evidence.
 - Subsequent closeout chain: implementation
   `191bc6b75514526f04f94a2feb3d77ef21c20ee1`, main docs
-  `b13e39b8a412a041c18bb8baf2e07fb3c23dccc3` with CI `47375676794`, and final
+  `b13e39b8a412a041c18bb8baf2e07fb3c23dccc3` with CI `47375676794`,
   docs-only closeout head `a592229a3dd9aa642b4463f845faab65c33af8bc` with CI
-  `47378902530`; all five jobs succeeded on both SHAs.
+  `47378902530`, metadata reconciliation
+  `136ee1791e3df2e7b596f1f4313f78a773785b4c` with CI `47383578633`, and
+  final metadata baseline `46b766e2fc0461a98c9be37bb8dcca9b6f9cf484` with CI
+  `47386124716`; all five jobs succeeded on every SHA. The commits after
+  `b13e39b` are docs-only; the full suite was not re-run after that tested
+  tree.
 - PR #11 remains Draft/open/unmerged on base
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; `main`, PR #6/#9/#10 and production
   were not changed.
