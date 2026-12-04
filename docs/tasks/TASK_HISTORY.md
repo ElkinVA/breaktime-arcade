@@ -17,8 +17,8 @@ email reset race, trusted sandbox).
 ### ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001 — legal closeout
 
 - **ID:** `ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001`.
-- **Статус:** **IMPLEMENTED — OWNER/LEGAL INPUTS NOT PROVIDED; LOCAL
-  VERIFICATION GREEN; FINAL CI PENDING; NOT PRODUCTION READY** (2026-12-04).
+- **Статус:** **IMPLEMENTED — OWNER/LEGAL INPUTS NOT PROVIDED; LOCAL AND
+  GITHUB ACTIONS GREEN; NOT PRODUCTION READY** (2026-12-04).
 - **Основание:** start `601662e9f9711f20ba50cf719a620a9a6b99ccf7`, PR #11
   Draft/open on base `infra/ARCADE-PRODUCTION-RUNTIME-001`.
 - **Результат:** cookie inventory сверен с кодом: `django_language`
@@ -31,7 +31,7 @@ email reset race, trusted sandbox).
 - **Проверки:** targeted legal/retention **69 passed**; legal browser E2E
   **7 passed** including actual cookie inventory; full fresh-DB **1739
   passed/21 skipped/0 failed/exit 0**; Ruff/mypy/check clean; JS 47/47;
-  CI — см. closeout report.
+  CI run `47375676794` on `b13e39b` — all five jobs success.
 - **Commit:** implementation `191bc6b75514526f04f94a2feb3d77ef21c20ee1`;
   docs/final SHAs in the closeout report and PR #11.
 - **Отчёт:**

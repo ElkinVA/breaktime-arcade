@@ -10,7 +10,7 @@ Ready).
 ## 0.0zzz. Legal closeout and owner input register — implemented 2026-12-04
 
 - **Status: IMPLEMENTED — COOKIE INVENTORY CORRECTED; OWNER/LEGAL INPUTS STILL
-  NOT PROVIDED; LOCAL VERIFICATION GREEN; FINAL CI PENDING; NOT PRODUCTION
+  NOT PROVIDED; LOCAL AND GITHUB ACTIONS VERIFICATION GREEN; NOT PRODUCTION
   READY.** Branch
   `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
   `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
@@ -35,9 +35,10 @@ Ready).
   1675/21, 1687/21 and 1739/21; old CI runs remain historical points.
 - Evidence: targeted legal/retention **69 passed**; legal browser E2E
   **7 passed** including actual cookie/Set-Cookie assertions; full fresh-DB
-  **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected). CI
-  and final SHAs are recorded in the closeout report and final handoff. No
-  legal approval, merge or deploy.
+  **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected).
+  CI run `47375676794` on `b13e39b` completed all five jobs successfully;
+  final SHAs are recorded in the closeout report and final handoff. No legal
+  approval, merge or deploy.
 
 ## 0.0zz. Minimum legal pages — implemented drafts 2026-12-04
 

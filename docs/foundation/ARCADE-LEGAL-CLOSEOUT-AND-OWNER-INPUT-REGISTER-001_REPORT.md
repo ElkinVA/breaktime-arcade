@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-04
 **Status:** IMPLEMENTED — COOKIE INVENTORY CORRECTED; OWNER/LEGAL INPUTS NOT
-PROVIDED; LOCAL VERIFICATION GREEN; FINAL CI PENDING; **NOT PRODUCTION
+PROVIDED; LOCAL AND GITHUB ACTIONS VERIFICATION GREEN; **NOT PRODUCTION
 READY**.
 
 ## 1. Scope and provenance
@@ -111,7 +111,8 @@ result is recorded below after push.
 - WSGI/ASGI startup: draft → `ImproperlyConfigured`, exit 1; approved
   labels → `WSGI OK` / `ASGI OK`, exit 0.
 - JS: **47 passed, 0 failed** (`npm run test:js`; `check:js` clean).
-- GitHub Actions: **[TO FILL AFTER PUSH]**.
+- GitHub Actions: run `47375676794` on code/docs SHA `b13e39b` — all five
+  jobs successful; a docs-only addendum does not change the tested code.
 
 ## 7. Independent reviews
 
@@ -139,5 +140,10 @@ result is recorded below after push.
 ## 9. SHA and final status
 
 - Implementation SHA: `191bc6b75514526f04f94a2feb3d77ef21c20ee1`.
-- Docs/final SHA: **[TO FILL AFTER DOCS COMMIT]**.
-- CI run: **[TO FILL AFTER PUSH]**.
+- Docs SHA: `b13e39b8a412a041c18bb8baf2e07fb3c23dccc3`.
+- CI run `47375676794` on `b13e39b`: conclusion **success**; jobs
+  **quality**, **django-next**, **frontend**, **e2e** and **image** all
+  completed successfully
+  (`https://github.com/ElkinVA/breaktime-arcade/actions/runs/47375676794`).
+- A docs-only CI-evidence addendum may follow; the tested code is unchanged.
+  The final PR head is reported in the final handoff.

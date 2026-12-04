@@ -23,8 +23,9 @@
   approval record.
 - Targeted legal/retention **69 passed**; legal browser E2E **7 passed**
   including actual cookie assertions; full fresh-DB **1739 passed, 21 skipped,
-  0 failed/errors, exit 0**. SHAs and CI are recorded in the closeout report
-  and final handoff. No merge, deploy or legal approval.
+  0 failed/errors, exit 0**. CI run `47375676794` on `b13e39b` completed all
+  five jobs successfully; final SHAs are recorded in the closeout report and
+  final handoff. No merge, deploy or legal approval.
 
 ## Minimum legal pages — implemented drafts 2026-12-04
 
