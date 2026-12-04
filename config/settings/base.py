@@ -138,7 +138,14 @@ CACHES = {
         "LOCATION": env("REDIS_CACHE_URL", "redis://redis-cache:6379/1"),
         "KEY_PREFIX": "ba",
         "TIMEOUT": 300,
-        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+            # A missing/blackholed cache must fall back to PostgreSQL quickly;
+            # without bounded socket waits the language middleware can block
+            # an auth_request long enough for nginx to abort the request.
+            "SOCKET_CONNECT_TIMEOUT": 1,
+            "SOCKET_TIMEOUT": 1,
+        },
     },
     # Throttle counters must not be evicted by cache pressure (OD-REDIS-001).
     # Separate Redis instance with noeviction; counters are ephemeral.
