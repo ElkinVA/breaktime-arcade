@@ -56,7 +56,7 @@ def test_private_pages_and_play_shell_expose_noindex_headers(page: Page) -> None
     assert login.status == 200
     assert "noindex" in login.headers.get("x-robots-tag", "")
 
-    play = page.request.get(f"{BASE_URL}/en/games/probe/play/")
+    play = page.request.get(f"{BASE_URL}/en/games/whos-undercover/play/")
     assert play.status == 200
     assert "noindex" in play.headers.get("x-robots-tag", "")
 
