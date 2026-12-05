@@ -5,6 +5,23 @@
 {% block crm_content %}
 {% include "crm/wizard/stepper.html" with current_step=current_step %}
 
+{% if candidate %}
+<div class="mb-6 p-4 rounded-card border border-text/10 bg-surface" data-testid="crm-candidate-status">
+    <p class="text-sm"><span class="text-muted">Candidate:</span> <strong>{{ candidate.status }}</strong>
+    {% if candidate.package_hash %}<span class="text-muted">· {{ candidate.package_hash|slice:":12" }}</span>{% endif %}</p>
+    {% if candidate.status == 'validated' %}
+    <p class="text-sm text-red-300 mt-1">Разрешите конфликты ниже, чтобы кандидат стал готов к проверке.</p>
+    {% endif %}
+    <div class="flex flex-wrap gap-3 mt-3">
+        <a class="text-accent text-sm hover:underline" href="{% url 'crm:wizard_preview' draft.id %}" data-testid="crm-candidate-preview-link">Preview кандидата</a>
+        <form method="post" action="{% url 'crm:wizard_cancel' draft.id %}" data-testid="crm-candidate-cancel">
+            {% csrf_token %}
+            <button type="submit" class="text-sm text-red-300 hover:underline">Отменить кандидата</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
 <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
     <div>
         <h1 class="text-3xl font-display font-bold">Карточка из пакета</h1>
@@ -29,7 +46,7 @@
     </div>
     <div class="p-4 bg-surface rounded-card border border-text/10">
         <p class="text-sm text-muted">Жанр</p>
-        <p class="text-xl font-display font-bold" data-testid="crm-wizard-card-genre">{{ game.primary_genre.code }}</p>
+        <p class="text-xl font-display font-bold" data-testid="crm-wizard-card-genre">{{ version.catalog.primary_genre.code }}</p>
     </div>
 </div>
 
@@ -40,18 +57,18 @@
             <div class="flex justify-between gap-4"><dt class="text-muted">Языки пакета</dt><dd data-testid="crm-wizard-card-languages">{{ version.supported_languages|join:", "|default:"—" }}</dd></div>
             <div class="flex justify-between gap-4"><dt class="text-muted">Язык по умолчанию</dt><dd>{{ manifest.defaultLanguage|default:"—" }}</dd></div>
             <div class="flex justify-between gap-4"><dt class="text-muted">SDK</dt><dd>{{ version.sdk_version }}</dd></div>
-            <div class="flex justify-between gap-4"><dt class="text-muted">Ориентация</dt><dd>{{ game.orientation }}</dd></div>
-            <div class="flex justify-between gap-4"><dt class="text-muted">Мобильная поддержка</dt><dd>{% if game.mobile_support %}Да{% else %}Нет{% endif %}</dd></div>
+            <div class="flex justify-between gap-4"><dt class="text-muted">Ориентация</dt><dd>{{ version.catalog.orientation }}</dd></div>
+            <div class="flex justify-between gap-4"><dt class="text-muted">Мобильная поддержка</dt><dd>{% if version.catalog.mobile_support %}Да{% else %}Нет{% endif %}</dd></div>
         </dl>
     </section>
     <section class="p-5 bg-surface rounded-card border border-text/10">
         <h2 class="text-lg font-display font-bold mb-3">Правила счёта</h2>
         <dl class="text-sm space-y-2">
-            <div class="flex justify-between gap-4"><dt class="text-muted">Тип</dt><dd>{{ game.score_type }}</dd></div>
-            <div class="flex justify-between gap-4"><dt class="text-muted">Единица</dt><dd>{{ game.score_unit }}</dd></div>
-            <div class="flex justify-between gap-4"><dt class="text-muted">Направление</dt><dd>{{ game.score_direction }}</dd></div>
-            <div class="flex justify-between gap-4"><dt class="text-muted">Диапазон</dt><dd>{{ game.score_min_value }}…{{ game.score_max_value }}</dd></div>
-            <div class="flex justify-between gap-4"><dt class="text-muted">Версия схемы</dt><dd>{{ game.score_schema_version }}</dd></div>
+            <div class="flex justify-between gap-4"><dt class="text-muted">Тип</dt><dd>{{ version.catalog.score_type }}</dd></div>
+            <div class="flex justify-between gap-4"><dt class="text-muted">Единица</dt><dd>{{ version.catalog.score_unit }}</dd></div>
+            <div class="flex justify-between gap-4"><dt class="text-muted">Направление</dt><dd>{{ version.catalog.score_direction }}</dd></div>
+            <div class="flex justify-between gap-4"><dt class="text-muted">Диапазон</dt><dd>{{ version.catalog.score_min_value }}…{{ version.catalog.score_max_value }}</dd></div>
+            <div class="flex justify-between gap-4"><dt class="text-muted">Версия схемы</dt><dd>{{ version.catalog.score_schema_version }}</dd></div>
         </dl>
     </section>
 </div>
@@ -84,7 +101,7 @@
                 </thead>
                 <tbody>
                     {% for row in diff_rows %}
-                        {% include "crm/wizard/diff_row.html" with row=row %}
+                        {% include "crm/wizard/diff_row.html" with row=row candidate=candidate draft=draft %}
                     {% endfor %}
                 </tbody>
             </table>

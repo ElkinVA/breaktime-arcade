@@ -1032,6 +1032,7 @@ http {{
         listen 8000;
         location = /internal/runtime-gate {{
             if ($http_x_internal_runtime_gate != "1") {{ return 403; }}
+            if ($http_x_forwarded_proto != "https") {{ return 403; }}
             if ($http_x_original_uri !~ "^/v/{RUNTIME_HASH}(/|$)") {{ return 403; }}
             if ($http_x_original_uri ~* "(^|/)(\\.\\.|%2e%2e|\\.%2e|%2e\\.)(/|$)") {{ return 403; }}
             if ($http_x_original_uri ~* "%2f|%5c") {{ return 403; }}
@@ -1315,6 +1316,7 @@ def test_production_nginx_runtime_gate_contract() -> None:
     assert "access_log off;" in rendered
     assert "proxy_pass http://django/internal/runtime-gate;" in rendered
     assert 'proxy_set_header X-Internal-Runtime-Gate "1";' in rendered
+    assert rendered.count("proxy_set_header X-Forwarded-Proto https;") >= 2
     assert "proxy_set_header X-Original-Host $host;" in rendered
     assert "proxy_set_header X-Original-URI $request_uri;" in rendered
     assert "proxy_set_header X-Request-ID $request_id;" in rendered

@@ -5,11 +5,59 @@
 Результаты тестов считаются техническими доказательствами, но не заменяют
 решение владельца.
 
-Дата фиксации: 2026-12-02 (актуализация ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001).
+Дата фиксации: 2026-12-05 (актуализация
+ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001; ранее —
+ARCADE-PB-HIDDEN-VISIBILITY-001,
+ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001,
+ARCADE-LEGAL-MINIMUM-PAGES-001, ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001).
 Источник записей: отчёты аудитов в истории работ BA. Для BA-AUDIT-002/
 BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные файлы в проекте не
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
+
+## ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Привести index/noindex, canonical/hreflang, sitemap и robots в соответствие с OD-SEO-001/OD-LANG-001 |
+| Область | `apps/catalog/{views.py,services/pagination.py,services/seo.py}`, `apps/content/views.py`, `apps/core/{sitemap.py,middleware.py}`, `apps/i18n/services/language_registry.py`, integration/E2E tests; PR #11 Draft/open, start `bfc026f`, implementation `5207dbb` |
+| Итоговый статус | **IMPLEMENTED — OWNER-APPROVED INDEX/NOINDEX POLICY; CODE/SECURITY REVIEWS ACCEPT; CI GREEN; not Production Ready** |
+| Доказательства | Focused SEO/index/sitemap **58 passed**; broader catalog/genre/content/portal/home **191 passed**; account/core/legal **64 passed**; full fresh-DB **1777/1755/22/0** (CI quality `47506017229`); browser E2E passed; CI `47506017229` all five jobs success; Ruff/format/mypy/makemigrations clean; no migration; ready-locale registry = active EN + `ui_ready_at`; sitemap excludes empty genres/non-published/empty pages; account/auth/play noindex headers |
+| Остаётся | `ui_ready_at` has no production management flow; game fallback in a ready locale uses English + coverage badge; leaderboard-page indexing remains owner decision; owner acceptance; no deployment |
+| Документы | `docs/foundation/ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001_REPORT.md`; NOW/PROJECT_STATUS/BACKLOG/TASK_HISTORY/RISK_REGISTER |
+
+## ARCADE-PB-HIDDEN-VISIBILITY-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Показать владельцу скрытый Personal Best в приватном профиле, не раскрывая его публично и не назначая публичный rank |
+| Область | `apps/accounts/services/game_records.py`, `apps/accounts/templates/accounts/profile.html`, `apps/accounts/views.py`, data-only `i18n.0022`, integration/E2E tests; PR #11 Draft/open, start `ed083ab`, implementation `7e61f6d` |
+| Итоговый статус | **IMPLEMENTED — OWNER-PRIVATE HIDDEN RESULT; CODE/SECURITY REVIEWS ACCEPT; OWNER ACCEPTANCE PENDING; not Production Ready** |
+| Доказательства | Owner-only hidden `LeaderboardEntry`/`GameResult` display with EN/RU marker and no rank; public PB/leaderboard/`me/best` retain `is_public=True`; public/hidden coexistence kept separate; stale/unpublished/quarantined/test rows excluded; targeted profile **14 passed**; leaderboard/results **43 passed**; full fresh-DB **1768 collected/1747 passed/21 skipped/0 failed/errors** (CI quality `47496357268`); browser E2E passed; Ruff/mypy clean; CI `47496357268` all five jobs success |
+| Остаётся | No production writer creates `is_public=False` rows yet; CRM staff `recent_results` would include future hidden rows on the staff-only surface; owner acceptance; no deployment |
+| Документы | `docs/foundation/ARCADE-PB-HIDDEN-VISIBILITY-001_REPORT.md`; NOW/PROJECT_STATUS/BACKLOG/TASK_HISTORY/RISK_REGISTER |
+
+## ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Закрыть cookie-inventory замечание, синхронизировать реестры и зафиксировать незаполненные owner/legal inputs |
+| Область | `templates/legal/privacy_en.html`, `tests/e2e/test_legal_e2e.py`, `docs/decisions/LEGAL_AND_INFRA_OWNER_INPUTS.md`, status/risk/audit registers; PR #11 Draft/open, start `601662e` |
+| Итоговый статус | **IMPLEMENTED — COOKIE INVENTORY CORRECTED; OWNER/LEGAL INPUTS NOT PROVIDED; not Production Ready** |
+| Доказательства | `django_language` actual setter/lifetime verified in `apps/catalog/views.py`; targeted legal/retention **69 passed**; legal browser E2E **7 passed** including actual cookie context; full fresh-DB **1739 passed/21 skipped/0 failed/exit 0** (1760 collected); owner register A–F all `NOT PROVIDED`; R-094/R-095 OPEN; CI runs `47375676794` on `b13e39b`, `47378902530` on `a592229`, `47383578633` on `136ee17` and `47386124716` on `46b766e` all five jobs success; commits after `b13e39b` are docs-only and the full suite was not re-run |
+| Остаётся | All A–F owner/legal/infrastructure inputs; R-094/R-095; legal approval; staging/production; no deployment |
+| Документы | `docs/foundation/ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001_REPORT.md`, `LEGAL_AND_INFRA_OWNER_INPUTS.md`, NOW/PROJECT_STATUS/BACKLOG/TASK_HISTORY/RISK_REGISTER |
+
+## ARCADE-LEGAL-MINIMUM-PAGES-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Проверить минимальные legal-страницы, consent-версии, локальные URL и production fail-closed gate |
+| Область | `apps/core/legal.py`, `legal_views.py`, templates, registration/footer, settings checks/WSGI/ASGI; PR #11 Draft/open, start `cce1c52`, implementation `15fd322`; legal-тексты остаются черновиками |
+| Итоговый статус | **IMPLEMENTED — DRAFT TEXTS/OWNER-LEGAL APPROVAL PENDING; CODE REVIEW ACCEPT; SECURITY ACCEPT; not Production Ready** |
+| Доказательства | Targeted legal/retention **69 passed**; legal E2E **5 passed**; production runtime gate E2E **1 passed**; Ruff/mypy/Django check clean; JS 47/47; `check --deploy` and WSGI/ASGI startup fail closed on draft/placeholder labels; full fresh-DB **1739 passed/21 skipped/0 failed/exit 0** (1760 collected); final CI run `47353801409` on `601662e` all five jobs success; earlier runs `47348528816`/`47351144425` historical |
+| Остаётся | Owner/legal controller identity, address, contact, representative, jurisdiction, effective date, providers/safeguards, game rights and RU completeness; R-094/R-095; full-suite/CI before merge; no deployment |
+| Документы | `docs/foundation/ARCADE-LEGAL-MINIMUM-PAGES-001_REPORT.md`, NOW/PROJECT_STATUS/BACKLOG/TASK_HISTORY/RISK_REGISTER |
 
 ## ARCADE-PRODUCTION-STACK-INTEGRATION-FIX-003
 

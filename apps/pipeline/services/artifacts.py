@@ -145,20 +145,38 @@ def _make_runtime_public(root: Path) -> None:
         raise ArtifactError("X_ARTIFACT_IO", f"Не удалось выставить права runtime: {exc}") from None
 
 
+def _make_runtime_private(root: Path) -> None:
+    """Keep candidate/draft runtimes readable only by the application user."""
+    try:
+        root.chmod(0o700)
+        for path in root.rglob("*"):
+            if path.is_symlink():
+                raise ArtifactError("X_ARTIFACT_UNSAFE", "Symlink в runtime")
+            path.chmod(0o700 if path.is_dir() else 0o600)
+    except OSError as exc:
+        raise ArtifactError("X_ARTIFACT_IO", f"Не удалось выставить права runtime: {exc}") from None
+
+
 def store_runtime(
     root: Path,
     runtime_hash: str,
     staging: Path,
     *,
     host_label: str | None = None,
+    public: bool = True,
 ) -> Path:
-    """Publish ``staging`` as ``<root>/[host]/<hash>`` atomically."""
+    """Store ``staging`` as ``<root>/[host]/<hash>`` atomically.
+
+    Candidate/draft runtimes use ``public=False`` and private modes; published
+    runtimes keep the existing nginx-readable modes.
+    """
     root = ensure_root(Path(root))
     target = runtime_path(root, runtime_hash, host_label)
+    parent_mode = 0o755 if public else 0o700
     if host_label:
         try:
-            target.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
-            target.parent.chmod(0o755)
+            target.parent.mkdir(parents=True, exist_ok=True, mode=parent_mode)
+            target.parent.chmod(parent_mode)
         except OSError:
             raise ArtifactError("X_ARTIFACT_IO", "Не удалось подготовить runtime-хост") from None
     if target.exists():
@@ -166,7 +184,10 @@ def store_runtime(
             raise ArtifactError("X_ARTIFACT_UNSAFE", "Путь runtime занят")
         if runtime_hash_for(tree_hashes(target)) != runtime_hash:
             raise ArtifactError("X_ARTIFACT_CONFLICT", "Runtime с тем же хешем различается")
-        _make_runtime_public(target)
+        if public:
+            _make_runtime_public(target)
+        else:
+            _make_runtime_private(target)
         with contextlib.suppress(OSError):
             shutil.rmtree(staging, ignore_errors=True)
         return target
@@ -179,6 +200,8 @@ def store_runtime(
         raise ArtifactError("X_ARTIFACT_IO", "Не удалось создать staging-каталог") from None
     try:
         copy_tree(staging, local)
+        if runtime_hash_for(tree_hashes(local)) != runtime_hash:
+            raise ArtifactError("X_ARTIFACT_CONFLICT", "Runtime не совпадает с ожидаемым хешем")
     except ArtifactError:
         shutil.rmtree(local, ignore_errors=True)
         raise
@@ -190,12 +213,18 @@ def store_runtime(
             with contextlib.suppress(ArtifactError):
                 if runtime_hash_for(tree_hashes(target)) == runtime_hash:
                     shutil.rmtree(local, ignore_errors=True)
-                    _make_runtime_public(target)
+                    if public:
+                        _make_runtime_public(target)
+                    else:
+                        _make_runtime_private(target)
                     return target
         shutil.rmtree(local, ignore_errors=True)
         raise ArtifactError("X_ARTIFACT_IO", f"Не удалось опубликовать runtime: {exc}") from None
     shutil.rmtree(staging, ignore_errors=True)
-    _make_runtime_public(target)
+    if public:
+        _make_runtime_public(target)
+    else:
+        _make_runtime_private(target)
     _fsync_dir(target.parent)
     return target
 

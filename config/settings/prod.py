@@ -10,7 +10,13 @@ from .base import *  # noqa: F403
 from .base import env, env_bool, env_list
 
 DEBUG = False
-ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
+# Fail closed: production cannot run with draft/unapproved legal versions.
+LEGAL_ENFORCE_APPROVED_VERSIONS = True
+ALLOWED_HOSTS = [
+    *env_list("DJANGO_ALLOWED_HOSTS"),
+    CANDIDATE_PREVIEW_HOST,
+    f".{GAMES_DOMAIN}",
+]  # noqa: F405
 SECURE_SSL_REDIRECT = True
 SECURE_HSTS_SECONDS = 63_072_000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True

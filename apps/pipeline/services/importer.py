@@ -32,7 +32,7 @@ from apps.catalog.models import (
     Tag,
 )
 from apps.i18n.models import Language
-from apps.pipeline.models import GameImportDraft, ZipExtractionJob
+from apps.pipeline.models import GameImportDraft, GameVersionCandidate, ZipExtractionJob
 from apps.pipeline.services.artifacts import (
     ArtifactError,
     ensure_root,
@@ -43,6 +43,10 @@ from apps.pipeline.services.autotest import run_autotest
 from apps.pipeline.services.browser_autotest import merge_autotest_reports
 from apps.pipeline.services.browser_client import run_browser_autotest
 from apps.pipeline.services.bundling import build_runtime
+from apps.pipeline.services.candidate_runtime import (
+    draft_runtime_url,
+)
+from apps.pipeline.services.candidate_runtime import runtime_url as candidate_runtime_url
 from apps.pipeline.services.diff import (
     game_manifest_values,
     split_updates,
@@ -59,6 +63,12 @@ from apps.pipeline.services.extraction import (
 from apps.pipeline.services.injection import available_sdks, resolve_sdk
 from apps.pipeline.services.intake import intake_zip
 from apps.pipeline.services.quota import StorageQuota, StorageQuotaError
+from apps.pipeline.services.snapshot import (
+    create_version_snapshot,
+    effective_catalog_hash,
+    record_candidate_state,
+    unresolved_conflicts,
+)
 from apps.pipeline.validation.assets import AssetsResult, validate_assets
 from apps.pipeline.validation.budgets import budget_diagnostics
 from apps.pipeline.validation.catalog import validate_catalog
@@ -76,8 +86,10 @@ from apps.pipeline.validation.codes import (
     V_GENRE_UNKNOWN,
     V_ID_CONFLICT,
     V_ID_MISMATCH,
+    V_ID_RESERVED,
     V_LANG_UNKNOWN,
     V_PUBLISHED_UPDATE_BLOCKED,
+    V_SCORE_SCHEMA_VERSION,
     V_SDK_INCOMPATIBLE,
     V_SDK_MISSING,
     V_VERSION_DUP,
@@ -92,6 +104,7 @@ from apps.pipeline.validation.manifest import (
     validate_manifest,
 )
 from apps.pipeline.validation.report import ValidationReport
+from apps.pipeline.validation.score import normalize_score_schema_version
 from apps.pipeline.validation.security_scan import scan_root
 from apps.pipeline.validation.structure import preflight_zip
 from apps.pipeline.validation.text import (
@@ -114,6 +127,18 @@ IMPORT_WRITE_COPIES = 2
 
 class PublishedUpdateBlocked(Exception):
     """The card became published between the pre-check and ``_persist``."""
+
+
+class DuplicatePackage(Exception):
+    """A concurrent import committed this package before this one persisted."""
+
+    def __init__(self, version: GameVersion) -> None:
+        super().__init__(version.package_hash)
+        self.version = version
+
+
+class InvalidScoreSchemaVersion(Exception):
+    """Defensive importer guard for an out-of-range score.schemaVersion."""
 
 
 @dataclass(slots=True)
@@ -336,6 +361,7 @@ def _import_package(
         existing_game = (
             target_game or Game.objects.filter(technical_id=str(manifest.get("id", ""))).first()
         )
+        new_game_mode = existing_game is None and target_game is None
         if target_game is not None and (
             target_game.technical_id.lower() != str(manifest.get("id", "")).lower()
         ):
@@ -343,6 +369,15 @@ def _import_package(
                 V_ID_MISMATCH,
                 "manifest.id не совпадает с technical_id карточки",
                 meta={"manifest_id": manifest.get("id"), "technical_id": target_game.technical_id},
+            )
+        if (
+            _host_label(str(manifest.get("id", "")))
+            == settings.CANDIDATE_PREVIEW_HOST.split(".", 1)[0].lower()
+        ):
+            report.add(
+                V_ID_RESERVED,
+                "technical_id зарезервирован для служебного preview-хоста",
+                file="manifest.json",
             )
         if existing_game is not None:
             same_semver = existing_game.versions.filter(semver=str(manifest.get("version"))).first()
@@ -352,20 +387,6 @@ def _import_package(
                     "Версия с таким semver уже существует",
                     meta={"semver": manifest.get("version")},
                 )
-            # §2.14: a published card must keep its public rules, metadata and
-            # assets until the new version is switched atomically. Draft
-            # isolation is not implemented yet, so reject the update instead
-            # of mutating the live game before publish.
-            if existing_game.status in Game.PUBLISHED_STATUSES:
-                report.add(
-                    V_PUBLISHED_UPDATE_BLOCKED,
-                    "Обновление опубликованной игры временно заблокировано",
-                    hint=(
-                        "Дождитесь внедрения изоляции draft-импорта: текущий импорт "
-                        "изменяет карточку до публикации."
-                    ),
-                )
-
         if _has_blockers(report):
             return _reject(draft, report)
 
@@ -424,16 +445,63 @@ def _import_package(
             if runtime_game is not None
             else _host_label(str(manifest.get("id", "")))
         )
+        if existing_game is not None:
+            existing_game.refresh_from_db(fields=["status"])
+        candidate_mode = new_game_mode or (
+            existing_game is not None and existing_game.status in Game.PUBLISHED_STATUSES
+        )
+        runtime_store_root = (
+            Path(settings.ZIP_CANDIDATE_RUNTIME_ROOT) if candidate_mode else runtimes
+        )
         try:
             runtime_dir = store_runtime(
-                runtimes,
+                runtime_store_root,
                 bundle.runtime_hash,
                 bundle.staging,
                 host_label=runtime_label,
+                public=not candidate_mode,
             )
         except ArtifactError as exc:
             report.add(exc.code, exc.message)
             return _reject(draft, report)
+
+        candidate_stub = None
+        candidate_preview_url = ""
+        if candidate_mode and existing_game is not None:
+            try:
+                candidate_stub = GameVersionCandidate.objects.create(
+                    game=existing_game,
+                    draft=draft,
+                    package_hash=intake.package_hash,
+                    runtime_hash=bundle.runtime_hash,
+                    private_runtime_path=str(runtime_dir),
+                    created_by=created_by,
+                    status=GameVersionCandidate.STATUS_UPLOADED,
+                )
+            except IntegrityError:
+                existing = (
+                    GameVersion.objects.filter(
+                        game=existing_game,
+                        package_hash=intake.package_hash,
+                    )
+                    .select_related("game")
+                    .first()
+                )
+                if existing is not None:
+                    return _finish_duplicate(draft, existing, report, intake.stored_path)
+                report.add(
+                    "V_CANDIDATE_OPEN",
+                    "У игры уже есть незавершённый кандидат обновления",
+                    hint="Опубликуйте, отмените или дождитесь истечения текущего кандидата.",
+                )
+                return _reject(draft, report)
+            candidate_preview_url = candidate_runtime_url(candidate_stub)
+            record_candidate_state(
+                candidate_stub,
+                before="",
+                after=candidate_stub.status,
+                actor=created_by,
+            )
 
         e2e_report = autotest.report
         if settings.BROWSER_AUTOTEST_ENABLED:
@@ -447,6 +515,15 @@ def _import_package(
                 timeout_seconds=settings.BROWSER_AUTOTEST_TIMEOUT_SECONDS,
                 resolver=settings.BROWSER_AUTOTEST_RESOLVER,
                 headless=settings.BROWSER_AUTOTEST_HEADLESS,
+                runtime_url=(
+                    candidate_preview_url
+                    if candidate_stub is not None
+                    else (
+                        draft_runtime_url(bundle.runtime_hash, runtime_label)
+                        if new_game_mode
+                        else None
+                    )
+                ),
             )
             e2e_report = merge_autotest_reports(autotest.report, browser.report)
 
@@ -470,7 +547,12 @@ def _import_package(
                 injection_report=bundle.injection_report.as_dict(),
                 e2e_report=e2e_report,
                 created_by=created_by,
+                runtime_path=runtime_dir,
+                candidate_stub=candidate_stub,
+                new_game=new_game_mode,
             )
+        except DuplicatePackage as exc:
+            return _finish_duplicate(draft, exc.version, report, intake.stored_path)
         except PublishedUpdateBlocked:
             report.add(
                 V_PUBLISHED_UPDATE_BLOCKED,
@@ -478,6 +560,13 @@ def _import_package(
                 hint=(
                     "Карточка была опубликована во время импорта; дождитесь изоляции draft-импорта."
                 ),
+            )
+            return _reject(draft, report)
+        except InvalidScoreSchemaVersion:
+            report.add(
+                V_SCORE_SCHEMA_VERSION,
+                "score.schemaVersion должен быть целым числом от 1 до 32767",
+                file="manifest.json",
             )
             return _reject(draft, report)
         except IntegrityError as exc:
@@ -500,6 +589,10 @@ def _import_package(
             return _reject(draft, report)
 
         status = "created" if version.import_report.get("created") else "updated"
+        candidate_for_version = GameVersionCandidate.objects.filter(version=version).first()
+        if candidate_for_version is not None and candidate_for_version.draft_id is None:
+            candidate_for_version.draft = draft
+            candidate_for_version.save(update_fields=["draft", "updated_at"])
         draft.status = GameImportDraft.STATUS_IMPORTED
         draft.manifest = manifest
         draft.validation_report = report.as_dict()
@@ -695,6 +788,9 @@ def _persist(
     injection_report: dict[str, Any],
     e2e_report: dict[str, Any],
     created_by: User | None,
+    runtime_path: Path | None = None,
+    candidate_stub: GameVersionCandidate | None = None,
+    new_game: bool = False,
 ) -> tuple[Game, GameVersion, list[dict[str, Any]]]:
     conflicts: list[dict[str, Any]] = []
     tags_created: list[str] = []
@@ -714,10 +810,32 @@ def _persist(
                 primary_genre=genre,
             )
 
-        # A concurrent publish may have changed the status after the earlier
-        # pre-check. Re-check under the row lock before any live mutation.
-        if not created and game.status in Game.PUBLISHED_STATUSES:
-            raise PublishedUpdateBlocked
+        # A published/hidden/archived card is isolated: create a long-lived
+        # candidate snapshot and never mutate the active projection. A new game
+        # is identity-only until its first version is explicitly published.
+        if new_game or (not created and game.status in Game.PUBLISHED_STATUSES):
+            return _persist_candidate(
+                game=game,
+                manifest=manifest,
+                genre=genre,
+                languages=languages,
+                assets_result=assets_result,
+                package_root=package_root,
+                package_hash=package_hash,
+                runtime_hash=runtime_hash,
+                runtime_path=runtime_path,
+                sdk_version=sdk_version,
+                sdk_contract_version=sdk_contract_version,
+                size_bytes=size_bytes,
+                critical_declared=critical_declared,
+                critical_measured=critical_measured,
+                report=report,
+                injection_report=injection_report,
+                e2e_report=e2e_report,
+                created_by=created_by,
+                candidate_stub=candidate_stub,
+                created=created,
+            )
 
         overridden = {str(item) for item in (game.overridden_fields or [])}
         incoming = game_manifest_values(manifest)
@@ -863,6 +981,131 @@ def _persist(
         )
         if not assets_owned_by_crm:
             _import_assets(game, version, package_root, assets_result, languages)
+        if genre is not None:
+            # Direct draft/review imports still write the active projection for
+            # the non-public wizard, but every imported version also receives
+            # the immutable snapshot needed for a later atomic publish.
+            create_version_snapshot(
+                version=version,
+                game=game,
+                manifest=manifest,
+                genre=genre,
+                languages=languages,
+                package_root=package_root,
+                assets_result=assets_result,
+                created_by=created_by,
+            )
+    return game, version, conflicts
+
+
+def _persist_candidate(
+    *,
+    game: Game,
+    manifest: dict[str, Any],
+    genre: Genre | None,
+    languages: dict[str, Language],
+    assets_result: AssetsResult,
+    package_root: Path,
+    package_hash: str,
+    runtime_hash: str,
+    runtime_path: Path | None,
+    sdk_version: str,
+    sdk_contract_version: str,
+    size_bytes: int,
+    critical_declared: int | None,
+    critical_measured: int,
+    report: ValidationReport,
+    injection_report: dict[str, Any],
+    e2e_report: dict[str, Any],
+    created_by: User | None,
+    candidate_stub: GameVersionCandidate | None = None,
+    created: bool = False,
+) -> tuple[Game, GameVersion, list[dict[str, Any]]]:
+    """Create an isolated candidate version; never touch active projection."""
+    if genre is None:
+        raise IntegrityError("genre is required")
+    if candidate_stub is None and not created:
+        duplicate = GameVersion.objects.filter(game=game, package_hash=package_hash).first()
+        if duplicate is not None:
+            raise DuplicatePackage(duplicate)
+        # The card became published after the pre-check; its runtime was stored
+        # in the public root and cannot be turned into a private candidate.
+        raise PublishedUpdateBlocked
+    version = GameVersion.objects.create(
+        game=game,
+        semver=str(manifest["version"]),
+        package_hash=package_hash,
+        runtime_hash=runtime_hash,
+        sdk_version=sdk_version,
+        sdk_contract_version=sdk_contract_version,
+        size_bytes=size_bytes,
+        manifest=manifest,
+        entry_path=str(manifest.get("entry", "index.html")),
+        critical_path_bytes_declared=critical_declared,
+        critical_path_bytes_measured=critical_measured,
+        supported_languages=_string_list(manifest.get("supportedLanguages")),
+        claimed_verification=_claimed_verification(manifest),
+        validation_report=report.as_dict(),
+        import_report={
+            "created": created,
+            "status": "candidate",
+            "runtime_hash": runtime_hash,
+            "package_hash": package_hash,
+        },
+        injection_report=injection_report,
+        e2e_report=e2e_report,
+        created_by=created_by,
+    )
+    _, conflicts = create_version_snapshot(
+        version=version,
+        game=game,
+        manifest=manifest,
+        genre=genre,
+        languages=languages,
+        package_root=package_root,
+        assets_result=assets_result,
+        created_by=created_by,
+    )
+    candidate = (
+        GameVersionCandidate.objects.select_for_update().get(pk=candidate_stub.pk)
+        if candidate_stub is not None
+        else None
+    )
+    previous_status = candidate.status if candidate is not None else ""
+    if candidate is None:
+        candidate = GameVersionCandidate.objects.create(
+            game=game,
+            package_hash=package_hash,
+            runtime_hash=runtime_hash,
+            private_runtime_path=str(runtime_path or ""),
+            created_by=created_by,
+            status=GameVersionCandidate.STATUS_VALIDATED,
+        )
+    candidate.version = version
+    candidate.runtime_hash = runtime_hash
+    candidate.private_runtime_path = str(runtime_path or "")
+    candidate.gate_snapshot = {"conflicts": conflicts}
+    candidate.status = GameVersionCandidate.STATUS_VALIDATED
+    candidate.effective_catalog_hash = effective_catalog_hash(game, version, candidate)
+    if not unresolved_conflicts(candidate):
+        candidate.status = GameVersionCandidate.STATUS_READY
+    candidate.save(
+        update_fields=[
+            "version",
+            "runtime_hash",
+            "private_runtime_path",
+            "gate_snapshot",
+            "status",
+            "effective_catalog_hash",
+            "updated_at",
+        ]
+    )
+    record_candidate_state(
+        candidate,
+        before=previous_status,
+        after=candidate.status,
+        actor=created_by,
+    )
     return game, version, conflicts
 
 
@@ -879,7 +1122,10 @@ def _apply_platform_fields(game: Game, manifest: dict[str, Any]) -> None:
         game.score_direction = str(score.get("direction", "higher_is_better"))
         game.score_min_value = _int_or(score.get("minValue"), 0)
         game.score_max_value = _int_or(score.get("maxValue"), 100000)
-        game.score_schema_version = _int_or(score.get("schemaVersion"), 1)
+        schema_version = normalize_score_schema_version(score.get("schemaVersion"))
+        if schema_version is None:
+            raise InvalidScoreSchemaVersion
+        game.score_schema_version = schema_version
     capabilities = manifest.get("capabilities")
     if isinstance(capabilities, dict):
         game.capabilities = capabilities

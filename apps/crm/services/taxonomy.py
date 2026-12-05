@@ -2,9 +2,9 @@
 
 Genres and tags are language-neutral records with one translation per active
 language. Every mutation is audited with :func:`apps.crm.services.audit.record_audit`
-inside the same transaction. Deletion is refused while any game still points at
-the record, both through ``GameGenre``/``GameTag`` and through the game's
-primary genre foreign key.
+inside the same transaction. Deletion is refused while any active game or any
+saved version snapshot still points at the record, both through
+``GameGenre``/``GameTag`` and through primary/snapshot version relations.
 
 The translation queue for tags is a read-only concern of the CRM list view:
 ``needs_translation`` is cleared as soon as the tag has at least one saved
@@ -25,6 +25,9 @@ from django.db.models import ProtectedError
 
 from apps.accounts.models import User
 from apps.catalog.models import (
+    GameVersionCatalog,
+    GameVersionGenre,
+    GameVersionTag,
     Genre,
     GenreTranslation,
     Tag,
@@ -34,8 +37,8 @@ from apps.crm.models import AdminAuditLog
 from apps.crm.services.audit import record_audit
 from apps.i18n.models import Language
 
-GENRE_IN_USE = "Жанр используется играми и не может быть удалён."
-TAG_IN_USE = "Тег используется играми и не может быть удалён."
+GENRE_IN_USE = "Жанр используется играми или сохранёнными версиями и не может быть удалён."
+TAG_IN_USE = "Тег используется играми или сохранёнными версиями и не может быть удалён."
 DUPLICATE_CODE = "Запись с таким кодом уже существует."
 DUPLICATE_SLUG = "Такой slug уже используется для этого языка."
 EMPTY_CODE = "Укажите код."
@@ -283,11 +286,16 @@ def delete_genre(
     actor: User | None,
     ip: str | None = None,
 ) -> TaxonomyResult:
-    """Delete an unreferenced genre; refuse while games still use it."""
+    """Delete an unreferenced genre; refuse while games or snapshots use it."""
     try:
         with transaction.atomic():
             locked = Genre.objects.select_for_update().get(pk=genre.pk)
-            if locked.game_links.exists() or locked.primary_games.exists():
+            if (
+                locked.game_links.exists()
+                or locked.primary_games.exists()
+                or GameVersionGenre.objects.filter(genre_id=locked.pk).exists()
+                or GameVersionCatalog.objects.filter(primary_genre_id=locked.pk).exists()
+            ):
                 return TaxonomyResult(False, GENRE_IN_USE, instance=genre)
             snapshot = _genre_snapshot(locked)
             image_name = (locked.image.name or "") if locked.image else ""
@@ -405,11 +413,14 @@ def delete_tag(
     actor: User | None,
     ip: str | None = None,
 ) -> TaxonomyResult:
-    """Delete an unreferenced tag; refuse while games still use it."""
+    """Delete an unreferenced tag; refuse while games or snapshots use it."""
     try:
         with transaction.atomic():
             locked = Tag.objects.select_for_update().get(pk=tag.pk)
-            if locked.game_links.exists():
+            if (
+                locked.game_links.exists()
+                or GameVersionTag.objects.filter(tag_id=locked.pk).exists()
+            ):
                 return TaxonomyResult(False, TAG_IN_USE, instance=tag)
             snapshot = _tag_snapshot(locked)
             record_audit(
@@ -424,6 +435,8 @@ def delete_tag(
             locked.delete()
     except Tag.DoesNotExist:
         return TaxonomyResult(False, TAG_IN_USE)
+    except ProtectedError:
+        return TaxonomyResult(False, TAG_IN_USE, instance=tag)
     return TaxonomyResult(True)
 
 

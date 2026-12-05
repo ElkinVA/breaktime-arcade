@@ -240,6 +240,8 @@ def home_seo(
     active_language_codes: Iterable[str],
     *,
     canonical_url: str,
+    noindex: bool = False,
+    include_alternates: bool = True,
 ) -> SeoMeta:
     """SEO metadata for the localized public home page."""
     language_code = str(language_code).lower()
@@ -264,9 +266,10 @@ def home_seo(
         title=title,
         description=description,
         canonical_url=canonical_url,
-        alternates=_alternates(codes, path_for),
+        alternates=_alternates(codes, path_for) if include_alternates else (),
         og_type="website",
         og_locale=_og_locale(language_code),
+        noindex=noindex,
     )
 
 
@@ -278,6 +281,7 @@ def genre_seo(
     *,
     canonical_url: str,
     noindex: bool = False,
+    include_alternates: bool = True,
     query: str = "",
 ) -> SeoMeta:
     """SEO metadata for one localized genre landing page.
@@ -320,7 +324,7 @@ def genre_seo(
         title=title,
         description=description,
         canonical_url=canonical_url,
-        alternates=_alternates(codes, path_for),
+        alternates=_alternates(codes, path_for) if include_alternates else (),
         og_type="website",
         og_locale=_og_locale(language_code),
         noindex=noindex,
@@ -333,6 +337,10 @@ def game_seo(
     translation: GameTranslation | None,
     language_code: str,
     active_language_codes: Iterable[str],
+    *,
+    canonical_language_code: str | None = None,
+    noindex: bool = False,
+    include_alternates: bool = True,
 ) -> SeoMeta:
     """SEO metadata for a published game detail page in ``language_code``."""
     language_code = str(language_code).lower()
@@ -346,8 +354,9 @@ def game_seo(
         slug = _slug_for(slugs, code, game.slug)
         return f"/{code}/games/{slug}/"
 
-    current_slug = _slug_for(slugs, language_code, game.slug)
-    canonical_url = _absolute(f"/{language_code}/games/{current_slug}/")
+    canonical_language = str(canonical_language_code or language_code).lower()
+    current_slug = _slug_for(slugs, canonical_language, game.slug)
+    canonical_url = _absolute(f"/{canonical_language}/games/{current_slug}/")
     title = _game_title(translation, game)
     description = _game_description(translation)
     catalog_title = _ui_string(language_code, "title") or "Game catalog"
@@ -372,9 +381,10 @@ def game_seo(
         title=title,
         description=description,
         canonical_url=canonical_url,
-        alternates=_alternates(codes, path_for),
+        alternates=_alternates(codes, path_for) if include_alternates else (),
         og_type="website",
         og_locale=_og_locale(language_code),
+        noindex=noindex,
         json_ld=(_json_ld(video_game), _json_ld(breadcrumbs)),
     )
 
@@ -385,6 +395,7 @@ def catalog_seo(
     *,
     canonical_url: str,
     noindex: bool = False,
+    include_alternates: bool = True,
     cards: Iterable[dict[str, Any]] | None = None,
     genre_names: Mapping[str, str] | None = None,
     query: str = "",
@@ -470,7 +481,7 @@ def catalog_seo(
         title=title,
         description=description,
         canonical_url=canonical_url,
-        alternates=_alternates(codes, path_for),
+        alternates=_alternates(codes, path_for) if include_alternates else (),
         og_type="website",
         og_locale=_og_locale(language_code),
         noindex=noindex,

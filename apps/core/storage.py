@@ -11,9 +11,11 @@ ManifestStaticFilesStorage Django парсит CSS и пытается найт�
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from django.contrib.staticfiles.storage import ManifestStaticFilesStorage
+from django.core.files.storage import FileSystemStorage
 
 logger = logging.getLogger(__name__)
 
@@ -53,3 +55,30 @@ class BAStaticFilesStorage(ManifestStaticFilesStorage):
         except ValueError:
             # Fallback для ссылок из CSS, указывающих на внешние ресурсы.
             return name
+
+
+class CandidateAssetStorage(FileSystemStorage):
+    """Private storage for immutable candidate assets.
+
+    The empty ``base_url`` intentionally prevents accidental absolute public
+    media URLs; CRM serves candidate assets only through the authorized
+    candidate runtime/preview transport.
+    """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs.setdefault("base_url", None)
+        super().__init__(*args, **kwargs)
+
+    @property
+    def base_location(self) -> Any:
+        from django.conf import settings
+
+        return settings.ZIP_CANDIDATE_ASSET_ROOT
+
+    @property
+    def location(self) -> Any:
+        return str(Path(self.base_location).resolve())
+
+    @property
+    def base_url(self) -> str:
+        return ""

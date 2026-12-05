@@ -23,6 +23,7 @@ class GameImportDraftAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         "injection_report",
         "e2e_report",
         "conflicts",
+        "decisions",
         "created_at",
         "updated_at",
     )

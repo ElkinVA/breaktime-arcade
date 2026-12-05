@@ -45,6 +45,7 @@ def _genre(*, with_ru: bool = True) -> Genre:
     )
     if with_ru:
         ru = Language.objects.get(code="ru")
+        Language.objects.filter(pk=ru.pk).update(ui_ready_at=timezone.now())
         GenreTranslation.objects.create(
             genre=genre,
             language=ru,
@@ -69,6 +70,7 @@ def _genre_variant(
     genre = Genre.objects.create(code=code, sort_order=order)
     en = Language.objects.get(code="en")
     ru = Language.objects.get(code="ru")
+    Language.objects.filter(pk=ru.pk).update(ui_ready_at=timezone.now())
     GenreTranslation.objects.create(genre=genre, language=en, name=name_en, slug=slug_en)
     GenreTranslation.objects.create(genre=genre, language=ru, name=name_ru, slug=slug_ru)
     return genre
@@ -195,21 +197,11 @@ def test_cross_language_redirect_preserves_query_and_canonical_matches_page_lang
         "page": ["2"],
         "utm_source": ["e2e"],
     }
-    assert (
-        f'<link rel="canonical" href="{escape(english_canonical)}">'
-        in english_page.content.decode()
-    )
-    english_alternates = {
-        alternate.hreflang: alternate.url for alternate in english_page.context["seo"].alternates
-    }
-    assert parse_qs(urlsplit(english_alternates["en"]).query) == {
-        "sort": ["old"],
-        "page": ["2"],
-        "utm_source": ["e2e"],
-    }
-    assert (
-        f'hreflang="en" href="{escape(english_alternates["en"])}"' in english_page.content.decode()
-    )
+    english_content = english_page.content.decode()
+    assert f'<link rel="canonical" href="{escape(english_canonical)}">' in english_content
+    assert 'content="noindex,follow"' in english_content
+    assert english_page.context["seo"].alternates == ()
+    assert 'rel="alternate"' not in english_content
 
     russian = Client().get("/ru/genres/logic-en/?sort=old&page=2")
 
@@ -221,16 +213,10 @@ def test_cross_language_redirect_preserves_query_and_canonical_matches_page_lang
     russian_parts = urlsplit(russian_canonical)
     assert russian_parts.path == "/ru/genres/logika/"
     assert parse_qs(russian_parts.query) == {"sort": ["old"], "page": ["2"]}
-    russian_alternates = {
-        alternate.hreflang: alternate.url for alternate in russian_page.context["seo"].alternates
-    }
-    assert parse_qs(urlsplit(russian_alternates["ru"]).query) == {
-        "sort": ["old"],
-        "page": ["2"],
-    }
-    assert (
-        f'hreflang="ru" href="{escape(russian_alternates["ru"])}"' in russian_page.content.decode()
-    )
+    russian_content = russian_page.content.decode()
+    assert 'content="noindex,follow"' in russian_content
+    assert russian_page.context["seo"].alternates == ()
+    assert 'rel="alternate"' not in russian_content
 
 
 @pytest.mark.django_db
@@ -266,9 +252,9 @@ def test_ambiguous_genre_slug_is_deterministic_and_switcher_keeps_the_same_genre
     assert "<h1" in russian_content and "Бета" in russian_content
     assert "Альфа" not in russian_content
     assert urlsplit(russian.context["seo"].canonical_url).path == "/ru/genres/shared/"
-    # A path-prefix swap would point at /en/genres/shared/, which is Alpha.
-    # The genre page therefore supplies its own localized alternates.
-    assert 'href="/en/genres/beta-en/?sort=old"' in russian_content
+    # A filtered URL is noindex and does not advertise hreflang alternates.
+    assert 'content="noindex,follow"' in russian_content
+    assert 'rel="alternate"' not in russian_content
 
     beta = Client().get("/en/genres/beta-en/")
     assert beta.status_code == 200

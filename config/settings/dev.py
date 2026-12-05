@@ -7,6 +7,7 @@ from .base import env, env_list
 
 DEBUG = True
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "portal.test,localhost,127.0.0.1,web")
+ALLOWED_HOSTS = [*ALLOWED_HOSTS, CANDIDATE_PREVIEW_HOST, f".{GAMES_DOMAIN}"]  # noqa: F405
 SECURE_HSTS_SECONDS = 0
 SECURE_HSTS_PRELOAD = False
 SECURE_HSTS_INCLUDE_SUBDOMAINS = False

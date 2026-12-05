@@ -1,0 +1,324 @@
+<h2>1. Controller and contact details</h2>
+<p>
+    The controller of personal data processed through the Breaktime Arcade
+    portal is <strong>[OWNER/LEGAL ENTITY — TO BE PROVIDED]</strong>, whose
+    registered address is <strong>[REGISTERED ADDRESS — TO BE PROVIDED]</strong>.
+</p>
+<p>
+    Privacy contact / data-protection contact:
+    <strong>[PRIVACY CONTACT — TO BE PROVIDED]</strong>.
+    EU representative (if required): <strong>[REPRESENTATIVE — TO BE PROVIDED]</strong>.
+    Supervisory authority: <strong>[SUPERVISORY AUTHORITY — TO BE PROVIDED]</strong>.
+    Effective date: <strong>[EFFECTIVE DATE — TO BE PROVIDED]</strong>.
+</p>
+<p>
+    These values are owner/legal inputs. Until they are supplied and this notice
+    is approved, this Privacy Notice is a draft and is not a final legal
+    document.
+</p>
+
+<h2>2. Scope</h2>
+<p>
+    This notice describes personal data processed when you visit the portal,
+    play games as a guest, create and use an account, submit scores, rate games,
+    submit complaints, contact support or exercise privacy rights. It also
+    describes the cookies set by the portal. It does not describe processing
+    performed independently by third-party websites or by game providers on
+    their own domains; those providers must publish their own notices.
+</p>
+
+<h2>3. Data we process and why</h2>
+
+<h3>3.1 Account and authentication data</h3>
+<p>
+    We process your login, password hash (we do not store the plaintext
+    password), optional email address, email-verification status and delivery
+    status, two-factor authentication secret and recovery-code hashes, login
+    events, hashed IP addresses and session identifiers. We use this data to
+    create and authenticate your account, protect it with optional two-factor
+    authentication, send verification or password-reset messages, investigate
+    security incidents and prevent abuse. Email is optional; without a confirmed
+    email address, independent password recovery is not possible.
+</p>
+
+<h3>3.2 Profile and preferences</h3>
+<p>
+    We process your nickname and nickname history, language preference, theme
+    preference, age confirmation, marketing-consent status and account-deletion
+    request status. We use this data to provide your public profile, remember
+    your settings, confirm eligibility, honour your marketing choices and
+    process deletion requests. A keyed nickname-skeleton reservation may remain
+    after account deletion so that a deleted nickname is not immediately
+    reusable.
+</p>
+
+<h3>3.3 Gameplay, sessions and records</h3>
+<p>
+    When you play, we process game and game-version identifiers, session
+    identifiers, session state, timing and duration, scores and results,
+    leaderboard entries, epoch, trust and anti-cheat signals, public/private
+    flags, playtime totals and technical request data needed to validate a
+    session. We use this data to run games, verify submissions, maintain
+    per-game records and leaderboards, calculate aggregate popularity and
+    protect the integrity of the Service. Guest results are not included in
+    records and are not transferred to an account.
+</p>
+
+<h3>3.4 Ratings, complaints and moderation</h3>
+<p>
+    We process game ratings, rating-change history, complaint category and
+    text, the reporter and assigned moderator, complaint status and resolution,
+    and moderation records. We use this data to operate ratings, investigate
+    complaints, enforce these Terms and protect users. Complaint text may
+    contain personal data you choose to submit; please do not include more than
+    is necessary.
+</p>
+
+<h3>3.5 Legal acceptance records</h3>
+<p>
+    When you create an account, we record the Terms version, Privacy Notice
+    version, acceptance timestamp and a SHA-256 hash of your IP address. We use
+    this record to evidence the versions you accepted. The versions displayed
+    on the legal pages and saved with a new account come from the same
+    deployment configuration. Historical acceptance records are not rewritten
+    when a new version is published.
+</p>
+
+<h3>3.6 Guest data</h3>
+<p>
+    If you use guest features, we process a signed guest-identity cookie, a
+    server-side hash of that token, guest game sessions and guest game storage.
+    We use this data to keep a guest session working and to provide guest save
+    data. Guest identity expires after 90 days of inactivity and guest storage
+    is removed under the same 90-day inactivity rule. Guest results are not
+    included in records and cannot be transferred to an account.
+</p>
+
+<h3>3.7 Security, operations and audit data</h3>
+<p>
+    We process authentication and security events, hashed IP addresses,
+    rate-limit counters and derived device keys in Redis, request identifiers,
+    application logs, CRM audit records (which may include before/after values
+    and hashed IP addresses), and encrypted backup copies. We use this data to
+    keep the Service available and secure, detect and investigate abuse,
+    maintain administrative accountability and recover from failures. We do not
+    intentionally write plaintext passwords, session tickets or one-time tokens
+    to application logs.
+</p>
+
+<h2>4. Legal bases</h2>
+<p>
+    Depending on the processing activity, we rely on: performance of a contract
+    (account, gameplay and support); our legitimate interests in security,
+    anti-abuse, moderation, service integrity and record-keeping; your consent
+    (optional marketing and any optional cookies introduced later); and
+    compliance with legal obligations. The final legal-basis assessment for each
+    activity is <strong>[LEGAL BASES — TO BE CONFIRMED BY LEGAL]</strong>.
+    You can withdraw consent at any time without affecting processing that
+    happened before withdrawal.
+</p>
+
+<h2>5. Cookies and similar technologies</h2>
+<p>
+    The portal currently uses only first-party cookies that are necessary for
+    the Service or requested functionality. We do not currently set advertising
+    cookies or third-party behavioural-tracking cookies. If optional tracking
+    or advertising cookies are introduced, we will obtain consent before setting
+    them and update this notice.
+</p>
+<table>
+    <thead>
+        <tr>
+            <th>Cookie</th>
+            <th>Purpose</th>
+            <th>Typical lifetime</th>
+            <th>Category</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><code>sessionid</code></td>
+            <td>Keeps you signed in and stores session security state.</td>
+            <td>Up to 2 weeks; ends on logout or expiry.</td>
+            <td>Necessary</td>
+        </tr>
+        <tr>
+            <td><code>csrftoken</code></td>
+            <td>Protects forms and write requests against cross-site request forgery.</td>
+            <td>Up to 1 year.</td>
+            <td>Necessary</td>
+        </tr>
+        <tr>
+            <td><code>django_language</code></td>
+            <td>
+                Set only when you open a game play page, so the unprefixed game
+                session API uses the same language as the <code>/&lt;lang&gt;/</code>
+                page. It is not set by the legal pages or the URL language switcher.
+            </td>
+            <td>
+                Session cookie (until you close your browser); Path=/;
+                SameSite=Lax; Secure on HTTPS.
+            </td>
+            <td>Functional</td>
+        </tr>
+        <tr>
+            <td><code>ba_theme</code></td>
+            <td>Remembers your light/dark theme choice.</td>
+            <td>Up to 1 year.</td>
+            <td>Functional</td>
+        </tr>
+        <tr>
+            <td><code>ba_anon</code></td>
+            <td>Signed guest identifier used for guest play and guest storage.</td>
+            <td>90 days, renewed on activity.</td>
+            <td>Necessary for guest features</td>
+        </tr>
+    </tbody>
+</table>
+<p>
+    These cookies are set by the portal’s own domain. You can block or delete
+    cookies in your browser, but blocking necessary cookies may prevent sign-in,
+    form submission, guest play or theme/language preferences from working.
+    Cookies used by games served from separate game domains are controlled by
+    those game origins and are not described here.
+</p>
+
+<h2>6. Sharing and recipients</h2>
+<p>
+    We do not sell personal data. We may share data with service providers that
+    process it on our behalf for hosting and network delivery, email delivery,
+    error monitoring (if configured), and encrypted off-site backups. Provider
+    names, locations, roles and safeguards are
+    <strong>[PROCESSORS AND SAFEGUARDS — TO BE PROVIDED BY OWNER/LEGAL]</strong>.
+    We may also disclose data to competent authorities where required by law,
+    to professional advisers under confidentiality, or in connection with a
+    reorganisation or transfer of the Service, subject to applicable law.
+</p>
+<p>
+    Games may be served from separate origins and may involve separate game
+    providers or publishers. Their identity and data practices are
+    <strong>[GAME PROVIDERS — TO BE PROVIDED]</strong>. The portal does not
+    receive cookies set by those separate origins.
+</p>
+
+<h2>7. International transfers</h2>
+<p>
+    Some providers may process data outside the European Economic Area.
+    Transfer destinations, safeguards and the applicable transfer mechanism are
+    <strong>[TRANSFER DETAILS — TO BE PROVIDED BY OWNER/LEGAL]</strong>.
+</p>
+
+<h2>8. Retention</h2>
+<p>
+    We apply different periods to different categories rather than a single
+    blanket period:
+</p>
+<ul>
+    <li>
+        Account, profile, email and authentication data: while your account is
+        active. After a deletion request, a 7-day cancellation window applies;
+        the account is then deleted or anonymised.
+    </li>
+    <li>
+        Legal acceptance records: stored with the account and removed during
+        account anonymisation. Whether a non-identifying acceptance record must
+        be retained longer is <strong>[LEGAL RETENTION INPUT — TO BE PROVIDED]</strong>.
+    </li>
+    <li>
+        Login/security events: up to 12 months, then deleted by the cleanup job.
+    </li>
+    <li>
+        Guest identity and guest storage: 90 days after the last activity, then
+        deleted by cleanup.
+    </li>
+    <li>
+        Terminal game sessions without a result: 30 days after the terminal
+        transition. Sessions referenced by a result are protected with the
+        result.
+    </li>
+    <li>
+        Game results and leaderboard entries: while the game exists and until
+        account deletion/anonymisation; after deletion, records may be retained
+        in anonymised form for leaderboard integrity and epoch history.
+    </li>
+    <li>
+        Ratings: until account deletion, replacement of the rating or removal
+        under moderation rules.
+    </li>
+    <li>
+        Complaints and moderation records: up to 24 months after resolution is
+        the current proposal; the final period is
+        <strong>[MODERATION RETENTION — TO BE CONFIRMED BY LEGAL]</strong>.
+    </li>
+    <li>
+        CRM audit records: retained for administrative accountability. The
+        technical retention policy proposes up to 24 months; automated purge is
+        not yet implemented.
+    </li>
+    <li>
+        Temporary account tokens (email verification and password reset): until
+        expiry or use, then removed by cleanup.
+    </li>
+    <li>
+        Rate-limit counters in Redis: short-lived windows (typically minutes to
+        hours, depending on the limit).
+    </li>
+    <li>
+        Application logs: the technical proposal is up to 30 days, subject to
+        operational configuration and legal review.
+    </li>
+    <li>
+        Encrypted backups: up to 30 days, after which backup rotation removes
+        them.
+    </li>
+    <li>
+        Nickname reservation after deletion: up to 24 months, stored as a keyed
+        HMAC rather than plaintext.
+    </li>
+</ul>
+<p>
+    We may retain data longer where required by law, for the establishment or
+    defence of legal claims, or to investigate a security incident, and will
+    limit processing to those purposes.
+</p>
+
+<h2>9. Your rights</h2>
+<p>
+    Subject to applicable law, you may request access to your personal data,
+    rectification, erasure, restriction, objection, data portability, and
+    withdrawal of consent. Account holders can export account data and request
+    deletion in account settings. To exercise a right, contact
+    <strong>[PRIVACY CONTACT — TO BE PROVIDED]</strong>. You may also complain
+    to the supervisory authority listed above. We may need to verify your
+    identity before acting on a request.
+</p>
+
+<h2>10. Security</h2>
+<p>
+    We use access controls, password hashing, optional two-factor
+    authentication, CSRF protection, rate limiting, origin and session
+    validation for games, least-privilege services and encrypted backups.
+    No system is completely secure; if you believe your account is compromised,
+    change your password and contact support.
+</p>
+
+<h2>11. Children</h2>
+<p>
+    The Service is not intended for children under 16. We do not knowingly
+    create accounts for children under 16. If you believe a child under 16 has
+    created an account, contact us so that we can take appropriate action.
+</p>
+
+<h2>12. Changes to this notice</h2>
+<p>
+    We may publish a new version of this notice. The version displayed on this
+    page is recorded for new accounts, and historical acceptance records are not
+    rewritten. Where required by law, we will provide additional notice or ask
+    for renewed consent.
+</p>
+
+<h2>13. Contact</h2>
+<p>
+    Privacy questions and requests:
+    <strong>[PRIVACY CONTACT — TO BE PROVIDED]</strong>.
+</p>

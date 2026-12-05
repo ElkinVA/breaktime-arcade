@@ -1,8 +1,11 @@
 # TASK_HISTORY — Breaktime Arcade
 
-**Дата актуализации:** 2026-11-29 (Live Room throttling residuals and WSL
-autonomy-unit diagnosis; earlier: CRM browser E2E, accounts browser E2E,
-player start-error i18n, email reset race, trusted sandbox).
+**Дата актуализации:** 2026-12-04 (legal closeout and owner input register;
+earlier: minimum legal draft pages, immutable candidate retention, owner launch
+decisions, snapshot taxonomy protection, production runtime gate,
+published-game draft isolation review fixes; Live Room throttling residuals and
+WSL autonomy-unit diagnosis; CRM/accounts browser E2E, player start-error i18n,
+email reset race, trusted sandbox).
 Хронология подтверждённых работ и аудитов. Запись не является приёмкой.
 Точные даты ранних работ в постоянных файлах не зафиксированы; ниже указано
 «дата не зафиксирована», а не выдуманная дата. Статусы: `COMPLETED`,
@@ -10,6 +13,268 @@ player start-error i18n, email reset race, trusted sandbox).
 `NOT_ACCEPTED`.
 
 ## 1. Записи работ
+
+### ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001 — SEO index policy
+
+- **ID:** `ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001`.
+- **Статус:** **IMPLEMENTED — OWNER-APPROVED INDEX/NOINDEX POLICY;
+  CODE/SECURITY REVIEWS ACCEPT; CI GREEN; OWNER ACCEPTANCE
+  PENDING; NOT PRODUCTION READY** (2026-12-05).
+- **Основание:** start `bfc026f5be1922b90eb57292352f0bb55f07aac7`, PR #11
+  Draft/open; OD-SEO-001/OD-LANG-001.
+- **Результат:** clean home/catalog, published game detail, genre with
+  published games и published ContentPage с реальным ready-переводом
+  indexable; поиск/фильтры/sort/query, empty genres, deep pages, play shell,
+  account/auth — noindex. Canonical/hreflang и sitemap используют approved
+  ready locale registry (active EN + `ui_ready_at`); неготовые локали
+  canonicalize to EN и не попадают в sitemap. Empty genres, hidden/draft/
+  archived/unpublished games и untranslated/empty ContentPages исключены.
+  Robots больше не блокирует account/play, чтобы был читаем X-Robots-Tag;
+  CRM restrictions сохранены. No migration.
+- **Проверки:** focused **58 passed**; broader **191 passed**; account/core/
+  legal **64 passed**; full fresh-DB **1777/1755/22/0** (CI quality `47506017229`);
+  browser E2E passed; CI `47506017229` all five jobs success; Ruff/format/mypy/makemigrations clean.
+- **Review:** code **ACCEPT**; security **ACCEPT**.
+- **Commit:** implementation `5207dbbcdc040b86ad1db83f5ab955e077abe228`;
+  docs/final SHA — в итоговом handoff.
+- **Отчёт:** `docs/foundation/ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001_REPORT.md`.
+- **Границы:** no content/translation readiness changes, no new migration,
+  no private/CRM/candidate opening, no ranking/submission/legal changes,
+  no merge/deploy/main/PR #6/#9/#10.
+
+### ARCADE-PB-HIDDEN-VISIBILITY-001 — owner-private hidden PB
+
+- **ID:** `ARCADE-PB-HIDDEN-VISIBILITY-001`.
+- **Статус:** **IMPLEMENTED — OWNER-PRIVATE HIDDEN RESULT; CODE/SECURITY
+  REVIEWS ACCEPT; GITHUB ACTIONS GREEN; OWNER ACCEPTANCE PENDING; NOT
+  PRODUCTION READY** (2026-12-05).
+- **Основание:** start `ed083abad013969f7e0c70c49de17d64a83b5915`, PR #11
+  Draft/open on base `infra/ARCADE-PRODUCTION-RUNTIME-001`; OD-PB-001.
+- **Результат:** `personal_game_records()` показывает владельцу скрытый
+  `LeaderboardEntry` и лучший скрытый `GameResult` за текущую эпоху для
+  published-игры; EN/RU marker, публичного rank нет. Публичные
+  PB/leaderboard/`me/best` сохраняют `is_public=True`; public+hidden
+  coexistence не заменяет public PB; stale/unpublished/quarantine/test
+  исключены; playtime независим; профиль `Cache-Control: private, no-store`.
+  Data-only `i18n.0022`; schema change нет. Production hide writer пока
+  отсутствует.
+- **Проверки:** targeted profile **14 passed**; leaderboard/results **43
+  passed**; full fresh-DB **1768 collected/1747 passed/21 skipped/0
+  failed/errors** (CI quality `47496357268`); browser E2E passed; Ruff/mypy
+  clean.
+- **Review:** code **ACCEPT**; security **ACCEPT**; delta reviews **ACCEPT**.
+- **Commit:** implementation `7e61f6dfc8ae37d2eaa473e867a30a4c54d50734`;
+  docs/final SHA — в итоговом handoff.
+- **Отчёт:** `docs/foundation/ARCADE-PB-HIDDEN-VISIBILITY-001_REPORT.md`.
+- **Границы:** no public rank/API exposure; no production hide writer;
+  no changes to scoring/anti-cheat/submission/Live Room/legal; no
+  merge/deploy/main/PR #6/#9/#10.
+
+### ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001 — legal closeout
+
+- **ID:** `ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001`.
+- **Статус:** **IMPLEMENTED — OWNER/LEGAL INPUTS NOT PROVIDED; LOCAL AND
+  GITHUB ACTIONS GREEN; NOT PRODUCTION READY** (2026-12-04).
+- **Основание:** start `601662e9f9711f20ba50cf719a620a9a6b99ccf7`, PR #11
+  Draft/open on base `infra/ARCADE-PRODUCTION-RUNTIME-001`.
+- **Результат:** cookie inventory сверен с кодом: `django_language`
+  устанавливается только `game_play()` как session cookie (max_age=None),
+  Path=/, Secure on HTTPS, SameSite=Lax; legal pages/URL switcher его не
+  ставят. Privacy row исправлен, E2E проверяет фактические cookies/Set-Cookie.
+  Создан `docs/decisions/LEGAL_AND_INFRA_OWNER_INPUTS.md` со всеми A–F
+  полями `NOT PROVIDED`; R-094/R-095 остаются OPEN; production gate и
+  historical evidence сохранены.
+- **Проверки:** targeted legal/retention **69 passed**; legal browser E2E
+  **7 passed** including actual cookie inventory; full fresh-DB **1739
+  passed/21 skipped/0 failed/exit 0**; Ruff/mypy/check clean; JS 47/47;
+  CI runs `47375676794` on `b13e39b`, `47378902530` on `a592229`,
+  `47383578633` on `136ee17` and `47386124716` on `46b766e` — all five jobs
+  success. Commits after `b13e39b` are docs-only; the full suite was not
+  re-run and 1739/21/0 belongs only to the `b13e39b` tested tree.
+- **Commit:** implementation `191bc6b75514526f04f94a2feb3d77ef21c20ee1`;
+  docs `b13e39b`; final docs-only `a592229`; metadata reconciliation
+  `136ee17` with CI `47383578633`; final metadata baseline `46b766e` with CI
+  `47386124716`.
+- **Отчёт:**
+  `docs/foundation/ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001_REPORT.md`.
+- **Границы:** no legal approval, no merge/deploy, no main/PR #6/#9/#10,
+  no changes to `anonymize_user()`/`UserLegalAcceptance` retention.
+
+### ARCADE-LEGAL-MINIMUM-PAGES-001 — minimum legal pages (drafts)
+
+- **ID:** `ARCADE-LEGAL-MINIMUM-PAGES-001`.
+- **Статус:** **IMPLEMENTED — DRAFT TEXTS AND OWNER/LEGAL APPROVAL PENDING;
+  LOCAL AND GITHUB ACTIONS VERIFICATION GREEN; NOT PRODUCTION READY**
+  (2026-12-04).
+- **Основание:** task on PR #11; exact start
+  `cce1c5263d962dfc9187d984374d98277edfa822`; owner decision
+  `OD-LEGAL-001` (combined Terms & Game Rules, separate Privacy Notice with
+  cookies, no separate Cookie Policy).
+- **Результат:** EN draft legal routes, legacy localization redirects,
+  registration/footer links, mandatory consent, exact version persistence,
+  draft banner, noindex/sitemap exclusion for drafts, production
+  `check`/WSGI/ASGI fail-closed gate, and immutable exact-7-day candidate
+  retention. Owner/legal identity, contact, jurisdiction, effective date,
+  processors, game rights, moderation/acceptance retention and RU completeness
+  remain explicit placeholders.
+- **Проверки:** targeted legal/retention tests **69 passed**; legal browser
+  E2E **5 passed**; production runtime gate E2E **1 passed**; Ruff/mypy/Django
+  check clean; JS 47/47; production `check --deploy` with drafts fails
+  `core.E001`/`E002`; WSGI/ASGI startup with drafts raises
+  `ImproperlyConfigured`, approved versions succeed; full fresh-DB
+  **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected).
+  CI run `47353801409` on final legal head `601662e` — all five jobs success;
+  earlier runs `47348528816`/`47351144425` are historical. Code and security
+  reviews **ACCEPT** after fixes. The closeout package corrects the
+  `django_language` row to its actual game-play setter.
+- **Commit:** implementation `15fd3224742aca2d96aa482768e81bb3bac03b35`;
+  docs `7385d19`; final legal package head `601662e`.
+- **Отчёт:** `docs/foundation/ARCADE-LEGAL-MINIMUM-PAGES-001_REPORT.md`.
+- **Границы:** no legal approval, no Production Ready claim, no production
+  deploy/merge/force-push; PR #11 remains Draft/open on its existing base;
+  no ads/tracking, invented legal data or paid services.
+
+### ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001 — owner policy + retention
+
+- **ID:** `ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001`.
+- **Статус:** **IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE AND
+  GITHUB ACTIONS GREEN; INDEPENDENT CODE/SECURITY REVIEWS ACCEPT (delta);
+  OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY** (2026-12-04).
+- **Основание:** owner decision message 2026-12-04; integration branch/PR #11,
+  exact start `c9f1b6fc627f73b0977be8146fd63501f5fd7af5`.
+- **Результат:** owner decisions A.17/F recorded (four-game launch target,
+  EN/fallback language policy, current Live Room rates/5m/120s, Part B
+  post-launch deferral, public-only PB and owner-private hidden result, SEO
+  index/noindex, minimum legal pages, backup targets, infrastructure inputs).
+  Terminal candidate retention changed to 7 days from explicit
+  `terminal_at`; `expires_at` no longer shortens retention; missing timestamps
+  are not deleted early; migration `pipeline.0005` adds the field and gives
+  legacy terminal rows a conservative migration-time timestamp;
+  private runtime/assets cleanup remains after commit; published/current/
+  rollback/audit protection retained; GameImportDraft remains 7 days.
+- **Проверки:** targeted candidate retention **17 passed**; retention/snapshot
+  subset **25 passed**; pipeline/retention/snapshot/runtime/draft subset
+  **95 passed**; full fresh-DB **1687 passed, 21 skipped, 0 failed/errors,
+  exit 0**; production runtime module 86; Ruff 580; mypy 422; production
+  check and migration plans clean. CI run `47325517533` on the docs tree
+  `d57a2d2ccbd0e4cbf44c864308800569e0e7ef0d` and final CI run `47327529310`
+  on final head `cce1c5263d962dfc9187d984374d98277edfa822` — each all five
+  jobs success. The 1687/21/0 local count is not attributed to the docs-only
+  SHA.
+- **Commit:** implementation `645217cdb4420552b01ea921dc79c828a7c5a850`; docs
+  `d57a2d2ccbd0e4cbf44c864308800569e0e7ef0d`; final head
+  `cce1c5263d962dfc9187d984374d98277edfa822`.
+- **Отчёт:**
+  `docs/foundation/ARCADE-OWNER-DECISIONS-AND-CANDIDATE-RETENTION-001_REPORT.md`.
+- **Независимая проверка:** code-reviewer initial reject based on a Python
+  ≤3.13 interpretation of the repo's Python 3.14 PEP 758 syntax; delta
+  **accept** after portability/M1 fixes. security-auditor initial reject,
+  delta **accept** after M1/M2 fixes; documented file-cleanup residual M3.
+- **Границы:** no Part B, no AI HQ, no production deploy/merge/force-push;
+  PR #11 remains Draft/open on its existing base.
+
+### ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001 — review fixes
+
+- **ID:** `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001`.
+- **Статус:** **IMPLEMENTED — INDEPENDENT CODE/SECURITY REVIEW ACCEPTED
+  (technical); OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY** (2026-12-03).
+  Part A review fixes only; Part B not implemented.
+- **Основание:** independent review findings for
+  `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`; branch
+  `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`, existing Draft PR #10,
+  exact base `957dd92608b2c0214ea91d4dae4ef4ce56191bea`, original HEAD
+  `6ce830dca76df38f3556157e09a6b1c0684552e3`.
+- **Результат:** full effective hash over all snapshot entities/effective
+  tags/assets/overrides/decisions/active additional genres; asset SHA/size
+  verification before materialization and fail-closed missing hash; recompute
+  under row locks. Public runtime served only when the exact requested hash is
+  the current published version (`auth_request` + internal Django gate); old
+  runtime preserved for rollback; cleanup no longer treats any `GameVersion`
+  as published proof. `GameVersionGenre` snapshot/materialization/rollback and
+  catalog-filter tests. DB triggers reject `UPDATE` on all snapshot tables.
+  Candidate retention disabled by default pending owner decision; if
+  configured — terminal-only, audited, idempotent, safe; quota counts
+  candidate roots. Capability tokens redacted from nginx/Gunicorn/Django
+  access logs with request IDs preserved.
+- **Границы:** no Part B, no merge/rebase/force-push/retarget, no PR #11, no
+  `main` change, no production deploy. Production nginx template dependency is
+  documented, not implemented.
+- **Проверки:** targeted **184 passed, exit 0**; full fresh-DB **1591 passed,
+  11 skipped, exit 0** (1602 collected); ruff check/format (576 files), mypy
+  422, Django check, `makemigrations --check`, JS 47/47 и dev/e2e `nginx -t`
+  passed locally; populated-DB upgrade rehearsal `UPGRADE_REHEARSAL_OK`;
+  GitHub CI run **47103471099** on `f89e64c` — all five jobs **success**.
+  A docs-only closeout commit follows; local and GitHub evidence remain
+  separate.
+- **Модели:** implementation/checks `deepseek-flash[1m]`; independent
+  code review `deepseek-v4-pro` text-only **accept + delta accept**;
+  independent security audit `deepseek-v4-pro` text-only initial **reject**
+  (nginx-normalization gate bypass, portal capability logs) → **delta
+  accept** after fixes; mixed-case minor fixed and tested. Owner acceptance
+  pending; verdicts are technical, not owner acceptance.
+- **Commit:** review-fix `9b302e70e638cafd4b3a02a91383ac6d3bf54ef6`;
+  runtime-gate fix `f89e64cdd122092cd1b513f59c1ef9736180f311`; docs closeout
+  follows.
+- **Отчёт:**
+  `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001_REPORT.md`.
+
+### ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001 — Part A implementation
+
+- **ID:** `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`.
+- **Статус:** **IMPLEMENTED — AWAITING INDEPENDENT REVIEW / OWNER
+  ACCEPTANCE; NOT PRODUCTION READY** (2026-12-03). Part A only; Part B not
+  implemented.
+- **Основание:** owner approved all `PROP-LIFECYCLE-001…012` on 2026-12-03;
+  exact base `957dd92608b2c0214ea91d4dae4ef4ce56191bea` (design branch/PR #9).
+- **Результат:** version-scoped immutable snapshots
+  (`GameVersionCatalog`, translations, genres, tags, assets);
+  materialized active projection; `Game.current_version` sole pointer;
+  private `GameVersionCandidate` with state/conflict/audit flow; private
+  candidate runtime/assets and short-lived tickets; published/hidden/archived
+  isolation; identity-only new-game import; explicit hidden/archived reveal;
+  extended `publish_version()`/`rollback_version()`; legacy backfill and
+  fail-closed legacy rollback; CRM diff/preview/cancel/publish surfaces;
+  browser runner optional private `runtime_url`.
+- **Границы:** no Part B (`GameScheduledPublication`, Beat, claim/lease/
+  reaper/retry, schedule UI), no automatic `Game.publish_at`, no production
+  deploy/merge, no unrelated features.
+- **Проверки:** affected integration/unit selection **90 passed, exit 0**;
+  full fresh-DB gate **1568 passed, 11 skipped, exit 0** (collected 1579);
+  ruff/format, mypy 421, `makemigrations --check`, Django check, JS syntax and
+  worktree dev nginx `nginx -t` passed. GitHub CI not available from this
+  environment (no GitHub write credentials); no PASS claim for CI, browser
+  E2E, staging or production deploy.
+- **Модели:** implementation `deepseek-flash[1m]`; independent code review
+  `deepseek-v4-pro` text-only **accept (technical)** after delta; independent
+  security audit **accept (security delta)** after origin/private-mode/path
+  token fixes; owner product/legal acceptance pending.
+- **Commit:** code `95f7b43828d767b9bc8635090dc95264c9e5a674`; docs/report
+  follow-up commit recorded in the handoff.
+- **Отчёт:** `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001_REPORT.md`.
+
+### ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001 — design proposal
+
+- **ID:** `ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`.
+- **Статус:** DESIGN PROPOSAL / AWAITING OWNER DECISIONS; docs-only; not
+  implemented; not Production Ready.
+- **Результат:** ADR для draft isolation опубликованных/hidden/archived игр
+  (version-scoped immutable candidate snapshot + materialized active
+  projection) и target-bound scheduled publish (`GameScheduledPublication`,
+  Beat claim/cancel/retry, reuse `publish_version()`); exact base `e8c88dd`,
+  branch `docs/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001`.
+- **Границы:** runtime code, models, migrations, Celery schedule, CRM,
+  publishing/importer and production config unchanged;
+  `V_PUBLISHED_UPDATE_BLOCKED` remains stopgap.
+- **Owner:** proposals `PROP-LIFECYCLE-001…012` in `OWNER_DECISIONS.md` §E
+  are **not approved**.
+- **Проверки:** docs-only; no runtime test claim; independent architect/code/
+  security reviews recorded in the report.
+- **Модели:** design `deepseek-flash[1m]`; independent reviews
+  `deepseek-v4-pro` text-only: architect **ACCEPT**, code **ACCEPT**, security
+  **ACCEPT** after delta closure of all blocker/major findings; minors
+  addressed or documented.
+- **Commit:** docs-only branch commit recorded in the final handoff; no
+  runtime code commit.
 
 ### ARCADE-WEBSITE-CRM-PUBLISH-INTEGRATION-001 (completed 2026-11-29)
 

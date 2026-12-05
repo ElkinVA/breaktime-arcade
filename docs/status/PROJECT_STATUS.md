@@ -1,12 +1,240 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-02 (production stack integration fix, failed
-release recovery and production runtime foundation, not Production Ready;
-card experience and LR-3 option B; product completion mode;
-Platform Integration Baseline; autonomous timer stopped; CRM/accounts browser
-E2E; player start-error i18n; email reset race; trusted sandbox config; owner
-checkpoint/notifications; autonomy heartbeat auth; player submit/restart
-hardening; LR-3; LR-2b; CI restore).
+**Дата актуализации:** 2026-12-05 (owner-approved SEO index policy, owner-private
+hidden PB visibility; earlier: legal closeout, owner input register and factual
+cookie inventory, minimum
+legal draft pages, owner launch decisions, snapshot taxonomy delete protection,
+production runtime gate integration, production stack integration fixes,
+failed release recovery, production runtime foundation, published-game draft
+isolation; not Production Ready).
+
+## 0.0zzzzz. Owner-approved SEO index policy — implemented 2026-12-05
+
+- **Status: IMPLEMENTED — OWNER-APPROVED INDEX/NOINDEX POLICY; CODE/SECURITY
+  REVIEWS ACCEPT; CI GREEN; OWNER ACCEPTANCE PENDING; NOT
+  PRODUCTION READY.** Branch `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`,
+  PR #11 Draft/open on base `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
+  `bfc026f5be1922b90eb57292352f0bb55f07aac7`; implementation
+  `5207dbbcdc040b86ad1db83f5ab955e077abe228`.
+- Clean home/catalog, published game detail, genre with published games and
+  useful published `ContentPage` with a real ready-locale translation are
+  indexable. Search, filters, sort/query variants, empty genres, play shell,
+  account/auth and stale/deep pages are `noindex`; account/auth/play use
+  explicit `X-Robots-Tag`, and robots no longer blocks those headers.
+- Sitemap index/maps are limited to the existing ready-locale registry (active
+  EN plus active languages with `ui_ready_at`); non-ready locales are not
+  advertised. Empty genres, non-published games and untranslated/empty
+  ContentPages are excluded. No translations or readiness statuses changed.
+- No migration was added. Data model limits are documented: games in a ready
+  locale without a localized game translation use the existing English
+  fallback/coverage badge; leaderboard-page indexing remains an owner-policy
+  decision.
+- Evidence: focused SEO/index/sitemap **58 passed**; broader catalog/genre/
+  content/portal/home **191 passed**; account/core/legal **64 passed**; full
+  fresh-DB **1777 collected/1755 passed/22 skipped/0 failed/errors** (CI
+  `47506017229`); browser E2E passed; Ruff/format/mypy/
+  makemigrations clean. Code and security reviews **ACCEPT**.
+
+## 0.0zzzz. Owner-private hidden PB visibility — implemented 2026-12-05
+
+- **Status: IMPLEMENTED — OWNER-PRIVATE HIDDEN RESULT; CODE/SECURITY REVIEWS
+  ACCEPT; GITHUB ACTIONS GREEN; OWNER ACCEPTANCE PENDING; NOT PRODUCTION
+  READY.** Branch `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11
+  Draft/open on base `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
+  `ed083abad013969f7e0c70c49de17d64a83b5915`; implementation
+  `7e61f6dfc8ae37d2eaa473e867a30a4c54d50734`.
+- OD-PB-001 remains the product decision: public PB/leaderboard only
+  `is_public=True`; hidden `LeaderboardEntry`/`GameResult` is shown only to
+  its owner in the authenticated profile with explicit EN/RU “Hidden result”
+  markers and no public rank. Public APIs and rank calculations keep their
+  existing `is_public=True` filters.
+- Public and hidden rows can coexist: the public PB remains the ranked
+  `best_value`; the hidden value/date is shown separately as
+  `hidden_best_value`/`hidden_achieved_at`. Current-epoch and published-game
+  filters apply; stale/unpublished, quarantined and test hidden rows are not
+  exposed. Playtime remains independent of visibility. The profile response
+  is `Cache-Control: private, no-store`.
+- Data-only migration `i18n.0022` seeds the EN/RU marker; no schema change.
+  This does not add a production hide/privacy writer; hidden rows remain
+  dormant until such a flow exists.
+- Evidence: targeted profile **14 passed**; leaderboard/results **43 passed**;
+  full fresh-DB **1768 collected / 1747 passed / 21 skipped / 0 failed/errors**
+  in CI quality job `47496357268`; browser E2E passed in the same run;
+  Ruff/format/mypy clean. CI run `47496357268` on implementation SHA
+  `7e61f6d` completed all five jobs successfully. Independent code and
+  security reviews **ACCEPT** (delta reviews **ACCEPT**). No legal approval,
+  merge, deployment, Production Ready claim or owner acceptance.
+
+## 0.0zzz. Legal closeout and owner input register — implemented 2026-12-04
+
+- **Status: IMPLEMENTED — COOKIE INVENTORY CORRECTED; OWNER/LEGAL INPUTS STILL
+  NOT PROVIDED; LOCAL AND GITHUB ACTIONS VERIFICATION GREEN; NOT PRODUCTION
+  READY.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
+  `601662e9f9711f20ba50cf719a620a9a6b99ccf7` (final legal package head);
+  implementation `191bc6b75514526f04f94a2feb3d77ef21c20ee1`; docs `b13e39b`;
+  final docs-only `a592229`; metadata reconciliation `136ee17` with CI
+  `47383578633`; final metadata baseline `46b766e` with CI `47386124716`.
+- Factual cookie inventory: `django_language` is **not** set by the legal pages
+  or URL language switcher. It is set only by `game_play()` in
+  `apps/catalog/views.py` as a session cookie (`max_age=None`), Path=/, Secure
+  on HTTPS, SameSite=Lax, for the unprefixed game session API. Browser E2E now
+  verifies the actual cookie context and `Set-Cookie` behavior; the Privacy
+  Notice row was corrected. No new language endpoint/cookie setter was added.
+- `docs/decisions/LEGAL_AND_INFRA_OWNER_INPUTS.md` created: all controller,
+  legal-text, version, provider, game-right, R-095 retention and
+  infrastructure fields are explicitly `NOT PROVIDED`; no invented values.
+- R-094 remains **OPEN** (owner/legal approval and placeholders); R-095 remains
+  **OPEN** (acceptance-record retention after anonymisation). The production
+  gate checks draft markers and a strict label shape, but a syntactically valid
+  label is not proof of legal approval.
+- Historical evidence preserved separately: previous legal package start
+  `cce1c52`, implementation `15fd322`, docs `7385d19`; previous full suites
+  1675/21, 1687/21 and 1739/21; old CI runs remain historical points.
+- Evidence: targeted legal/retention **69 passed**; legal browser E2E
+  **7 passed** including actual cookie/Set-Cookie assertions; full fresh-DB
+  **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected).
+  CI runs `47375676794` on `b13e39b`, `47378902530` on `a592229`,
+  `47383578633` on `136ee17` and `47386124716` on `46b766e` each completed
+  all five jobs successfully. The sequence after `b13e39b` — `a592229`,
+  `136ee17`, `46b766e` and the record-finalization changes — is docs-only.
+  The full suite belongs to the tested tree ending at `b13e39b`; it was not
+  re-run after that tree, and 1739/21/0 is not a new result for the later
+  docs-only commits. No legal approval, merge or deploy.
+
+## 0.0zz. Minimum legal pages — implemented drafts 2026-12-04
+
+- **Status: IMPLEMENTED — DRAFT TEXTS AND OWNER/LEGAL APPROVAL PENDING;
+  LOCAL AND GITHUB ACTIONS VERIFICATION GREEN; NOT PRODUCTION READY.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open on base
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
+  `cce1c5263d962dfc9187d984374d98277edfa822`; implementation
+  `15fd3224742aca2d96aa482768e81bb3bac03b35`; docs `7385d19`; final legal
+  package head `601662e`.
+- Public EN drafts: `/en/legal/terms/` (combined Terms & Game Rules) and
+  `/en/legal/privacy/` (Privacy Notice with cookies section). Legacy
+  `/legal/terms/` and `/legal/privacy/` return 302 to a ready locale; RU/DE/
+  NL/FR/ES are not advertised as legal-ready and redirect to EN. Canonical/
+  hreflang list ready locales only; draft legal pages are absent from sitemaps.
+- Visible “Draft — pending owner/legal approval” banner while versions are
+  draft. Registration and footer links are locale-aware; both consent
+  checkboxes are mandatory; the exact displayed `TERMS_VERSION`/
+  `PRIVACY_VERSION` values are stored with `accepted_at`; marketing remains
+  separate and optional. Historical acceptance rows are not rewritten.
+- Production fail-closed gate: `manage.py check` returns `core.E001`/`E002`,
+  and WSGI/ASGI startup raises `ImproperlyConfigured` while versions are
+  draft/unapproved. Staging disables enforcement for draft preview with
+  `BA_NOINDEX`.
+- Privacy inventory covers account/login, password hash, optional email,
+  profile/theme/language, sessions/results/leaderboards, ratings/moderation,
+  security events, recovery/deletion tokens, acceptance records, IP-derived
+  hashes, rate-limit counters and encrypted backups. Cookie table lists
+  `sessionid`, `csrftoken`, `django_language`, `ba_theme`, `ba_anon`;
+  `django_language` is set only by the game play view as a session cookie
+  (see the closeout section). No advertising/tracking cookies were added.
+- Owner/legal inputs remain blank/gated: controller identity/address/contact/
+  representative, jurisdiction, effective date, version labels,
+  liability/legal bases/transfer safeguards, processors, game rights,
+  moderation/acceptance retention and RU completeness. No legal approval or
+  Production Ready claim is made.
+- Retention policy fixed at exactly 7 days from `terminal_at`; settings/env
+  values (missing, zero, invalid, shorter, longer) are ignored; `GameImportDraft`
+  is unchanged.
+- Evidence: targeted legal/retention **69 passed**; legal browser E2E
+  **5 passed**; production runtime gate E2E **1 passed**; full fresh-DB
+  **1739 passed, 21 skipped, 0 failed/errors, exit 0** (1760 collected);
+  Ruff/format clean; mypy 425 files; JS 47/47; Django check clean; production
+  `check --deploy` and WSGI/ASGI startup fail closed on drafts. Code and
+  security reviews **ACCEPT** after fixes. Final legal package head
+  `601662e` has CI run `47353801409` (all five jobs success); earlier runs
+  `47348528816` and `47351144425` are separate historical points. Final
+  docs-only addendum is recorded in the package report and PR #11.
+
+## 0.0zy. Owner decisions and candidate retention — implemented 2026-12-04
+
+- **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE AND GITHUB
+  ACTIONS GREEN; INDEPENDENT CODE/SECURITY REVIEWS ACCEPT (delta); OWNER
+  ACCEPTANCE PENDING; not Production Ready.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open;
+  start head `c9f1b6fc627f73b0977be8146fd63501f5fd7af5`; implementation SHA
+  `645217cdb4420552b01ea921dc79c828a7c5a850`; docs SHA
+  `d57a2d2ccbd0e4cbf44c864308800569e0e7ef0d`; final package head
+  `cce1c5263d962dfc9187d984374d98277edfa822` (start of
+  `ARCADE-LEGAL-MINIMUM-PAGES-001`).
+- Owner decisions A.17/F recorded: four-game launch target, EN fallback and
+  manual language switch, current Live Room rates/5-min forfeit/120-s claim,
+  Part B post-launch deferral, public-only PB/hidden owner-private rule, SEO
+  index/noindex policy, minimum legal documents, daily encrypted off-site
+  backup targets (30 days, RPO/RTO <=24 h), and infrastructure values still
+  unselected. Decision records do not mean production readiness.
+- Candidate retention is now 7 days from `terminal_at` for
+  `cancelled`/`expired`/`failed`; `expires_at` does not shorten it; missing
+  terminal timestamps are not deleted early; `blocked`/open candidates are
+  untouched. Migration `pipeline.0005_candidate_terminal_at` gives legacy
+  terminal rows a conservative migration-time timestamp.
+- Published/current/rollback versions and publication audit remain protected;
+  private runtime/assets are deleted after commit; `GameImportDraft` remains a
+  separate 7-day retention.
+- Targeted retention/snapshot/pipeline regression: **95 passed**; full
+  fresh-DB **1687 passed, 21 skipped, 0 failed/errors, exit 0**; production
+  module 86; Ruff 580; mypy 422. Code/security delta reviews ACCEPT. CI run
+  `47325517533` on the docs tree `d57a2d2` and final CI run `47327529310` on
+  `cce1c52` each completed all five jobs successfully. The 1687/21/0 figure
+  belongs to the tested local tree; the final PR head is `cce1c52`. Full
+  evidence is in the package report and PR #11.
+- Next bounded package: `ARCADE-LEGAL-MINIMUM-PAGES-001` (implemented drafts;
+  owner/legal approval still gates production); external
+  production/staging/backup/email/monitoring gates remain open.
+
+## 0.0zx. Snapshot taxonomy delete protection — implemented 2026-12-04
+
+- **Status: IMPLEMENTED — LOCAL TECHNICAL VERIFICATION COMPLETE AND GITHUB
+  ACTIONS GREEN; INDEPENDENT REVIEW AND OWNER ACCEPTANCE PENDING; not
+  Production Ready.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open;
+  start head `67217f70878f56fae6957fb1415537957593e773`; implementation SHA
+  `849fdea74e19bb40796be18aed069c6f8987890d`.
+- Root cause: snapshot FKs to `Genre`/`Tag`/`Language` used `CASCADE`; CRM
+  deletion checked only active links, so the ORM collector removed historical
+  or candidate snapshot rows. Database constraints were `NO ACTION` but did
+  not affect the ORM behavior.
+- Fix: three snapshot FKs now `PROTECT`; `delete_genre()`/`delete_tag()` check
+  snapshot references and catch `ProtectedError`; audit occurs only inside
+  the transaction. Migration `catalog.0018` is state-only and reversible.
+- A–E scenarios (historical tag/genre, candidate, language, retention) pass;
+  existing taxonomy/publishing/rollback/immutability suites pass; full
+  fresh-DB **1675 passed, 21 skipped, 0 failed/errors, exit 0**; production
+  module 86 passed; Ruff 580; mypy 422. GitHub Actions run `47273489907` on
+  `74fed39` all five jobs successful; final CI/SHA are in the integration
+  report and PR #11.
+- R-091 mitigated in code/tests; production deployment and independent
+  review remain outstanding.
+
+## 0.0zw. Production runtime gate integration — verified 2026-12-03
+
+- **Status: TECHNICAL INTEGRATION VERIFIED — INDEPENDENT REVIEW PENDING;
+  NOT PRODUCTION READY.** Branch
+  `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11 Draft/open, base
+  `infra/ARCADE-PRODUCTION-RUNTIME-001`. PR #6/#9/#10 unchanged.
+- Real path Nginx 1.29.8 → auth_request → Gunicorn 27.0.1 → Django 5.2.19
+  (`settings.prod`) → PostgreSQL 18, with Redis; current 200, old/candidate/
+  hidden/wrong-host/unknown denied, traversal denied, spoofed headers denied,
+  private/internal paths 404.
+- Earlier apparent hang was missing Redis cache (`LanguagePrefixMiddleware`),
+  not Gunicorn. Default cache has 1 s connect/read timeouts; exact
+  `/internal/runtime-gate` bypasses language middleware. Gate proxy sends
+  `X-Forwarded-Proto: https`; PostgreSQL unavailability fails closed.
+- Automated `tests/e2e/test_production_runtime_gate_e2e.py` covers the matrix
+  with status/body checks, Redis pause/stop, PostgreSQL stop, redaction and
+  request IDs; connected to the existing e2e job via `make e2e`.
+- R-083 partially closed; error_log residual and staging/production deployment
+  remain. Evidence: production module 86 passed; full fresh-DB **1670 passed,
+  21 skipped, 0 failed/errors, exit 0**; automated E2E **1 passed, exit 0**;
+  Ruff 579 files; mypy 422; JS 47/47. Implementation SHA
+  `bb926b1df03f33f71f8015ea6772f428358d82a1`; final CI/SHA are in the
+  integration report and PR #11. Actions run `47264025980` on `2bbabc3`:
+  all five jobs successful.
 
 ## 0.0zr. Production runtime foundation — implemented 2026-12-02
 
@@ -136,6 +364,97 @@ hardening; LR-3; LR-2b; CI restore).
   reported in final task report. Owner backup target/passphrase/credentials/
   restore drill and domains/TLS/server/SMTP/S3 remain BLOCKED.
 
+## 0.0zu. Published-game draft isolation review fixes — 2026-12-03
+
+- **Status: IMPLEMENTED — INDEPENDENT CODE/SECURITY REVIEW ACCEPTED
+  (technical); OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY.**
+  `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001`
+  continues Part A on branch `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`,
+  existing Draft PR #10, base `957dd92608b2c0214ea91d4dae4ef4ce56191bea`,
+  original HEAD `6ce830dca76df38f3556157e09a6b1c0684552e3`; review-fix commits
+  `9b302e70e638cafd4b3a02a91383ac6d3bf54ef6` and
+  `f89e64cdd122092cd1b513f59c1ef9736180f311`; docs closeout follows.
+- Effective hash integrity: canonical SHA-256 covers all snapshot entities
+  (catalog, translations, genres, tags, assets with metadata/declared SHA),
+  effective tags/assets, live override flags/decisions and active additional
+  genres. Asset bytes are verified against the frozen SHA/size before
+  materialization; missing/invalid hash or SHA fails closed; hash comparison
+  happens under row locks.
+- Public runtime: candidate runtime is never served before commit. Nginx
+  `auth_request` calls an internal Django gate that requires the exact current
+  `runtime_hash` of a published game; the old current runtime remains
+  available and on disk for rollback. Runtime cleanup protects only current,
+  published-candidate and audited versions, not every `GameVersion`.
+- Additional genres are snapshotted, materialized on publish/rollback and used
+  by catalog filters. PostgreSQL triggers reject `UPDATE` on all snapshot
+  tables, including `QuerySet.update()`; only initial `catalog_hash` fill is
+  allowed.
+- Candidate retention: **superseded by owner approval 2026-12-04** (top
+  section; OD-CANDIDATE-RETENTION-001). Historical record: no normative term;
+  cleanup was disabled by default and only a configured purge was
+  terminal-only, audited, idempotent and current/published/audited-safe. Quota
+  includes candidate roots.
+- Capability tokens are redacted from nginx, Gunicorn and Django access logs;
+  request IDs remain. Production nginx template must add the gate/log format
+  in its own change.
+- Independent review: code-reviewer **accept** (delta accept);
+  security-auditor initial **reject** (nginx-normalization gate bypass,
+  portal-host capability logs) → **delta accept** after fixes; its new minor
+  (mixed-case paths) was fixed and tested. Technical review only; owner
+  acceptance remains separate.
+- Evidence: targeted **184 passed, exit 0**; full fresh-DB **1591 passed,
+  11 skipped, exit 0** (1602 collected); ruff check/format,
+  mypy 422, Django check, `makemigrations --check`, JS 47/47 and dev/e2e
+  `nginx -t` passed locally; populated-DB upgrade rehearsal
+  `UPGRADE_REHEARSAL_OK`; GitHub CI run **47103471099** on `f89e64c` — all
+  five jobs **success**. A docs-only closeout commit follows; its CI is
+  recorded in the final handoff.
+- R-085/R-086 remain open/partial; no owner acceptance or Production Ready
+  claim. Part B is not implemented. Report:
+  `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-REVIEW-FIX-001_REPORT.md`.
+
+## 0.0zt. Published-game draft isolation — implemented 2026-12-03
+
+- **Status: IMPLEMENTED — INDEPENDENT CODE/SECURITY REVIEW ACCEPTED
+  (technical); OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY.** `ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`
+  (Part A) on branch `feat/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001`, exact
+  base `957dd92608b2c0214ea91d4dae4ef4ce56191bea` (design branch/PR #9).
+  Owner approved `PROP-LIFECYCLE-001…012` on 2026-12-03.
+- Version-scoped immutable snapshots (`GameVersionCatalog`,
+  `GameVersionTranslation`, `GameVersionGenre`, `GameVersionTag`,
+  `GameVersionAsset`) plus materialized active projection; `Game.current_version`
+  remains the only authoritative pointer.
+- Published/hidden/archived updates and new-game imports produce a private
+  `GameVersionCandidate`; active card, translations, assets, genres, tags,
+  scores, ratings, leaderboards, slug and SEO stay unchanged until explicit
+  publication. Hidden/archived publication preserves status unless the owner
+  sends the explicit `publish_publicly=1` action.
+- Candidate runtime and assets live outside public roots; browser autotest and
+  CRM preview use a cookie-free `preview.<GAMES_DOMAIN>` origin with short-lived
+  signed tickets. The portal host is rejected for runtime serving; public
+  candidate URL without a token is denied.
+- Direct draft/review imports also create an immutable snapshot, and the
+  legacy backfill treats the newest draft/review version as the trustworthy
+  active projection; later publication/rollback therefore materializes data
+  instead of leaving a snapshot-less pointer.
+- Existing `publish_version()` / `rollback_version()` gates remain
+  authoritative: validation, browser evidence, mandatory first-version manual
+  review, epoch decision, candidate readiness, conflicts and live override hash.
+  `force` cannot bypass these gates.
+- Legacy backfill creates a full snapshot only for the current version; all
+  other versions are `legacy_snapshot=true`, and legacy publication/rollback
+  fail closed. Active data and append-only publication audit are unchanged.
+- Part B is **not implemented**: no `GameScheduledPublication`, Beat scheduled
+  publish, claim/lease/reaper/retry, schedule cancel UI or automatic
+  `Game.publish_at` migration. `Game.publish_at` remains deprecated legacy.
+- Report and exact test evidence:
+  `docs/foundation/ARCADE-PUBLISHED-GAME-DRAFT-ISOLATION-001_REPORT.md`.
+  Affected selection 90 passed; full fresh-DB **1568 passed, 11 skipped,
+  exit 0** (1579 collected); ruff/format, mypy 421, migrations/check, JS and
+  dev nginx `-t` passed. GitHub CI/browser E2E/staging/production not run.
+  Earlier design and reviews remain in
+  `docs/foundation/ARCADE-PUBLISHED-GAME-LIFECYCLE-DESIGN-001_REPORT.md`.
+
 ## 0.0za. CRM publish integration — completed 2026-11-29
 
 - **Status: COMPLETED (technical); not owner-accepted.**
@@ -162,14 +481,16 @@ hardening; LR-3; LR-2b; CI restore).
 - Full audit and ordered plan:
   [`WEBSITE_COMPLETION_MASTER_PLAN.md`](WEBSITE_COMPLETION_MASTER_PLAN.md).
   Verdict: substantial dev/demo product; **not launch-complete**.
-- P0 blockers: legal/static content and consent are not implemented
+- **Historical 2026-11-29 website audit (superseded 2026-12-04):** P0 blockers
+  legal/static content and consent were not implemented
   (`/en/legal/terms/` = 404; `apps/content` legal/urls/views empty);
-  `compose.prod.yml` and `infra/nginx/prod.conf.j2` are 0 bytes; production
-  backup/DR (`restore.sh` empty, `BACKUP_TARGET_URI` unused) and monitoring
-  (`prometheus.yml`/`alerts.yml` empty) are absent; real transactional email
-  provider missing; published-game update is blocked by draft isolation and
-  scheduled publish is dead code; launch catalogue/rights and final
-  current-HEAD/staging QA are open.
+  `compose.prod.yml` and `infra/nginx/prod.conf.j2` were 0 bytes at that
+  snapshot; production backup/DR and monitoring were absent; real transactional
+  email provider missing; published-game update blocked and scheduled publish
+  unfinished; launch catalogue/rights and final current-HEAD/staging QA open.
+  Current status: Part A/production runtime template are implemented on Draft
+  PR #11; scheduled publish is owner-approved post-launch; legal/backup/email/
+  monitoring/staging gates remain as described in the current master plan.
 - Immediate site-critical defects found live: `web` was 502 because
   `apps/gameplay/api/throttling.py` was mode 600 (fixed by restoring 644 and
   restarting web; `/en/` and `/healthz` now 200); `worker` was false-unhealthy
@@ -182,7 +503,9 @@ hardening; LR-3; LR-2b; CI restore).
 - Source-permission regression test added; missing/stale backup now fails
   readiness when backup checking is enabled. Public static content route
   `/<lang>/pages/<slug>/` and language-specific sitemap entries implemented
-  with tests; legal/static content and legal versioning remain P0.
+  with tests. Legal draft pages and the production fail-closed version gate
+  are now implemented in `ARCADE-LEGAL-MINIMUM-PAGES-001`; owner/legal
+  approval of texts and real deployment remain P0.
 - Current-HEAD full fresh-DB gate: **1487 passed, 21 skipped, 1 warning,
   exit 0, 1228.19 s**. The reuse-db gate still has two false card failures
   from missing `i18n.0021` seed data; that is a P2 test-infrastructure
