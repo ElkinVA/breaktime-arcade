@@ -414,6 +414,7 @@ def _cleanup(seed: dict[str, str]) -> None:
         "    paths.extend(",
         "        str(Path(settings.ZIP_PUBLIC_RUNTIME_ROOT) / game.host_label / item.runtime_hash)",
         "        for item in versions",
+        "        if item.runtime_hash",
         "    )",
         "    for asset in GameAsset.objects.filter(game=game):",
         "        asset.file.delete(save=False)",
