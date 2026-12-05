@@ -1,11 +1,41 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-04 (legal closeout, owner input register and
-factual cookie inventory; earlier: minimum legal draft pages, owner launch
-decisions, snapshot taxonomy delete protection, production runtime gate
-integration, production stack integration fixes, failed release recovery,
-production runtime foundation, published-game draft isolation; not Production
-Ready).
+**Дата актуализации:** 2026-12-05 (owner-private hidden PB visibility; earlier:
+legal closeout, owner input register and factual cookie inventory, minimum
+legal draft pages, owner launch decisions, snapshot taxonomy delete protection,
+production runtime gate integration, production stack integration fixes,
+failed release recovery, production runtime foundation, published-game draft
+isolation; not Production Ready).
+
+## 0.0zzzz. Owner-private hidden PB visibility — implemented 2026-12-05
+
+- **Status: IMPLEMENTED — OWNER-PRIVATE HIDDEN RESULT; CODE/SECURITY REVIEWS
+  ACCEPT; GITHUB ACTIONS GREEN; OWNER ACCEPTANCE PENDING; NOT PRODUCTION
+  READY.** Branch `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11
+  Draft/open on base `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
+  `ed083abad013969f7e0c70c49de17d64a83b5915`; implementation
+  `7e61f6dfc8ae37d2eaa473e867a30a4c54d50734`.
+- OD-PB-001 remains the product decision: public PB/leaderboard only
+  `is_public=True`; hidden `LeaderboardEntry`/`GameResult` is shown only to
+  its owner in the authenticated profile with explicit EN/RU “Hidden result”
+  markers and no public rank. Public APIs and rank calculations keep their
+  existing `is_public=True` filters.
+- Public and hidden rows can coexist: the public PB remains the ranked
+  `best_value`; the hidden value/date is shown separately as
+  `hidden_best_value`/`hidden_achieved_at`. Current-epoch and published-game
+  filters apply; stale/unpublished, quarantined and test hidden rows are not
+  exposed. Playtime remains independent of visibility. The profile response
+  is `Cache-Control: private, no-store`.
+- Data-only migration `i18n.0022` seeds the EN/RU marker; no schema change.
+  This does not add a production hide/privacy writer; hidden rows remain
+  dormant until such a flow exists.
+- Evidence: targeted profile **14 passed**; leaderboard/results **43 passed**;
+  full fresh-DB **1768 collected / 1747 passed / 21 skipped / 0 failed/errors**
+  in CI quality job `47496357268`; browser E2E passed in the same run;
+  Ruff/format/mypy clean. CI run `47496357268` on implementation SHA
+  `7e61f6d` completed all five jobs successfully. Independent code and
+  security reviews **ACCEPT** (delta reviews **ACCEPT**). No legal approval,
+  merge, deployment, Production Ready claim or owner acceptance.
 
 ## 0.0zzz. Legal closeout and owner input register — implemented 2026-12-04
 

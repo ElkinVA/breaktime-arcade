@@ -14,6 +14,34 @@ email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-PB-HIDDEN-VISIBILITY-001 — owner-private hidden PB
+
+- **ID:** `ARCADE-PB-HIDDEN-VISIBILITY-001`.
+- **Статус:** **IMPLEMENTED — OWNER-PRIVATE HIDDEN RESULT; CODE/SECURITY
+  REVIEWS ACCEPT; GITHUB ACTIONS GREEN; OWNER ACCEPTANCE PENDING; NOT
+  PRODUCTION READY** (2026-12-05).
+- **Основание:** start `ed083abad013969f7e0c70c49de17d64a83b5915`, PR #11
+  Draft/open on base `infra/ARCADE-PRODUCTION-RUNTIME-001`; OD-PB-001.
+- **Результат:** `personal_game_records()` показывает владельцу скрытый
+  `LeaderboardEntry` и лучший скрытый `GameResult` за текущую эпоху для
+  published-игры; EN/RU marker, публичного rank нет. Публичные
+  PB/leaderboard/`me/best` сохраняют `is_public=True`; public+hidden
+  coexistence не заменяет public PB; stale/unpublished/quarantine/test
+  исключены; playtime независим; профиль `Cache-Control: private, no-store`.
+  Data-only `i18n.0022`; schema change нет. Production hide writer пока
+  отсутствует.
+- **Проверки:** targeted profile **14 passed**; leaderboard/results **43
+  passed**; full fresh-DB **1768 collected/1747 passed/21 skipped/0
+  failed/errors** (CI quality `47496357268`); browser E2E passed; Ruff/mypy
+  clean.
+- **Review:** code **ACCEPT**; security **ACCEPT**; delta reviews **ACCEPT**.
+- **Commit:** implementation `7e61f6dfc8ae37d2eaa473e867a30a4c54d50734`;
+  docs/final SHA — в итоговом handoff.
+- **Отчёт:** `docs/foundation/ARCADE-PB-HIDDEN-VISIBILITY-001_REPORT.md`.
+- **Границы:** no public rank/API exposure; no production hide writer;
+  no changes to scoring/anti-cheat/submission/Live Room/legal; no
+  merge/deploy/main/PR #6/#9/#10.
+
 ### ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001 — legal closeout
 
 - **ID:** `ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001`.

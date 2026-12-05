@@ -1,6 +1,33 @@
 # NOW — Breaktime Arcade
 
-**Дата:** 2026-12-04
+**Дата:** 2026-12-05
+
+## Owner-private hidden PB visibility — implemented 2026-12-05
+
+- **Status: IMPLEMENTED — OWNER-PRIVATE HIDDEN RESULT; CODE/SECURITY REVIEWS
+  ACCEPT; GITHUB ACTIONS GREEN; OWNER ACCEPTANCE PENDING; NOT PRODUCTION
+  READY.** Branch `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`, PR #11
+  Draft/open on base `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
+  `ed083abad013969f7e0c70c49de17d64a83b5915`; implementation
+  `7e61f6dfc8ae37d2eaa473e867a30a4c54d50734`.
+- OD-PB-001 remains unchanged. The owner profile now shows a hidden
+  `LeaderboardEntry` and the best hidden `GameResult` per published game in
+  the current epoch, with EN/RU “Hidden result” / “Скрытый результат”
+  markers and no rank. Public PB, public leaderboard and `/me/best` keep
+  `is_public=True` filters; hidden values are owner-only and never public.
+- Public and hidden rows can coexist without replacing the public PB. Hidden
+  rows from stale epochs, unpublished games, quarantine or test/preview are
+  excluded; playtime remains visible independently. The profile is
+  `Cache-Control: private, no-store`.
+- Data-only migration `i18n.0022` seeds the markers; no schema change. No
+  production hide/privacy writer exists yet, so hidden state remains dormant
+  until a separate flow is implemented.
+- Evidence: targeted profile **14 passed**; leaderboard/results **43 passed**;
+  full fresh-DB **1768 collected / 1747 passed / 21 skipped / 0 failed/errors**
+  (CI quality `47496357268`); browser E2E passed; Ruff/format/mypy clean;
+  code and security reviews **ACCEPT**. CI run `47496357268` on
+  implementation SHA `7e61f6d` all five jobs successful. No owner acceptance,
+  merge or deployment.
 
 ## Legal closeout and owner input register — implemented 2026-12-04
 

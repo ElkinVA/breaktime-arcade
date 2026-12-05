@@ -5,13 +5,25 @@
 Результаты тестов считаются техническими доказательствами, но не заменяют
 решение владельца.
 
-Дата фиксации: 2026-12-04 (актуализация
-ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001; ранее —
+Дата фиксации: 2026-12-05 (актуализация
+ARCADE-PB-HIDDEN-VISIBILITY-001; ранее —
+ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001,
 ARCADE-LEGAL-MINIMUM-PAGES-001, ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001).
 Источник записей: отчёты аудитов в истории работ BA. Для BA-AUDIT-002/
 BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные файлы в проекте не
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
+
+## ARCADE-PB-HIDDEN-VISIBILITY-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Показать владельцу скрытый Personal Best в приватном профиле, не раскрывая его публично и не назначая публичный rank |
+| Область | `apps/accounts/services/game_records.py`, `apps/accounts/templates/accounts/profile.html`, `apps/accounts/views.py`, data-only `i18n.0022`, integration/E2E tests; PR #11 Draft/open, start `ed083ab`, implementation `7e61f6d` |
+| Итоговый статус | **IMPLEMENTED — OWNER-PRIVATE HIDDEN RESULT; CODE/SECURITY REVIEWS ACCEPT; OWNER ACCEPTANCE PENDING; not Production Ready** |
+| Доказательства | Owner-only hidden `LeaderboardEntry`/`GameResult` display with EN/RU marker and no rank; public PB/leaderboard/`me/best` retain `is_public=True`; public/hidden coexistence kept separate; stale/unpublished/quarantined/test rows excluded; targeted profile **14 passed**; leaderboard/results **43 passed**; full fresh-DB **1768 collected/1747 passed/21 skipped/0 failed/errors** (CI quality `47496357268`); browser E2E passed; Ruff/mypy clean; CI `47496357268` all five jobs success |
+| Остаётся | No production writer creates `is_public=False` rows yet; CRM staff `recent_results` would include future hidden rows on the staff-only surface; owner acceptance; no deployment |
+| Документы | `docs/foundation/ARCADE-PB-HIDDEN-VISIBILITY-001_REPORT.md`; NOW/PROJECT_STATUS/BACKLOG/TASK_HISTORY/RISK_REGISTER |
 
 ## ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001
 
