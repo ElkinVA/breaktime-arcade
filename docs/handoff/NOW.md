@@ -5,7 +5,7 @@
 ## Owner-approved SEO index policy — implemented 2026-12-05
 
 - **Status: IMPLEMENTED — OWNER-APPROVED INDEX/NOINDEX POLICY; CODE/SECURITY
-  REVIEWS ACCEPT; CI PENDING VERIFICATION; OWNER ACCEPTANCE PENDING; NOT
+  REVIEWS ACCEPT; CI GREEN; OWNER ACCEPTANCE PENDING; NOT
   PRODUCTION READY.** Branch `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`,
   PR #11 Draft/open on base `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
   `bfc026f5be1922b90eb57292352f0bb55f07aac7`; implementation
@@ -24,8 +24,9 @@
   an owner-policy decision; this package does not invent it.
 - Evidence: focused SEO/index/sitemap **58 passed**; broader catalog/genre/
   content/portal/home **191 passed**; account/core/legal **64 passed**; full
-  fresh-DB and browser E2E results in the final handoff; Ruff/format/mypy/
-  makemigrations clean; code/security **ACCEPT**.
+  fresh-DB **1777 collected/1755 passed/22 skipped/0 failed/errors** (CI
+  `47506017229`); browser E2E passed; CI all five jobs success; Ruff/format/
+  mypy/makemigrations clean; code/security **ACCEPT**.
 
 ## Owner-private hidden PB visibility — implemented 2026-12-05
 
