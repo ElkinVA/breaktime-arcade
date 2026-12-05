@@ -55,7 +55,11 @@ def browser() -> Browser:
     with sync_playwright() as playwright:
         instance = playwright.chromium.launch(
             headless=True,
-            args=["--host-resolver-rules=MAP portal.test 127.0.0.1, MAP *.games.test 127.0.0.1"],
+            args=[
+                "--host-resolver-rules="
+                "MAP portal.test 127.0.0.1, MAP *.games.test 127.0.0.1, "
+                f"MAP {TECHNICAL_ID}.games.test 127.0.0.1"
+            ],
         )
         yield instance
         instance.close()
@@ -318,7 +322,7 @@ def _state(draft_id: str) -> dict[str, str]:
         "'validation_ok': bool((draft.validation_report or {}).get('ok')), "
         "'package_path': draft.package_path, 'runtime_path': draft.runtime_path, "
         "'candidate_runtime': candidate.private_runtime_path if candidate else ''"
-        "}}))"
+        "}))"
     )
     completed = compose_exec(
         ["python", "manage.py", "shell", "-c", code],
@@ -391,6 +395,7 @@ def _cleanup(seed: dict[str, str]) -> None:
         "    Game, GameAsset, GameGenre, GameSlugHistory, GameTag, GameTranslation, GameVersion,",
         "    GameVersionAsset,",
         ")",
+        "from apps.gameplay.models import GameSession",
         "from apps.pipeline.models import GameImportDraft, GameVersionCandidate, ZipExtractionJob",
         f"login = {seed['login']!r}",
         f"technical_id = {TECHNICAL_ID!r}",
@@ -425,6 +430,7 @@ def _cleanup(seed: dict[str, str]) -> None:
         "    GameTranslation.objects.filter(game=game).delete()",
         "    GameGenre.objects.filter(game=game).delete()",
         "    GameTag.objects.filter(game=game).delete()",
+        "    GameSession.objects.filter(game_version__game=game).delete()",
         "    game.current_version = None",
         "    game.status = Game.STATUS_ARCHIVED",
         "    game.save(update_fields=['current_version', 'status'])",
@@ -525,7 +531,10 @@ def test_real_zip_upload_publish_publish_next_rollback(
     page.goto(f"{BASE_URL}/crm/games/{game_id}/", wait_until="domcontentloaded")
     with page.expect_navigation(wait_until="domcontentloaded"):
         page.locator('[data-testid="crm-upload-new-version"]').click()
-    page.wait_for_url("**/crm/wizard/upload/**", wait_until="domcontentloaded")
+    page.wait_for_url(
+        re.compile(rf".*/crm/wizard/\?game_id={re.escape(game_id)}.*"),
+        wait_until="domcontentloaded",
+    )
     second_draft = _upload_zip(page, second_zip, game_id=game_id)
     second_state = _state(second_draft)
     assert second_state["job_status"] == "completed"
