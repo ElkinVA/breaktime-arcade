@@ -483,7 +483,7 @@ def test_real_zip_upload_publish_publish_next_rollback(
     # Real wizard publish form with a fresh TOTP; the product gate decides.
     page.locator('[data-testid="crm-wizard-next-publish"]').click()
     page.wait_for_url(f"**/crm/wizard/{first_draft}/publish/", wait_until="domcontentloaded")
-    publish_code, _ = _totp_value(zip_flow_seed["secret"], after=review_counter)
+    publish_code, publish_counter = _totp_value(zip_flow_seed["secret"], after=review_counter)
     page.locator('[data-testid="crm-wizard-publish-form"] [name="password"]').fill(
         zip_flow_seed["password"]
     )
@@ -525,12 +525,13 @@ def test_real_zip_upload_publish_publish_next_rollback(
         page,
         zip_flow_seed,
         f"/crm/games/{game_id}/",
-        after=review_counter,
+        after=publish_counter,
     )
     page.goto(f"{BASE_URL}/crm/games/{game_id}/", wait_until="domcontentloaded")
     v2_row = page.locator('[data-testid="crm-version-row"]').filter(has_text="v1.1.0")
     expect(v2_row).to_be_visible()
-    v2_row.locator('[data-testid="crm-publish-form"] button[type="submit"]').click()
+    with page.expect_navigation(wait_until="domcontentloaded", timeout=120_000):
+        v2_row.locator('[data-testid="crm-publish-form"] button[type="submit"]').click()
     page.wait_for_url(f"**/crm/games/{game_id}/", wait_until="domcontentloaded")
     expect(page.locator('[data-testid="crm-card-current-version"]')).to_contain_text("1.1.0")
     v2_hash, _v2_url = _anonymous_runtime(browser, marker="v2-marker")
@@ -546,7 +547,8 @@ def test_real_zip_upload_publish_publish_next_rollback(
     page.goto(f"{BASE_URL}/crm/games/{game_id}/", wait_until="domcontentloaded")
     v1_row = page.locator('[data-testid="crm-version-row"]').filter(has_text="v1.0.0")
     expect(v1_row).to_be_visible()
-    v1_row.locator('[data-testid="crm-rollback-form"] button[type="submit"]').click()
+    with page.expect_navigation(wait_until="domcontentloaded", timeout=120_000):
+        v1_row.locator('[data-testid="crm-rollback-form"] button[type="submit"]').click()
     page.wait_for_url(f"**/crm/games/{game_id}/", wait_until="domcontentloaded")
     expect(page.locator('[data-testid="crm-card-current-version"]')).to_contain_text("1.0.0")
     rolled_hash, _rolled_url = _anonymous_runtime(browser, marker="v1-marker")
