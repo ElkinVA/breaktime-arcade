@@ -157,7 +157,7 @@ def _catalog() -> dict[str, object]:
     }
 
 
-def _manifest(version: str, marker: str) -> dict[str, object]:
+def _manifest(version: str) -> dict[str, object]:
     return {
         "cartridge": 1,
         "protocol": 1,
@@ -213,7 +213,7 @@ def _manifest(version: str, marker: str) -> dict[str, object]:
 
 def _package(version: str, marker: str, path: Path) -> Path:
     files: dict[str, bytes] = {
-        "manifest.json": json.dumps(_manifest(version, marker)).encode(),
+        "manifest.json": json.dumps(_manifest(version)).encode(),
         "index.html": (
             f'<!doctype html><html lang="en" data-runtime-marker="{marker}">'
             '<head><link rel="stylesheet" href="css/style.css"></head>'
