@@ -471,8 +471,13 @@ def test_real_zip_upload_publish_publish_next_rollback(
     assert first_state["candidate_status"] == "ready_for_review"
     _assert_real_zip_worker(first_state["job_id"])
 
+    # Walk the real Analysis → Card → Check pages before the mandatory review.
+    page.locator('[data-testid="crm-wizard-next-card"]').click()
+    page.wait_for_url(f"**/crm/wizard/{first_draft}/card/", wait_until="domcontentloaded")
+    page.locator('[data-testid="crm-wizard-next-check"]').click()
+    page.wait_for_url(f"**/crm/wizard/{first_draft}/check/", wait_until="domcontentloaded")
+
     # The first version cannot be published before the mandatory manual review.
-    page.goto(f"{BASE_URL}/crm/wizard/{first_draft}/check/", wait_until="domcontentloaded")
     expect(page.locator('[data-testid="crm-wizard-not-ready"]')).to_contain_text(
         "обязательную ручную проверку"
     )
