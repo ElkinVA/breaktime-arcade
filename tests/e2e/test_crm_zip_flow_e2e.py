@@ -160,6 +160,7 @@ def _manifest(version: str, marker: str) -> dict[str, object]:
         "name": GAME_NAME,
         "entry": "index.html",
         "genre": "casual",
+        "tags": [],
         "supportedLanguages": ["en"],
         "defaultLanguage": "en",
         "mobileSupport": True,
@@ -193,12 +194,12 @@ def _manifest(version: str, marker: str) -> dict[str, object]:
                 "index.html",
                 "css/style.css",
                 "js/ba-sdk.js",
+                "js/rng.js",
                 "js/game.js",
                 "locales/en.json",
             ],
             "criticalPathBytes": 20000,
         },
-        "catalog": {"marker": marker},
         "credits": [{"author": "E2E", "license": "CC0-1.0", "aiGenerated": True}],
     }
 
@@ -211,10 +212,12 @@ def _package(version: str, marker: str, path: Path) -> Path:
             '<head><link rel="stylesheet" href="css/style.css"></head>'
             '<body><main id="app">E2E ZIP runtime '
             f'{marker}</main><script src="js/ba-sdk.js"></script>'
+            '<script src="js/rng.js"></script>'
             '<script src="js/game.js"></script></body></html>'
         ).encode(),
         "css/style.css": b"body { margin: 0; font-family: sans-serif; }",
         "js/ba-sdk.js": b"/* BA-SDK MOCK - replaced by the platform */",
+        "js/rng.js": b"var seeded = 1;",
         "js/game.js": (
             "(async () => {\n"
             "  try {\n"
