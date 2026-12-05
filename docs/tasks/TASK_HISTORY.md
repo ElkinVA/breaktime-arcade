@@ -14,6 +14,34 @@ email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001 — SEO index policy
+
+- **ID:** `ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001`.
+- **Статус:** **IMPLEMENTED — OWNER-APPROVED INDEX/NOINDEX POLICY;
+  CODE/SECURITY REVIEWS ACCEPT; CI PENDING VERIFICATION; OWNER ACCEPTANCE
+  PENDING; NOT PRODUCTION READY** (2026-12-05).
+- **Основание:** start `bfc026f5be1922b90eb57292352f0bb55f07aac7`, PR #11
+  Draft/open; OD-SEO-001/OD-LANG-001.
+- **Результат:** clean home/catalog, published game detail, genre with
+  published games и published ContentPage с реальным ready-переводом
+  indexable; поиск/фильтры/sort/query, empty genres, deep pages, play shell,
+  account/auth — noindex. Canonical/hreflang и sitemap используют approved
+  ready locale registry (active EN + `ui_ready_at`); неготовые локали
+  canonicalize to EN и не попадают в sitemap. Empty genres, hidden/draft/
+  archived/unpublished games и untranslated/empty ContentPages исключены.
+  Robots больше не блокирует account/play, чтобы был читаем X-Robots-Tag;
+  CRM restrictions сохранены. No migration.
+- **Проверки:** focused **58 passed**; broader **191 passed**; account/core/
+  legal **64 passed**; full fresh-DB **1777/1755/22/0** (CI quality `47506017229`);
+  browser E2E passed; CI `47506017229` all five jobs success; Ruff/format/mypy/makemigrations clean.
+- **Review:** code **ACCEPT**; security **ACCEPT**.
+- **Commit:** implementation `5207dbbcdc040b86ad1db83f5ab955e077abe228`;
+  docs/final SHA — в итоговом handoff.
+- **Отчёт:** `docs/foundation/ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001_REPORT.md`.
+- **Границы:** no content/translation readiness changes, no new migration,
+  no private/CRM/candidate opening, no ranking/submission/legal changes,
+  no merge/deploy/main/PR #6/#9/#10.
+
 ### ARCADE-PB-HIDDEN-VISIBILITY-001 — owner-private hidden PB
 
 - **ID:** `ARCADE-PB-HIDDEN-VISIBILITY-001`.

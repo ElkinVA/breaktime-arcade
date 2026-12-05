@@ -6,13 +6,25 @@
 решение владельца.
 
 Дата фиксации: 2026-12-05 (актуализация
-ARCADE-PB-HIDDEN-VISIBILITY-001; ранее —
+ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001; ранее —
+ARCADE-PB-HIDDEN-VISIBILITY-001,
 ARCADE-LEGAL-CLOSEOUT-AND-OWNER-INPUT-REGISTER-001,
 ARCADE-LEGAL-MINIMUM-PAGES-001, ARCADE-PRODUCTION-RUNTIME-FOUNDATION-001).
 Источник записей: отчёты аудитов в истории работ BA. Для BA-AUDIT-002/
 BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные файлы в проекте не
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
+
+## ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Привести index/noindex, canonical/hreflang, sitemap и robots в соответствие с OD-SEO-001/OD-LANG-001 |
+| Область | `apps/catalog/{views.py,services/pagination.py,services/seo.py}`, `apps/content/views.py`, `apps/core/{sitemap.py,middleware.py}`, `apps/i18n/services/language_registry.py`, integration/E2E tests; PR #11 Draft/open, start `bfc026f`, implementation `5207dbb` |
+| Итоговый статус | **IMPLEMENTED — OWNER-APPROVED INDEX/NOINDEX POLICY; CODE/SECURITY REVIEWS ACCEPT; CI PENDING VERIFICATION; not Production Ready** |
+| Доказательства | Focused SEO/index/sitemap **58 passed**; broader catalog/genre/content/portal/home **191 passed**; account/core/legal **64 passed**; full fresh-DB **1777/1755/22/0** (CI quality `47506017229`); browser E2E passed; CI `47506017229` all five jobs success; Ruff/format/mypy/makemigrations clean; no migration; ready-locale registry = active EN + `ui_ready_at`; sitemap excludes empty genres/non-published/empty pages; account/auth/play noindex headers |
+| Остаётся | `ui_ready_at` has no production management flow; game fallback in a ready locale uses English + coverage badge; leaderboard-page indexing remains owner decision; owner acceptance; no deployment |
+| Документы | `docs/foundation/ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001_REPORT.md`; NOW/PROJECT_STATUS/BACKLOG/TASK_HISTORY/RISK_REGISTER |
 
 ## ARCADE-PB-HIDDEN-VISIBILITY-001
 

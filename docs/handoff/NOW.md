@@ -2,6 +2,31 @@
 
 **Дата:** 2026-12-05
 
+## Owner-approved SEO index policy — implemented 2026-12-05
+
+- **Status: IMPLEMENTED — OWNER-APPROVED INDEX/NOINDEX POLICY; CODE/SECURITY
+  REVIEWS ACCEPT; CI PENDING VERIFICATION; OWNER ACCEPTANCE PENDING; NOT
+  PRODUCTION READY.** Branch `integration/ARCADE-PRODUCTION-RUNTIME-GATE-001`,
+  PR #11 Draft/open on base `infra/ARCADE-PRODUCTION-RUNTIME-001`; start
+  `bfc026f5be1922b90eb57292352f0bb55f07aac7`; implementation
+  `5207dbbcdc040b86ad1db83f5ab955e077abe228`.
+- Clean home/catalog, published game detail, genre with published games and
+  useful published `ContentPage` with a real ready-locale translation are
+  indexable. Search, filters, sort/query variants, empty genres, play shell,
+  account/auth and stale/deep pages are `noindex`; account/auth/play use
+  explicit `X-Robots-Tag`, and robots no longer blocks those headers.
+- Sitemap index/maps use only the existing ready-locale registry (active EN
+  plus active languages with `ui_ready_at`). Empty genres, non-published games
+  and untranslated/empty ContentPages are excluded. No translations or
+  readiness statuses changed; no migration added.
+- Game pages in a ready locale without a localized game translation keep the
+  existing English fallback/coverage badge. Leaderboard-page indexing remains
+  an owner-policy decision; this package does not invent it.
+- Evidence: focused SEO/index/sitemap **58 passed**; broader catalog/genre/
+  content/portal/home **191 passed**; account/core/legal **64 passed**; full
+  fresh-DB and browser E2E results in the final handoff; Ruff/format/mypy/
+  makemigrations clean; code/security **ACCEPT**.
+
 ## Owner-private hidden PB visibility — implemented 2026-12-05
 
 - **Status: IMPLEMENTED — OWNER-PRIVATE HIDDEN RESULT; CODE/SECURITY REVIEWS
