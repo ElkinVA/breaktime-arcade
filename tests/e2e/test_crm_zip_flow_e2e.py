@@ -310,6 +310,9 @@ def _state(draft_id: str) -> dict[str, str]:
         "if game and game.current_version_id else '', "
         "'version_id': str(draft.version_id) if draft.version_id else '', "
         "'semver': draft.version.semver if draft.version else '', "
+        "'version_runtime_hash': draft.version.runtime_hash if draft.version else '', "
+        "'current_runtime_hash': game.current_version.runtime_hash "
+        "if game and game.current_version else '', "
         "'candidate_status': candidate.status if candidate else '', "
         "'e2e_playwright': bool((draft.e2e_report or {}).get('playwright')), "
         "'validation_ok': bool((draft.validation_report or {}).get('ok')), "
@@ -506,6 +509,11 @@ def test_real_zip_upload_publish_publish_next_rollback(
 
     # Separate anonymous context: public card/play and actual runtime v1.
     v1_hash, _v1_url = _anonymous_runtime(browser, marker="v1-marker")
+    v1_state = _state(first_draft)
+    assert v1_state["game_status"] == "published"
+    assert v1_state["semver"] == "1.0.0"
+    assert v1_state["current_version_id"] == v1_state["version_id"]
+    assert v1_state["current_runtime_hash"] == v1_state["version_runtime_hash"] == v1_hash
 
     # Upload v2 through the real "new version" UI for the same game.
     page.goto(f"{BASE_URL}/crm/games/{game_id}/", wait_until="domcontentloaded")
@@ -544,6 +552,11 @@ def test_real_zip_upload_publish_publish_next_rollback(
     expect(page.locator('[data-testid="crm-card-current-version"]')).to_contain_text("1.1.0")
     v2_hash, _v2_url = _anonymous_runtime(browser, marker="v2-marker")
     assert v2_hash != v1_hash
+    v2_state = _state(second_draft)
+    assert v2_state["game_status"] == "published"
+    assert v2_state["semver"] == "1.1.0"
+    assert v2_state["current_version_id"] == v2_state["version_id"]
+    assert v2_state["current_runtime_hash"] == v2_state["version_runtime_hash"] == v2_hash
 
     # Step-up again, then roll back to v1 and verify the public runtime again.
     _step_up(
@@ -561,6 +574,11 @@ def test_real_zip_upload_publish_publish_next_rollback(
     expect(page.locator('[data-testid="crm-card-current-version"]')).to_contain_text("1.0.0")
     rolled_hash, _rolled_url = _anonymous_runtime(browser, marker="v1-marker")
     assert rolled_hash == v1_hash
+    rolled_state = _state(first_draft)
+    assert rolled_state["game_status"] == "published"
+    assert rolled_state["semver"] == "1.0.0"
+    assert rolled_state["current_version_id"] == rolled_state["version_id"]
+    assert rolled_state["current_runtime_hash"] == v1_hash
 
     # Anonymous visitors cannot reach CRM or wizard state.
     anon_context = browser.new_context(ignore_https_errors=True)
