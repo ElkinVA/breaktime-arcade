@@ -597,7 +597,7 @@ def profile(request: HttpRequest) -> HttpResponse:
     profile_obj = ensure_profile(user)
     email = EmailAddress.objects.filter(user=user).first()
     legal = list(UserLegalAcceptance.objects.filter(user=user).order_by("-accepted_at"))
-    return render(
+    response = render(
         request,
         "accounts/profile.html",
         {
@@ -610,6 +610,10 @@ def profile(request: HttpRequest) -> HttpResponse:
             ),
         },
     )
+    # The cabinet contains owner-only hidden PB values; never allow a shared
+    # cache to retain them if a proxy/CDN is added later.
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @login_required(login_url="accounts:login")
