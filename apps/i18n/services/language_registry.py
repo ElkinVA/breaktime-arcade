@@ -107,6 +107,42 @@ def get_active_language_codes_safely() -> list[str]:
         return []
 
 
+def _load_ready_from_db() -> list[str]:
+    """Ready locales for canonical/hreflang/sitemaps.
+
+    ``en`` is the mandatory primary/fallback locale and is always ready while
+    active. Every other locale must have the existing ``ui_ready_at`` marker,
+    so a sitemap or hreflang cannot promote an incomplete translation. This
+    function reads the DB directly: the active-language cache is an
+    optimization for routing and must not silently widen SEO readiness.
+    """
+    from apps.i18n.models import Language
+
+    try:
+        languages = list(Language.objects.filter(is_active=True).order_by("sort_order", "code"))
+    except DatabaseError as exc:
+        raise LanguageRegistryUnavailable("ready language query failed") from exc
+    return [
+        str(language.code).lower()
+        for language in languages
+        if str(language.code).lower() == FALLBACK_LANGUAGE_CODE or language.is_fully_ready
+    ]
+
+
+def get_ready_language_codes() -> list[str]:
+    """Return active locales approved for canonical/hreflang/sitemap exposure."""
+    return _load_ready_from_db()
+
+
+def get_ready_language_codes_safely() -> list[str]:
+    """Safe ready-locale variant for public render paths."""
+    try:
+        return get_ready_language_codes()
+    except LanguageRegistryUnavailable as exc:
+        logger.warning("i18n.ready_registry.unavailable", exc_info=exc)
+        return []
+
+
 def is_fallback_language_active() -> bool:
     """Проверяет обязательный en напрямую в БД, не через общий кэш."""
     from apps.i18n.models import Language

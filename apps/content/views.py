@@ -9,7 +9,7 @@ from django.utils.translation import get_language
 
 from apps.catalog.services.seo import OG_LOCALES, SeoAlternate, SeoMeta
 from apps.content.services.pages import get_cached_page
-from apps.i18n.services.language_registry import get_active_language_codes_safely
+from apps.i18n.services.language_registry import get_ready_language_codes_safely
 
 
 def _translation_for(
@@ -33,28 +33,40 @@ def page_detail(request: HttpRequest, slug: str) -> HttpResponse:
     if payload is None:
         raise Http404("Page not found")
 
-    active_codes = tuple(get_active_language_codes_safely())
-    fallback = "en" if "en" in active_codes else (active_codes[0] if active_codes else "en")
+    ready_codes = tuple(get_ready_language_codes_safely()) or ("en",)
+    fallback = "en" if "en" in ready_codes else ready_codes[0]
     language = str(get_language() or fallback)
-    selected = _translation_for(payload["translations"], language, fallback)
+    translations = {str(code).lower(): value for code, value in payload["translations"].items()}
+    selected = _translation_for(translations, language, fallback)
     if selected is None:
         raise Http404("Page has no translation")
 
-    _, translation = selected
+    translation_language, translation = selected
+    indexable = language in ready_codes and translation_language == language
+    canonical_language = (
+        language if indexable else (fallback if fallback in translations else translation_language)
+    )
     title = translation["seo_title"].strip() or translation["title"].strip()
     description = translation["seo_description"].strip()
     origin = settings.PORTAL_ORIGIN.rstrip("/")
-    path = f"/{language}/pages/{payload['slug']}/"
+    path = f"/{canonical_language}/pages/{payload['slug']}/"
+    alternate_codes = [code for code in ready_codes if code in translations]
     alternates = tuple(
         SeoAlternate(
             hreflang=code,
             url=f"{origin}/{code}/pages/{payload['slug']}/",
         )
-        for code in active_codes
-    ) + (
+        for code in alternate_codes
+    )
+    default_code = (
+        fallback
+        if fallback in alternate_codes
+        else (alternate_codes[0] if alternate_codes else canonical_language)
+    )
+    alternates += (
         SeoAlternate(
             hreflang="x-default",
-            url=f"{origin}/{fallback}/pages/{payload['slug']}/",
+            url=f"{origin}/{default_code}/pages/{payload['slug']}/",
         ),
     )
     seo = SeoMeta(
@@ -63,6 +75,7 @@ def page_detail(request: HttpRequest, slug: str) -> HttpResponse:
         canonical_url=f"{origin}{path}",
         alternates=alternates,
         og_locale=OG_LOCALES.get(language, language),
+        noindex=not indexable,
     )
     return TemplateResponse(
         request,
