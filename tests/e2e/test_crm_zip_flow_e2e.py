@@ -10,6 +10,7 @@ checked in a separate anonymous browser context.
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
@@ -121,13 +122,19 @@ def _seed_staff() -> dict[str, str]:
     ]
     completed = compose_exec(
         ["python", "manage.py", "shell", "-c", "\n".join(lines)],
-        user="1000:1000",
+        user="10001:10001",
         timeout=180,
     )
     for line in completed.stdout.splitlines():
         if line.startswith(SEED_MARKER):
             return {str(k): str(v) for k, v in json.loads(line[len(SEED_MARKER) :]).items()}
-    raise AssertionError(f"ZIP flow staff seed failed: {completed.stdout}\n{completed.stderr}")
+    safe_stdout = completed.stdout.replace(secret, "[REDACTED]").replace(PASSWORD, "[REDACTED]")
+    with contextlib.suppress(Exception):
+        _cleanup({"login": login})
+    raise AssertionError(
+        f"ZIP flow staff seed failed (exit {completed.returncode}):\n"
+        f"stdout: {safe_stdout[-2000:]}\nstderr: {completed.stderr[-2000:]}"
+    )
 
 
 def _png(color: tuple[int, int, int]) -> bytes:
@@ -312,7 +319,7 @@ def _state(draft_id: str) -> dict[str, str]:
     )
     completed = compose_exec(
         ["python", "manage.py", "shell", "-c", code],
-        user="1000:1000",
+        user="10001:10001",
         timeout=180,
     )
     for line in completed.stdout.splitlines():
@@ -421,7 +428,7 @@ def _cleanup(seed: dict[str, str]) -> None:
     ]
     completed = compose_exec(
         ["python", "manage.py", "shell", "-c", "\n".join(lines)],
-        user="1000:1000",
+        user="10001:10001",
         timeout=180,
     )
     if CLEANUP_MARKER + "ok" not in completed.stdout:
