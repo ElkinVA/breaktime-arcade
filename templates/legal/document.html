@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ seo.title }} — Breaktime Arcade{% endblock %}
+{% block meta %}{% include "partials/seo_meta.html" %}{% endblock %}
+{% block content %}
+<article class="max-w-3xl mx-auto px-4 py-10"
+         data-testid="legal-page"
+         data-legal-document="{{ legal_document }}"
+         data-legal-version="{{ legal_version }}"
+         data-legal-draft="{% if legal_is_draft %}true{% else %}false{% endif %}">
+    {% if legal_is_draft %}
+        <div class="mb-6 rounded-lg border border-amber-400/60 bg-amber-400/10 p-4 text-sm"
+             role="status" data-testid="legal-draft-banner">
+            <p class="font-semibold mb-1">Draft — pending owner/legal approval</p>
+            <p>
+                This document is a working draft for review. It is not a final
+                legal document and must not be relied on as legal advice or as a
+                published contractual text. Missing controller, contact,
+                jurisdiction, provider and effective-date values must be supplied
+                by the owner/legal reviewer before production approval.
+            </p>
+        </div>
+    {% endif %}
+    <p class="text-sm text-muted mb-2">
+        <a class="text-accent" href="/{{ current_language_code }}/">Breaktime Arcade</a>
+    </p>
+    <h1 class="text-3xl md:text-4xl font-display font-bold mb-4">{{ legal_title }}</h1>
+    <dl class="mb-8 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-muted"
+        data-testid="legal-metadata">
+        <div>
+            <dt class="font-semibold">Document version</dt>
+            <dd data-testid="legal-version">{{ legal_version }}</dd>
+        </div>
+        <div>
+            <dt class="font-semibold">Status</dt>
+            <dd data-testid="legal-status">
+                {% if legal_is_draft %}Draft — not legally approved{% else %}Published version{% endif %}
+            </dd>
+        </div>
+    </dl>
+    <div class="prose prose-invert max-w-none" data-testid="legal-body">
+        {% include legal_body_template %}
+    </div>
+</article>
+{% endblock %}

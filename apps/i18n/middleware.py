@@ -53,8 +53,10 @@ class LanguagePrefixMiddleware:
     def __call__(self, request: HttpRequest) -> HttpResponse:
         path = request.path_info
 
-        # Health-пробы не должны зависеть от БД языковой конфигурации.
-        if path in {"/healthz", "/readyz"}:
+        # Health probes and the internal runtime gate must not depend on the
+        # language registry/cache. The gate is an authorization endpoint; its
+        # exact path is excluded, not the whole /internal/ namespace.
+        if path in {"/healthz", "/readyz", "/internal/runtime-gate"}:
             return self.get_response(request)
 
         # Единая проверка: en должен быть активен в БД, а список кодов

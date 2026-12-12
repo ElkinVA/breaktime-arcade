@@ -10,12 +10,22 @@
     <form method="post" class="space-y-2">
         {% csrf_token %}
         {% include "accounts/_form.html" with form=form %}
-        <p class="text-xs text-muted mb-4">
+        <p class="text-xs text-muted mb-2">
             By registering you accept the
-            <a class="text-accent" href="{{ terms_url }}">Terms</a> and
-            <a class="text-accent" href="{{ privacy_url }}">Privacy Policy</a>.
+            <a class="text-accent" href="{{ terms_url }}" data-testid="terms-link">Terms &amp; Game Rules</a>
+            and
+            <a class="text-accent" href="{{ privacy_url }}" data-testid="privacy-link">Privacy Notice</a>.
             Without a confirmed email, password recovery is impossible.
         </p>
+        <p class="text-xs text-muted mb-4" data-testid="registration-legal-versions">
+            Terms version: <span data-testid="terms-version">{{ terms_version }}</span>;
+            Privacy version: <span data-testid="privacy-version">{{ privacy_version }}</span>.
+        </p>
+        {% if legal_is_draft %}
+            <p class="text-xs text-amber-300 mb-4" data-testid="registration-legal-draft">
+                These legal documents are drafts pending owner/legal approval.
+            </p>
+        {% endif %}
         <button type="submit" class="btn btn-primary px-6 py-2">Create account</button>
     </form>
     <p class="mt-4 text-sm">

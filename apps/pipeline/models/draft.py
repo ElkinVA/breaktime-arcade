@@ -45,6 +45,11 @@ class GameImportDraft(models.Model):
     injection_report = models.JSONField(default=dict, blank=True)
     e2e_report = models.JSONField(default=dict, blank=True)
     conflicts = models.JSONField(default=list, blank=True)
+    decisions = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Owner decisions recorded by the wizard (review/epoch)",
+    )
     game = models.ForeignKey(
         "catalog.Game",
         on_delete=models.SET_NULL,

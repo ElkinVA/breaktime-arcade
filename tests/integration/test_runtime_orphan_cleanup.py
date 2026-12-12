@@ -55,7 +55,11 @@ def _bundle(root: Path, runtime_hash: str, *, mtime: float | None = None) -> Pat
 @pytest.mark.django_db
 def test_cleanup_removes_only_unreferenced_expired_bundles(tmp_path: Path) -> None:
     now = time.time()
-    _version(_game(), REFERENCED)
+    game = _game()
+    version = _version(game, REFERENCED)
+    game.current_version = version
+    game.status = Game.STATUS_PUBLISHED
+    game.save(update_fields=["current_version", "status"])
     referenced = _bundle(tmp_path, REFERENCED, mtime=now - TTL - 10)
     old = _bundle(tmp_path, OLD_ORPHAN, mtime=now - TTL - 10)
     fresh = _bundle(tmp_path, FRESH_ORPHAN, mtime=now)
@@ -75,6 +79,40 @@ def test_cleanup_removes_only_unreferenced_expired_bundles(tmp_path: Path) -> No
     assert (tmp_path / "host.games.test" / LINK_ORPHAN).is_symlink()
     assert not flat.exists()
     assert cleanup_orphan_runtimes(runtime_root=tmp_path, ttl_seconds=TTL, now=now)["removed"] == 0
+
+
+@pytest.mark.django_db
+def test_cleanup_does_not_protect_unpublished_version_runtime(tmp_path: Path) -> None:
+    now = time.time()
+    game = _game()
+    _version(game, OLD_ORPHAN)
+    bundle = _bundle(tmp_path, OLD_ORPHAN, mtime=now - TTL - 10)
+
+    result = cleanup_orphan_runtimes(runtime_root=tmp_path, ttl_seconds=TTL, now=now)
+
+    assert result["removed"] == 1
+    assert not bundle.exists()
+
+
+@pytest.mark.django_db
+def test_cleanup_keeps_runtime_of_previously_published_version(tmp_path: Path) -> None:
+    from apps.crm.models import AdminAuditLog
+
+    now = time.time()
+    game = _game()
+    version = _version(game, REFERENCED)
+    AdminAuditLog.objects.create(
+        action=AdminAuditLog.ACTION_GAME_PUBLISHED,
+        object_type="game",
+        object_id=game.id,
+        after_data={"current_version_id": str(version.id)},
+    )
+    bundle = _bundle(tmp_path, REFERENCED, mtime=now - TTL - 10)
+
+    result = cleanup_orphan_runtimes(runtime_root=tmp_path, ttl_seconds=TTL, now=now)
+
+    assert result == {"removed": 0, "skipped": 1}
+    assert bundle.is_dir()
 
 
 def test_cleanup_is_scheduled_and_registered() -> None:

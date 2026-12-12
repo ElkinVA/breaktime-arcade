@@ -9,6 +9,7 @@ start its SDK handshake must never reach production publish.
 
 from __future__ import annotations
 
+import re
 import socket
 import time
 from dataclasses import dataclass, field
@@ -42,6 +43,9 @@ def runtime_url(
 ) -> str:
     base = runtime_origin(host_label, portal_origin=portal_origin, games_domain=games_domain)
     return f"{base}/v/{runtime_hash}/index.html"
+
+
+_build_public_runtime_url = runtime_url
 
 
 def _context(*, game_id: str, game_version: str) -> dict[str, Any]:
@@ -86,6 +90,7 @@ def run_browser_autotest(
     resolver: str = "",
     headless: bool = True,
     allow_insecure_tls: bool = False,
+    runtime_url: str | None = None,
 ) -> BrowserAutotestResult:
     """Load a runtime and verify the SDK handshake; never raises for a game error.
 
@@ -106,7 +111,7 @@ def run_browser_autotest(
     def remaining_ms() -> int:
         return max(1, int((deadline - time.monotonic()) * 1000))
 
-    url = runtime_url(
+    url = runtime_url or _build_public_runtime_url(
         host_label,
         runtime_hash,
         portal_origin=portal_origin,
@@ -231,8 +236,23 @@ def run_browser_autotest(
         )
 
 
+_CANDIDATE_TOKEN_RE = re.compile(r"(/candidate-runtime/[0-9a-f-]{36}/)[^/?#]+")
+_DRAFT_TOKEN_RE = re.compile(r"(/draft-runtime/)[^/?#]+")
+
+
+def _redact_runtime_url(value: object) -> str:
+    url = str(value or "").split("?", 1)[0]
+    url = _CANDIDATE_TOKEN_RE.sub(r"\1REDACTED", url)
+    return _DRAFT_TOKEN_RE.sub(r"\1REDACTED", url)
+
+
 def merge_autotest_reports(static: dict[str, Any], browser: dict[str, Any]) -> dict[str, Any]:
     """Combine static and browser checks; browser provenance stays visible."""
+    browser = dict(browser)
+    if "runtime_url" in browser:
+        # Preview/autotest URLs carry a short-lived capability in the path or
+        # query; never persist it in immutable version evidence or reports.
+        browser["runtime_url"] = _redact_runtime_url(browser.get("runtime_url"))
     raw_static = static.get("checks")
     raw_browser = browser.get("checks")
     static_checks: list[Any] = raw_static if isinstance(raw_static, list) else []

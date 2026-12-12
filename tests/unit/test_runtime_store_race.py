@@ -55,6 +55,16 @@ def test_store_runtime_adopts_bundle_published_during_rename(
     assert runtime_hash_for(tree_hashes(target)) == runtime_hash
 
 
+def test_store_runtime_rejects_staged_hash_mismatch(tmp_path: Path) -> None:
+    staging = _bundle(tmp_path, "<html>one</html>")
+    expected = runtime_hash_for(tree_hashes(_bundle(tmp_path / "expected", "<html>other</html>")))
+
+    with pytest.raises(ArtifactError) as exc:
+        store_runtime(tmp_path / "runtime", expected, staging)
+    assert exc.value.code == "X_ARTIFACT_CONFLICT"
+    assert not (tmp_path / "runtime" / expected).exists()
+
+
 def test_store_runtime_rejects_conflicting_existing_bundle(tmp_path: Path) -> None:
     staging = _bundle(tmp_path, "<html>one</html>")
     runtime_hash = runtime_hash_for(tree_hashes(staging))

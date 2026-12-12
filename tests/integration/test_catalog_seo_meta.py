@@ -51,7 +51,10 @@ def clear_caches() -> Iterator[None]:
 
 def _activate(*codes: str) -> None:
     Language.objects.exclude(code__in=codes).update(is_active=False)
-    Language.objects.filter(code__in=codes).update(is_active=True)
+    Language.objects.filter(code__in=codes).update(
+        is_active=True,
+        ui_ready_at=timezone.now(),
+    )
     invalidate_language_cache()
 
 
@@ -222,7 +225,7 @@ def test_catalog_list_emits_hreflang_x_default_og_and_twitter() -> None:
 
 
 @pytest.mark.django_db
-def test_filtered_catalog_hreflang_preserves_query_and_canonical() -> None:
+def test_filtered_catalog_is_noindex_without_hreflang_and_keeps_canonical() -> None:
     _activate("en", "ru")
     genre = _genre()
     for index in range(30):
@@ -243,7 +246,6 @@ def test_filtered_catalog_hreflang_preserves_query_and_canonical() -> None:
         )
         .content.decode()
     )
-    origin = _origin()
     canonical = _match(CANONICAL_RE, body, "canonical")
     canonical_parts = urlsplit(canonical)
     assert canonical_parts.path == "/en/games/"
@@ -253,17 +255,8 @@ def test_filtered_catalog_hreflang_preserves_query_and_canonical() -> None:
         "page": ["2"],
     }
 
-    alternates = _alternates(body)
-    for code in ("en", "ru"):
-        parts = urlsplit(alternates[code])
-        assert parts.path == f"/{code}/games/"
-        assert parse_qs(parts.query) == {
-            "genre": [genre.code],
-            "sort": ["old"],
-            "page": ["2"],
-        }
-    assert alternates["en"].startswith(f"{origin}/en/games/?")
-    assert alternates["x-default"] == alternates["en"]
+    assert 'content="noindex,follow"' in body
+    assert ALTERNATE_RE.search(body) is None
 
 
 @pytest.mark.django_db

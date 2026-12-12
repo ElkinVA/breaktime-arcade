@@ -43,7 +43,10 @@ def clear_caches() -> Iterator[None]:
 
 def _activate(*codes: str) -> None:
     Language.objects.exclude(code__in=codes).update(is_active=False)
-    Language.objects.filter(code__in=codes).update(is_active=True)
+    Language.objects.filter(code__in=codes).update(
+        is_active=True,
+        ui_ready_at=timezone.now(),
+    )
     invalidate_language_cache()
 
 

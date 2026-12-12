@@ -61,6 +61,12 @@ def _validate(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("games_domain must be a bare domain")
     if not portal_origin.startswith("https://"):
         raise ValueError("portal_origin must use https")
+    runtime_url = payload.get("runtime_url", "")
+    if runtime_url:
+        if not isinstance(runtime_url, str) or len(runtime_url) > 2048:
+            raise ValueError("runtime_url is invalid")
+        if not runtime_url.startswith("https://") or any(ch in runtime_url for ch in "\r\n"):
+            raise ValueError("runtime_url must be a single https URL")
     raw_timeout = payload.get("timeout_seconds", 30)
     if not isinstance(raw_timeout, int) or isinstance(raw_timeout, bool):
         raise ValueError("timeout_seconds must be an integer")
@@ -72,6 +78,7 @@ def _validate(payload: dict[str, Any]) -> dict[str, Any]:
         "game_version": game_version,
         "portal_origin": portal_origin.rstrip("/"),
         "games_domain": games_domain,
+        "runtime_url": runtime_url,
         "timeout_seconds": timeout_seconds,
     }
 

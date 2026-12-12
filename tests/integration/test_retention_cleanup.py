@@ -309,14 +309,20 @@ def test_tasks_return_counts_and_rerun_is_idempotent() -> None:
         "game_play_credits": 1,
         "guest_game_storage": 1,
     }
-    assert cleanup_pipeline_retention() == {"game_import_drafts": 1}
+    assert cleanup_pipeline_retention() == {
+        "game_import_drafts": 1,
+        "game_version_candidates": 0,
+    }
 
     assert cleanup_gameplay_retention() == {
         "game_sessions": 0,
         "game_play_credits": 0,
         "guest_game_storage": 0,
     }
-    assert cleanup_pipeline_retention() == {"game_import_drafts": 0}
+    assert cleanup_pipeline_retention() == {
+        "game_import_drafts": 0,
+        "game_version_candidates": 0,
+    }
 
 
 def test_retention_tasks_registered_in_beat_schedule() -> None:

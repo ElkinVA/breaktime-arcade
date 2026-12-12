@@ -172,6 +172,49 @@ def test_catalog_fts_matches_terms_across_name_and_description() -> None:
 
 
 @pytest.mark.django_db
+def test_catalog_search_returns_each_game_once_across_translations() -> None:
+    genre = _genre("dupes", "Dupes", "dupes")
+    _game(
+        technical_id="duplicate_search_game",
+        slug="duplicate-search-game",
+        genre=genre,
+        name="DuplicateWord",
+    )
+    client = Client()
+
+    response = client.get("/en/games/?q=DuplicateWord")
+
+    assert response.status_code == 200
+    assert response.content.decode().count('data-testid="game-card"') == 1
+
+
+@pytest.mark.django_db
+def test_catalog_search_uses_language_fts_config_through_subquery() -> None:
+    genre = _genre("russian", "Russian", "russian")
+    game = _game(
+        technical_id="russian_fts_game",
+        slug="russian-fts-game",
+        genre=genre,
+        name="Alpha",
+    )
+    ru = Language.objects.get(code="ru")
+    translation = GameTranslation.objects.create(
+        game=game,
+        language=ru,
+        name="Alpha RU",
+        slug="russian-fts-game-ru",
+        short_description="Short",
+        description="играть",
+    )
+    GameTranslation.objects.filter(pk=translation.pk).update(search_vector=None)
+
+    response = Client().get("/ru/games/?q=играл")
+
+    assert response.status_code == 200
+    assert response.content.decode().count('data-testid="game-card"') == 1
+
+
+@pytest.mark.django_db
 def test_catalog_search_unaccents_diacritics_and_refresh_task() -> None:
     genre = _genre("simulator", "Simulator", "simulator")
     _game(

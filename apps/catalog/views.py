@@ -17,6 +17,7 @@ from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.utils.translation import get_language
 
+from apps.catalog.constants import FALLBACK_LANGUAGE_CODE
 from apps.catalog.models import GameAsset, Genre, GenreTranslation
 from apps.catalog.services.catalog import (
     SEARCH_MIN_QUERY_LENGTH,
@@ -34,16 +35,21 @@ from apps.catalog.services.catalog import (
 )
 from apps.catalog.services.localization import localization_coverage
 from apps.catalog.services.pagination import (
-    canonical_url,
+    canonical_url_for_path,
+    has_indexable_query,
     page_query,
     paginate_games,
     pagination_query,
     should_noindex,
+    should_noindex_request,
 )
 from apps.catalog.services.popularity import popularity
 from apps.catalog.services.seo import catalog_seo, game_seo, genre_seo, home_seo
 from apps.catalog.services.slugs import canonical_game_path, resolve_old_slug
-from apps.i18n.services.language_registry import get_active_language_codes_safely
+from apps.i18n.services.language_registry import (
+    get_active_language_codes_safely,
+    get_ready_language_codes_safely,
+)
 from apps.leaderboards.services.queries import get_leaderboard, get_personal_section
 from apps.ratings.services.aggregates import summary as rating_summary
 from apps.ratings.services.voting import vote_eligibility
@@ -53,6 +59,36 @@ LEADERBOARD_PAGE_SIZE = 10
 
 def _language(request: HttpRequest) -> str:
     return str(getattr(request, "LANGUAGE_CODE", "en"))
+
+
+def _ready_languages() -> list[str]:
+    codes = get_ready_language_codes_safely()
+    return codes or [FALLBACK_LANGUAGE_CODE]
+
+
+def _canonical_language(language_code: str, ready_codes: list[str]) -> str:
+    if language_code in ready_codes:
+        return language_code
+    return FALLBACK_LANGUAGE_CODE if FALLBACK_LANGUAGE_CODE in ready_codes else ready_codes[0]
+
+
+def _genre_slug_for(genre: Genre, language_code: str) -> str:
+    translation = (
+        GenreTranslation.objects.filter(genre=genre, language__code=language_code)
+        .only("slug")
+        .first()
+    )
+    if translation is None:
+        translation = (
+            GenreTranslation.objects.filter(genre=genre, language__code=FALLBACK_LANGUAGE_CODE)
+            .only("slug")
+            .first()
+        )
+    return translation.slug if translation is not None else genre.code
+
+
+def _genre_canonical_path(genre: Genre, language_code: str) -> str:
+    return f"/{language_code}/genres/{_genre_slug_for(genre, language_code)}/"
 
 
 def _asset_alt(asset: GameAsset | None, language: str) -> str:
@@ -87,11 +123,14 @@ def canonical_url_for_home(language_code: str) -> str:
 def home(request: HttpRequest) -> TemplateResponse:
     language_code = _language(request)
     active_language_codes = get_active_language_codes_safely()
-    canonical_url = canonical_url_for_home(language_code)
+    ready_language_codes = _ready_languages()
+    canonical_language = _canonical_language(language_code, ready_language_codes)
+    canonical_url = canonical_url_for_home(canonical_language)
     seo = home_seo(
         language_code,
-        active_language_codes,
+        ready_language_codes,
         canonical_url=canonical_url,
+        noindex=canonical_language != language_code,
     )
     return TemplateResponse(
         request,
@@ -118,8 +157,17 @@ def game_list(request: HttpRequest) -> TemplateResponse:
     games = filter_games(filters, language_code)
     page_obj = paginate_games(games, params)
     active_language_codes = get_active_language_codes_safely()
-    page_canonical_url = canonical_url(request, params, page_obj.number)
-    robots_noindex = should_noindex(page_obj.number)
+    ready_language_codes = _ready_languages()
+    canonical_language = _canonical_language(language_code, ready_language_codes)
+    query_noindex = not has_indexable_query(params)
+    page_canonical_url = canonical_url_for_path(
+        f"/{canonical_language}/games/",
+        params,
+        page_obj.number,
+    )
+    robots_noindex = (
+        should_noindex_request(params, page_obj.number) or canonical_language != language_code
+    )
     cards = card_items(page_obj.object_list, language_code, active_language_codes)
     search_fallback = search_fallback_required(filters, page_obj.paginator.count)
     search_fallback_cards = (
@@ -146,9 +194,10 @@ def game_list(request: HttpRequest) -> TemplateResponse:
     alternate_query = page_query(params, page_obj.number)
     seo = catalog_seo(
         language_code,
-        active_language_codes,
+        ready_language_codes,
         canonical_url=page_canonical_url,
         noindex=robots_noindex,
+        include_alternates=not query_noindex,
         cards=structured_cards,
         genre_names={genre["code"]: genre["name"] for genre in genres},
         query=alternate_query,
@@ -201,8 +250,17 @@ def game_detail(
         raise Http404("game not found")
     translation = localized_translation(game, language)
     active_language_codes = get_active_language_codes_safely()
+    ready_language_codes = _ready_languages()
+    canonical_language = _canonical_language(language, ready_language_codes)
     ratings = rating_summary(game, request.user)
-    seo = game_seo(game, translation, language, active_language_codes)
+    seo = game_seo(
+        game,
+        translation,
+        language,
+        ready_language_codes,
+        canonical_language_code=canonical_language,
+        noindex=canonical_language != language,
+    )
     fallback_alt = translation.name if translation is not None else game.technical_id
     cover = game.assets.filter(type=GameAsset.TYPE_COVER).order_by("sort_order").first()
     screenshots = list(
@@ -275,6 +333,9 @@ def game_play(request: HttpRequest, slug: str) -> TemplateResponse:
         },
     )
     response["Cache-Control"] = "no-store"
+    # Service/play shell: keep it out of search results even though robots.txt
+    # no longer blocks it (a blocked URL cannot expose this header).
+    response["X-Robots-Tag"] = "noindex, follow"
     # The session API is unprefixed; without this cookie LocaleMiddleware
     # would fall back to Accept-Language and the game context would disagree
     # with the /<language>/ page (BA-PLAT language invariant).
@@ -377,15 +438,34 @@ def genre_detail(
     )
     page_obj = paginate_games(games, params)
     active_language_codes = get_active_language_codes_safely()
-    page_canonical_url = canonical_url(request, params, page_obj.number)
-    robots_noindex = should_noindex(page_obj.number)
+    ready_language_codes = _ready_languages()
+    canonical_language = _canonical_language(language_code, ready_language_codes)
+    query_noindex = not has_indexable_query(params)
+    empty_genre = page_obj.paginator.count == 0
+    canonical_path = (
+        _genre_canonical_path(genre, canonical_language)
+        if canonical_language != language_code
+        else request.path
+    )
+    page_canonical_url = canonical_url_for_path(
+        canonical_path,
+        params,
+        page_obj.number,
+    )
+    robots_noindex = (
+        query_noindex
+        or should_noindex(page_obj.number)
+        or empty_genre
+        or canonical_language != language_code
+    )
     seo = genre_seo(
         genre,
         translation,
         language_code,
-        active_language_codes,
+        ready_language_codes,
         canonical_url=page_canonical_url,
         noindex=robots_noindex,
+        include_alternates=not query_noindex,
         query=page_query(params, page_obj.number),
     )
     query = request.META.get("QUERY_STRING", "")

@@ -81,7 +81,7 @@ class GameVersion(models.Model):
         return f"{self.game} v{self.semver}"
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Reject ORM changes to content; only audit FKs may be nulled (DB-006)."""
+        """Reject content changes; allow one initial manual-review transition."""
         if not self._state.adding and self.pk is not None:
             update_fields = kwargs.get("update_fields")
             if update_fields is None:
@@ -99,11 +99,35 @@ class GameVersion(models.Model):
                 previous = (
                     type(self)
                     .objects.filter(pk=self.pk)
-                    .values("created_by_id", "manual_review_by_id", *fields_to_check)
+                    .values(
+                        "created_by_id",
+                        "manual_review_by_id",
+                        "manual_review_at",
+                        *fields_to_check,
+                    )
                     .first()
                 )
                 if previous is not None:
+                    review_fields_in_update = update_fields is None or {
+                        "manual_review_at",
+                        "manual_review_by",
+                    } <= set(update_fields)
+                    review_initial_transition = (
+                        previous["manual_review_at"] is None
+                        and self.manual_review_at is not None
+                        and previous["manual_review_by_id"] is None
+                        and self.manual_review_by_id is not None
+                    )
                     for field in fields_to_check:
+                        if field == "manual_review_at":
+                            if getattr(self, field) != previous[field] and not (
+                                review_fields_in_update and review_initial_transition
+                            ):
+                                raise ValidationError(
+                                    "GameVersion.manual_review_at is immutable after review",
+                                    code="game_version_audit_immutable",
+                                )
+                            continue
                         if getattr(self, field) != previous[field]:
                             raise ValidationError(
                                 f"GameVersion.{field} is immutable",
@@ -112,6 +136,22 @@ class GameVersion(models.Model):
                     for field in audit_to_check:
                         old = previous[f"{field}_id"]
                         new = getattr(self, f"{field}_id")
+                        if field == "manual_review_by":
+                            if new == old:
+                                continue
+                            if new is None:
+                                if previous["manual_review_at"] is not None:
+                                    raise ValidationError(
+                                        "GameVersion.manual_review_by cannot be reset after review",
+                                        code="game_version_audit_immutable",
+                                    )
+                                continue
+                            if not (review_fields_in_update and review_initial_transition):
+                                raise ValidationError(
+                                    "GameVersion.manual_review_by requires one review transition",
+                                    code="game_version_audit_immutable",
+                                )
+                            continue
                         if new != old and new is not None:
                             raise ValidationError(
                                 f"GameVersion.{field} may only be nulled",

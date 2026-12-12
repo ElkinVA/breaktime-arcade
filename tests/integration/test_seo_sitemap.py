@@ -65,9 +65,18 @@ def _game(
     return game
 
 
+def _mark_ready(*codes: str) -> None:
+    Language.objects.filter(code__in=codes).update(
+        is_active=True,
+        ui_ready_at=timezone.now(),
+    )
+    invalidate_language_cache()
+
+
 @pytest.mark.django_db
-def test_sitemap_index_lists_one_entry_per_active_language() -> None:
+def test_sitemap_index_lists_one_entry_per_ready_language() -> None:
     Language.objects.create(code="it", name="Italiano", sort_order=90, is_active=True)
+    _mark_ready("it")
     Language.objects.filter(code="fr").update(is_active=False)
     invalidate_language_cache()
 
@@ -76,19 +85,16 @@ def test_sitemap_index_lists_one_entry_per_active_language() -> None:
     assert response.status_code == 200
     assert response["Content-Type"].startswith("application/xml")
     body = response.content.decode()
-    active_codes = list(
-        Language.objects.filter(is_active=True)
-        .order_by("sort_order", "code")
-        .values_list("code", flat=True)
-    )
-    assert body.count("<sitemap>") == len(active_codes)
-    for code in active_codes:
-        assert f"<loc>{_origin()}/{code}/sitemap.xml</loc>" in body
-    assert f"{_origin()}/fr/sitemap.xml" not in body
+    assert body.count("<sitemap>") == 2
+    assert f"<loc>{_origin()}/en/sitemap.xml</loc>" in body
+    assert f"<loc>{_origin()}/it/sitemap.xml</loc>" in body
+    for code in ("de", "nl", "ru", "es", "fr"):
+        assert f"{_origin()}/{code}/sitemap.xml" not in body
 
 
 @pytest.mark.django_db
 def test_language_sitemap_lists_localized_urls_for_published_games_only() -> None:
+    _mark_ready("de")
     genre = _genre("puzzle", {"en": "puzzle-en", "de": "puzzle-de"})
     _game(
         technical_id="published_game",
@@ -103,6 +109,20 @@ def test_language_sitemap_lists_localized_urls_for_published_games_only() -> Non
         status=Game.STATUS_DRAFT,
         translation_slugs={"en": "draft-game-en", "de": "draft-game-de"},
     )
+    _game(
+        technical_id="hidden_game",
+        slug="hidden-game",
+        genre=genre,
+        status=Game.STATUS_HIDDEN,
+        translation_slugs={"en": "hidden-game-en", "de": "hidden-game-de"},
+    )
+    _game(
+        technical_id="archived_game",
+        slug="archived-game",
+        genre=genre,
+        status=Game.STATUS_ARCHIVED,
+        translation_slugs={"en": "archived-game-en", "de": "archived-game-de"},
+    )
     client = Client()
 
     english = client.get("/en/sitemap.xml")
@@ -116,6 +136,8 @@ def test_language_sitemap_lists_localized_urls_for_published_games_only() -> Non
     assert f"<loc>{_origin()}/en/genres/puzzle-en/</loc>" in english_body
     assert "published-game/" not in english_body
     assert "draft-game" not in english_body
+    assert "hidden-game" not in english_body
+    assert "archived-game" not in english_body
 
     german = client.get("/de/sitemap.xml")
 
@@ -128,6 +150,7 @@ def test_language_sitemap_lists_localized_urls_for_published_games_only() -> Non
 
 @pytest.mark.django_db
 def test_language_sitemap_includes_only_published_pages_translated_to_that_language() -> None:
+    _mark_ready("de")
     published = ContentPage.objects.create(slug="about-sitemap", is_published=True)
     ContentPageTranslation.objects.create(
         page=published,
@@ -136,6 +159,13 @@ def test_language_sitemap_includes_only_published_pages_translated_to_that_langu
         body="<p>About</p>",
     )
     ContentPage.objects.create(slug="draft-sitemap", is_published=False)
+    empty = ContentPage.objects.create(slug="empty-sitemap", is_published=True)
+    ContentPageTranslation.objects.create(
+        page=empty,
+        language=Language.objects.get(code="en"),
+        title="Empty",
+        body="",
+    )
     client = Client()
 
     english = client.get("/en/sitemap.xml").content.decode()
@@ -143,28 +173,45 @@ def test_language_sitemap_includes_only_published_pages_translated_to_that_langu
 
     assert f"<loc>{_origin()}/en/pages/about-sitemap/</loc>" in english
     assert "draft-sitemap" not in english
+    assert "empty-sitemap" not in english
     # The English fallback rendering still exists, but it is not indexed as a
     # German translation.
     assert "about-sitemap" not in german
 
 
 @pytest.mark.django_db
-def test_language_sitemap_is_not_served_for_inactive_language() -> None:
+def test_language_sitemap_is_not_served_for_inactive_or_not_ready_language() -> None:
     Language.objects.filter(code="fr").update(is_active=False)
+    Language.objects.filter(code="de").update(is_active=True, ui_ready_at=None)
     invalidate_language_cache()
 
     assert Client().get("/fr/sitemap.xml").status_code == 404
+    assert Client().get("/de/sitemap.xml").status_code == 404
 
 
 @pytest.mark.django_db
-def test_robots_txt_disallows_private_and_play_urls_and_references_sitemap() -> None:
+def test_empty_genre_is_absent_from_sitemap() -> None:
+    empty = _genre("empty", {"en": "empty-en"})
+    published = _genre("filled", {"en": "filled-en"})
+    _game(technical_id="filled_game", slug="filled-game", genre=published)
+
+    body = Client().get("/en/sitemap.xml").content.decode()
+
+    assert f"<loc>{_origin()}/en/genres/filled-en/</loc>" in body
+    assert f"<loc>{_origin()}/en/genres/empty-en/</loc>" not in body
+    assert empty.code not in body
+
+
+@pytest.mark.django_db
+def test_robots_txt_disallows_only_staff_routes_and_references_sitemap() -> None:
     response = Client().get("/robots.txt")
 
     assert response.status_code == 200
     assert response["Content-Type"].startswith("text/plain")
     body = response.content.decode()
     assert "User-agent: *" in body
-    assert "Disallow: /account/" in body
     assert "Disallow: /crm/" in body
-    assert "Disallow: /*/games/*/play/" in body
+    assert "Disallow: /account/" not in body
+    assert "Disallow: /*/account/" not in body
+    assert "Disallow: /*/games/*/play/" not in body
     assert f"Sitemap: {_origin()}/sitemap.xml" in body

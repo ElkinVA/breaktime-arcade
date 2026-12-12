@@ -15,7 +15,16 @@
                 </p>
             </div>
         </div>
-        <div class="mt-8 pt-4 border-t border-text/10 text-center text-muted text-sm">
+        <nav class="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm"
+             aria-label="Legal">
+            <a class="text-accent hover:underline" href="{{ legal_terms_url }}"
+               lang="{{ legal_terms_language }}" hreflang="{{ legal_terms_language }}"
+               data-testid="footer-terms-link">Terms &amp; Game Rules</a>
+            <a class="text-accent hover:underline" href="{{ legal_privacy_url }}"
+               lang="{{ legal_privacy_language }}" hreflang="{{ legal_privacy_language }}"
+               data-testid="footer-privacy-link">Privacy Notice</a>
+        </nav>
+        <div class="mt-6 pt-4 border-t border-text/10 text-center text-muted text-sm">
             © 2026 Breaktime Arcade. {% ba_t "footer.rights" %}
         </div>
     </div>

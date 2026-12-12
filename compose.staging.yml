@@ -17,6 +17,11 @@
 #   - отдельные секреты (.env.staging) и отдельный PostgreSQL volume
 
 services:
+  # Browser autotest is opt-in for staging; the closed staging contour
+  # runs the static publish gate and keeps the Chromium container off.
+  browser-autotest:
+    profiles: ["browser-autotest"]
+
   web:
     env_file: [.env.staging]
     environment:
@@ -59,7 +64,7 @@ services:
     depends_on:
       web: { condition: service_healthy }
     ports:
-      - "${STAGING_PORT:-8444}:8443"
+      - "127.0.0.1:${STAGING_PORT:-8444}:8443"
     group_add:
       - "10002"
     volumes:
@@ -88,3 +93,21 @@ services:
     deploy:
       resources:
         limits: { cpus: "0.25", memory: 128M }
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.22.0.0/16
+  internal:
+    ipam:
+      config:
+        - subnet: 172.24.0.0/16
+  zipnet:
+    ipam:
+      config:
+        - subnet: 172.23.0.0/16
+  autotestnet:
+    ipam:
+      config:
+        - subnet: 172.25.0.0/16

@@ -55,7 +55,7 @@
             </p>
         </div>
     </div>
-    {% include "crm/games/versions.html" with versions=card.versions current_version=card.current_version %}
+    {% include "crm/games/versions.html" with versions=card.versions current_version=card.current_version game=card.game %}
 </section>
 
 <section class="bg-surface rounded-card border border-text/10 p-5 mt-8" data-testid="crm-game-records">

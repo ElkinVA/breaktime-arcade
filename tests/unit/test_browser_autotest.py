@@ -174,6 +174,37 @@ def test_client_fails_closed_without_service_url(settings: Any) -> None:
     assert "not configured" in result.report["error"]
 
 
+def test_merge_redacts_runtime_capability_from_path_and_query() -> None:
+    candidate_id = "01a23a76-9b43-7eb3-85ae-f62c8f7d973b"
+    token = "signed-secret-token"
+    merged = merge_autotest_reports(
+        {"passed": True, "checks": []},
+        {
+            "passed": True,
+            "runtime_url": (
+                f"https://preview.games.test:8443/candidate-runtime/{candidate_id}/"
+                f"{token}/index.html?token={token}"
+            ),
+            "checks": [],
+        },
+    )
+    serialized = json.dumps(merged)
+    assert token not in serialized
+    assert "/candidate-runtime/" in serialized
+    assert "REDACTED" in serialized
+
+    draft = merge_autotest_reports(
+        {"passed": True, "checks": []},
+        {
+            "passed": True,
+            "runtime_url": f"https://preview.games.test:8443/draft-runtime/{token}/index.html",
+            "checks": [],
+        },
+    )
+    assert token not in json.dumps(draft)
+    assert "/draft-runtime/REDACTED/index.html" in json.dumps(draft)
+
+
 def test_client_parses_service_report(monkeypatch: pytest.MonkeyPatch, settings: Any) -> None:
     settings.BROWSER_AUTOTEST_URL = "http://browser-autotest:8100/run"
     body = {

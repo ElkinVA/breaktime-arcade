@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 import secrets
 import uuid
 from collections.abc import Callable
@@ -13,6 +14,10 @@ from django.http import HttpRequest, HttpResponse
 from apps.core.logging import set_request_id
 
 GetResponse = Callable[[HttpRequest], HttpResponse]
+
+_PRIVATE_ACCOUNT_AUTH_PATH = re.compile(
+    r"^/(?:[a-z]{2,3}(?:-[a-z0-9]{2,8})?/)?(?:account|auth)(?:/|$)"
+)
 
 
 class ClientIPMiddleware:
@@ -72,6 +77,11 @@ class SecurityHeadersMiddleware:
         response.setdefault("Cross-Origin-Opener-Policy", "same-origin")
         if getattr(settings, "BA_NOINDEX", False):
             response.setdefault("X-Robots-Tag", "noindex, nofollow")
+        elif _PRIVATE_ACCOUNT_AUTH_PATH.match(request.path):
+            # Account and auth pages can be reached by crawlers (login,
+            # registration, redirects); keep them crawlable so they can read
+            # this header, but never index them.
+            response.setdefault("X-Robots-Tag", "noindex, nofollow")
         return response
 
 
@@ -83,6 +93,10 @@ class ContentSecurityPolicyMiddleware:
         nonce = secrets.token_urlsafe(16)
         request.csp_nonce = nonce  # type: ignore[attr-defined]
         response = self.get_response(request)
+        override = getattr(response, "csp_policy", None)
+        if isinstance(override, str) and override:
+            response["Content-Security-Policy"] = override
+            return response
         directives = dict(settings.BA_CSP_DIRECTIVES)
         directives["script-src"] = f"{directives['script-src']} 'nonce-{nonce}'"
         response["Content-Security-Policy"] = "; ".join(

@@ -22,10 +22,12 @@ from apps.pipeline.validation.codes import (
     V_MANIFEST_MISSING,
     V_MANIFEST_SCHEMA,
     V_SCORE_BOUNDS,
+    V_SCORE_SCHEMA_VERSION,
     V_STORAGE_LOCAL,
     Diagnostic,
 )
 from apps.pipeline.validation.report import ValidationReport
+from apps.pipeline.validation.score import normalize_score_schema_version
 from apps.pipeline.validation.text import has_bom, has_crlf, read_text, relative
 
 MANIFEST_NAME = "manifest.json"
@@ -130,6 +132,15 @@ def _semantic_checks(
             report.add(
                 V_SCORE_BOUNDS,
                 "score.minValue больше score.maxValue",
+                file=MANIFEST_NAME,
+            )
+        if (
+            "schemaVersion" in score
+            and normalize_score_schema_version(score.get("schemaVersion")) is None
+        ):
+            report.add(
+                V_SCORE_SCHEMA_VERSION,
+                "score.schemaVersion должен быть целым числом от 1 до 32767",
                 file=MANIFEST_NAME,
             )
 

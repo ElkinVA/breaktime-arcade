@@ -6,6 +6,8 @@ from .base import env, env_bool
 from .prod import *  # noqa: F403
 
 SENTRY_ENV = env("SENTRY_ENV", "staging")
+# Staging is a draft preview environment; production keeps the fail-closed gate.
+LEGAL_ENFORCE_APPROVED_VERSIONS = False
 BA_NOINDEX = True
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 # Staging nginx enforces Basic Auth on every location and exposes the portal on

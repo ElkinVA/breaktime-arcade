@@ -3,5 +3,21 @@
     <td class="px-3 py-2 align-top font-semibold">{{ row.field }}</td>
     <td class="px-3 py-2 align-top">{{ row.current|default:"—" }}</td>
     <td class="px-3 py-2 align-top">{{ row.incoming|default:"—" }}</td>
-    <td class="px-3 py-2 align-top">{{ row.resolution }}</td>
+    <td class="px-3 py-2 align-top">
+        {{ row.resolution }}
+        {% if candidate and row.key %}
+        <div class="flex flex-wrap gap-1 mt-2">
+            <form method="post" action="{% url 'crm:wizard_conflict_decision' draft.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="key" value="{{ row.key }}">
+                <button type="submit" name="decision" value="keep" class="text-xs px-2 py-1 border border-text/20 rounded">Оставить CRM</button>
+            </form>
+            <form method="post" action="{% url 'crm:wizard_conflict_decision' draft.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="key" value="{{ row.key }}">
+                <button type="submit" name="decision" value="accept_package" class="text-xs px-2 py-1 border border-text/20 rounded">Принять пакет</button>
+            </form>
+        </div>
+        {% endif %}
+    </td>
 </tr>

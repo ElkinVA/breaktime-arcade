@@ -184,35 +184,52 @@ def filter_games(filters: CatalogFilters, language_code: str = "en") -> QuerySet
         query = filters.q
         if len(query) >= SEARCH_MIN_QUERY_LENGTH:
             config = _fts_config(language_code)
-            vector = (
-                SearchVector(Unaccent("translations__name"), weight="A", config=config)
-                + SearchVector(
-                    Unaccent("translations__short_description"), weight="B", config=config
-                )
-                + SearchVector(Unaccent("translations__description"), weight="C", config=config)
-            )
-            search_query = SearchQuery(query, config=config, search_type="websearch")
             stored_query = SearchQuery(query, config="simple", search_type="websearch")
-            queryset = (
-                queryset.annotate(
-                    search=vector,
-                    similarity=TrigramSimilarity("translations__name", query),
-                )
-                .filter(
-                    Q(translations__search_vector=stored_query)
-                    | Q(search=search_query)
-                    | Q(similarity__gt=0.2)
-                    | Q(translations__name__icontains=query)
-                    | Q(translations__short_description__icontains=query)
-                    | Q(translations__description__icontains=query)
-                )
-                .distinct()
+            # Search translations in subqueries so the outer Game queryset
+            # never joins translations. Joined FTS/trigram annotations make
+            # DISTINCT ineffective: each translation row contributes a
+            # different score, so one game is returned many times and
+            # paginated repeatedly. The dynamic channel preserves the
+            # Language.fts_config stemming/stopword behaviour required by the
+            # specification; the stored vector stays the simple unaccented
+            # index.
+            matching_translations = GameTranslation.objects.filter(
+                Q(search_vector=stored_query)
+                | Q(name__icontains=query)
+                | Q(short_description__icontains=query)
+                | Q(description__icontains=query)
+            )
+            dynamic_vector = (
+                SearchVector(Unaccent("name"), weight="A", config=config)
+                + SearchVector(Unaccent("short_description"), weight="B", config=config)
+                + SearchVector(Unaccent("description"), weight="C", config=config)
+            )
+            dynamic_translations = GameTranslation.objects.annotate(search=dynamic_vector).filter(
+                search=SearchQuery(query, config=config, search_type="websearch")
+            )
+            similar_translations = GameTranslation.objects.annotate(
+                similarity=TrigramSimilarity("name", query)
+            ).filter(similarity__gt=0.2)
+            queryset = queryset.filter(
+                Q(pk__in=matching_translations.values("game_id"))
+                | Q(pk__in=dynamic_translations.values("game_id"))
+                | Q(pk__in=similar_translations.values("game_id"))
             )
         else:
             queryset = queryset.none()
     if filters.q and len(filters.q) >= SEARCH_MIN_QUERY_LENGTH:
+        rank_subquery = (
+            GameTranslation.objects.filter(game=OuterRef("pk"))
+            .annotate(rank=SearchRank(F("search_vector"), stored_query))
+            .order_by("-rank")
+            .values("rank")[:1]
+        )
         queryset = queryset.annotate(
-            rank=SearchRank(F("translations__search_vector"), stored_query)
+            rank=Coalesce(
+                Subquery(rank_subquery, output_field=FloatField()),
+                Value(0.0),
+                output_field=FloatField(),
+            )
         )
         if filters.sort not in {SORT_OLD, SORT_POPULAR, SORT_RATING, SORT_VOTES}:
             return queryset.order_by("-rank", "-published_at", "-id")

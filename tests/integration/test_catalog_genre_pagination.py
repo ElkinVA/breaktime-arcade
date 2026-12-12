@@ -133,9 +133,12 @@ def test_genre_page_canonical_and_deep_page_noindex(
     origin = settings.PORTAL_ORIGIN.rstrip("/")
     client = Client()
 
-    first = client.get("/en/genres/genre-depth-en/?sort=old")
-    assert _canonical(first) == f"{origin}/en/genres/genre-depth-en/?sort=old"
+    first = client.get("/en/genres/genre-depth-en/")
+    assert _canonical(first) == f"{origin}/en/genres/genre-depth-en/"
     assert ROBOTS_RE.search(first.content.decode()) is None
+
+    filtered = client.get("/en/genres/genre-depth-en/?sort=old")
+    assert 'content="noindex,follow"' in filtered.content.decode()
 
     page_six = client.get("/en/genres/genre-depth-en/?sort=old&page=6")
     assert page_six.status_code == 200

@@ -72,11 +72,23 @@
                     </thead>
                     <tbody>
                         {% for record in my_games %}
-                            <tr class="border-b border-white/5" data-testid="my-game-row">
+                            <tr class="border-b border-white/5" data-testid="my-game-row" data-visibility="{{ record.visibility|default:'none' }}">
                                 <td class="py-2 px-3">
                                     <a class="text-accent" href="{% if record.game.leaderboard_enabled %}{% url 'catalog:game_leaderboard' slug=record.game.slug %}{% else %}{% url 'catalog:game_detail' slug=record.game.slug %}{% endif %}">{{ record.name }}</a>
                                 </td>
-                                <td class="py-2 px-3" data-testid="my-game-best">{% if record.best_value is not None %}{{ record.best_value }}{% else %}—{% endif %}</td>
+                                <td class="py-2 px-3" data-testid="my-game-best" data-visibility="{{ record.visibility|default:'none' }}">
+                                    {% if record.best_value is not None %}
+                                        {{ record.best_value }}
+                                        {% if record.visibility == "hidden" %}
+                                            <span class="ml-2 rounded border border-yellow-400/30 px-1.5 py-0.5 text-xs text-yellow-400" data-testid="my-game-hidden-badge">{% ba_t "account.hidden_result" %}</span>
+                                        {% endif %}
+                                    {% else %}—{% endif %}
+                                    {% if record.hidden_best_value is not None %}
+                                        <div class="mt-1 text-xs text-muted" data-testid="my-game-hidden-result">
+                                            {% ba_t "account.hidden_result" %}: {{ record.hidden_best_value }}{% if record.hidden_achieved_at %} ({{ record.hidden_achieved_at|date:"Y-m-d" }}){% endif %}
+                                        </div>
+                                    {% endif %}
+                                </td>
                                 <td class="py-2 px-3" data-testid="my-game-rank">{% if record.rank is not None %}#{{ record.rank }}{% else %}—{% endif %}</td>
                                 <td class="py-2 px-3" data-testid="my-game-achieved">{% if record.achieved_at %}{{ record.achieved_at|date:"Y-m-d" }}{% else %}—{% endif %}</td>
                                 <td class="py-2 px-3" data-testid="my-game-playtime">{% if record.playtime_display is not None %}{{ record.playtime_display }}{% else %}—{% endif %}</td>

@@ -1,0 +1,29 @@
+{% extends "crm/base.html" %}
+
+{% block title %}Preview · CRM{% endblock %}
+
+{% block crm_content %}
+<div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+    <div>
+        <h1 class="text-3xl font-display font-bold">Candidate preview</h1>
+        <p class="text-sm text-muted">
+            Приватный runtime кандидата. Публичная карточка и текущая версия не изменяются.
+        </p>
+    </div>
+    <a class="text-sm text-muted hover:text-accent" href="{% url 'crm:wizard_check' draft.id %}">← К проверке</a>
+</div>
+
+<section class="p-5 bg-surface rounded-card border border-text/10 mb-6" data-testid="crm-candidate-preview">
+    <p class="text-sm mb-3">
+        Кандидат <span class="font-mono">{{ candidate.id }}</span>,
+        версия {{ candidate.version.semver }}.
+        Preview доступен только авторизованному CRM-пользователю.
+    </p>
+    <iframe
+        src="{{ runtime_url }}"
+        title="Candidate preview"
+        sandbox="allow-scripts allow-same-origin"
+        style="width:100%;max-width:1280px;aspect-ratio:16/9;border:1px solid rgba(255,255,255,.12);border-radius:8px;"
+    ></iframe>
+</section>
+{% endblock %}

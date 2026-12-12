@@ -100,6 +100,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "django.template.context_processors.i18n",
                 "apps.core.context_processors.platform",
+                "apps.content.context_processors.legal",
                 "apps.crm.context_processors.crm",
                 "apps.i18n.context_processors.i18n",
                 "apps.theme.context_processors.theme",
@@ -138,7 +139,14 @@ CACHES = {
         "LOCATION": env("REDIS_CACHE_URL", "redis://redis-cache:6379/1"),
         "KEY_PREFIX": "ba",
         "TIMEOUT": 300,
-        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+            # A missing/blackholed cache must fall back to PostgreSQL quickly;
+            # without bounded socket waits the language middleware can block
+            # an auth_request long enough for nginx to abort the request.
+            "SOCKET_CONNECT_TIMEOUT": 1,
+            "SOCKET_TIMEOUT": 1,
+        },
     },
     # Throttle counters must not be evicted by cache pressure (OD-REDIS-001).
     # Separate Redis instance with noeviction; counters are ephemeral.
@@ -185,6 +193,19 @@ LOGOUT_REDIRECT_URL = "catalog:home"
 # В dev допускается draft; production должен задать реальные версии.
 TERMS_VERSION = env("TERMS_VERSION", "draft")
 PRIVACY_VERSION = env("PRIVACY_VERSION", "draft")
+# Legal pages are advertised only for locales whose full texts exist. English
+# is primary; other locales become ready only after both translations are
+# complete and the code below is updated in the same reviewed change.
+LEGAL_READY_LANGUAGES = ("en",)
+# Development and staging may render drafts with a visible banner. Production
+# overrides this to True; Django checks and WSGI/ASGI startup then fail closed
+# until both version labels are non-draft and match the release label format.
+# A syntactically valid non-draft label is treated as owner-declared approval;
+# this settings gate is not an external legal signature or approval registry.
+LEGAL_ENFORCE_APPROVED_VERSIONS = False
+# Deprecated deployment variables retained only for environment compatibility.
+# No runtime code consumes them: registration/footer links are generated from
+# the locale-aware legal routes. Do not use these values to change legal links.
 LEGAL_TERMS_URL = env("LEGAL_TERMS_URL", "/legal/terms/")
 LEGAL_PRIVACY_URL = env("LEGAL_PRIVACY_URL", "/legal/privacy/")
 TOTP_ISSUER = env("TOTP_ISSUER", "Breaktime Arcade")
@@ -216,6 +237,8 @@ CSRF_TRUSTED_ORIGINS = env_list(
 
 PORTAL_ORIGIN = env("PORTAL_ORIGIN", "https://portal.test:8443")
 GAMES_DOMAIN = env("GAMES_DOMAIN", "games.test")
+CANDIDATE_PREVIEW_HOST = env("CANDIDATE_PREVIEW_HOST", f"preview.{GAMES_DOMAIN}")
+ALLOWED_HOSTS = [*ALLOWED_HOSTS, CANDIDATE_PREVIEW_HOST, f".{GAMES_DOMAIN}"]
 BA_CSP_DIRECTIVES = {
     "default-src": "'self'",
     "script-src": "'self'",
@@ -477,6 +500,15 @@ ZIP_PIPELINE_STORAGE_ROOT = Path(
     env("ZIP_PIPELINE_STORAGE_ROOT", str(BASE_DIR / "var" / "pipeline"))
 )
 ZIP_PUBLIC_RUNTIME_ROOT = Path(env("ZIP_PUBLIC_RUNTIME_ROOT", str(BASE_DIR / "var" / "runtime")))
+# Candidate (pre-publication) runtime/assets are private and never served by
+# the public game host. Publication promotes/copies the runtime explicitly.
+ZIP_CANDIDATE_RUNTIME_ROOT = Path(
+    env("ZIP_CANDIDATE_RUNTIME_ROOT", str(BASE_DIR / "var" / "pipeline" / "candidate-runtime"))
+)
+ZIP_CANDIDATE_ASSET_ROOT = Path(
+    env("ZIP_CANDIDATE_ASSET_ROOT", str(BASE_DIR / "var" / "pipeline" / "candidate-assets"))
+)
+CANDIDATE_PREVIEW_TOKEN_TTL_SECONDS = env_int("CANDIDATE_PREVIEW_TOKEN_TTL_SECONDS", 900)
 CRITICAL_PATH_WARN_BYTES = env_int("CRITICAL_PATH_WARN_BYTES", 2_097_152)
 CRITICAL_PATH_MAX_BYTES = env_int("CRITICAL_PATH_MAX_BYTES", 4_194_304)
 ADMIN_URL_PREFIX = env("ADMIN_URL_PREFIX", "crm/")
@@ -497,6 +529,11 @@ ZIP_ARTIFACTS_ROOT = Path(env("ZIP_ARTIFACTS_ROOT", "/var/ba/zip/artifacts"))
 ZIP_JOB_DEADLINE_SECONDS = env_int("ZIP_JOB_DEADLINE_SECONDS", 50)
 ZIP_JOB_STALE_SECONDS = env_int("ZIP_JOB_STALE_SECONDS", 600)
 ZIP_RUNTIME_ORPHAN_TTL_SECONDS = env_int("ZIP_RUNTIME_ORPHAN_TTL_SECONDS", 60 * 60 * 24)
+# Owner-approved (A.17): terminal non-published candidates and private
+# artifacts are retained for exactly 7 days from the terminal transition.
+# This is a policy term, not an env knob: settings overrides, including zero,
+# invalid, shorter, or longer values, are ignored by the retention service.
+CANDIDATE_RETENTION_DAYS = 7
 ZIP_STAGING_TTL_SECONDS = env_int("ZIP_STAGING_TTL_SECONDS", 60 * 60)
 ZIP_COMPLETED_TTL_SECONDS = env_int("ZIP_COMPLETED_TTL_SECONDS", 60 * 60 * 24)
 ZIP_DISK_RESERVE_BYTES = env_int("ZIP_DISK_RESERVE_BYTES", 150 * 1024 * 1024)
@@ -537,8 +574,17 @@ LOGGING = {
     "formatters": {
         "json": {"()": "apps.core.logging.JsonFormatter"},
     },
+    "filters": {
+        "redact_capability": {
+            "()": "apps.core.logging.RedactCapabilityFilter",
+        },
+    },
     "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "json"},
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
+            "filters": ["redact_capability"],
+        },
     },
     "root": {"handlers": ["console"], "level": "INFO"},
     "loggers": {

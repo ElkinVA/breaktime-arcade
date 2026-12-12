@@ -4,10 +4,43 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from contextvars import ContextVar
 from datetime import UTC, datetime
+from typing import Any
 
 _request_id: ContextVar[str] = ContextVar("request_id", default="-")
+_CAPABILITY_PATH_RE = re.compile(
+    r"(/(?:candidate-runtime/[0-9a-fA-F-]{36}/|draft-runtime/))[^/?#\s]+",
+    re.IGNORECASE,
+)
+_CAPABILITY_QUERY_RE = re.compile(r"(?:[?&;]token=)[^&\s;]+", re.IGNORECASE)
+
+
+def redact_capability(value: str) -> str:
+    value = _CAPABILITY_PATH_RE.sub(r"\1REDACTED", value)
+    return _CAPABILITY_QUERY_RE.sub("token=REDACTED", value)
+
+
+class RedactCapabilityFilter(logging.Filter):
+    """Strip short-lived runtime capability segments from every log record."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact_capability(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(self._value(item) for item in record.args)
+        elif isinstance(record.args, list):
+            record.args = [self._value(item) for item in record.args]
+        elif isinstance(record.args, dict):
+            record.args = {key: self._value(item) for key, item in record.args.items()}
+        return True
+
+    @classmethod
+    def _value(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return redact_capability(value)
+        return value
 
 
 def set_request_id(value: str) -> None:

@@ -10,6 +10,7 @@
                     <th class="px-3 py-2">Языки пакета</th>
                     <th class="px-3 py-2">Валидация</th>
                     <th class="px-3 py-2">Автотест</th>
+                    <th class="px-3 py-2">Ручная проверка</th>
                     <th class="px-3 py-2">Скачивание</th>
                     <th class="px-3 py-2">Действия</th>
                 </tr>
@@ -33,6 +34,18 @@
                         <td class="px-3 py-2" data-testid="crm-version-autotest">
                             {% if row.autotest_passed %}Пройден{% else %}Не пройден{% endif %}
                         </td>
+                        <td class="px-3 py-2" data-testid="crm-version-manual-review">
+                            {% if row.manual_review %}
+                                {{ row.manual_review.reviewer_label }}
+                                <span class="text-muted">· {{ row.manual_review.reviewed_at|date:"Y-m-d H:i" }}</span>
+                            {% elif row.manual_review_invalid %}
+                                <span class="text-red-300">Некорректное состояние</span>
+                            {% elif row.manual_review_required %}
+                                <span class="text-red-300">Требуется</span>
+                            {% else %}
+                                <span class="text-muted">Не требуется</span>
+                            {% endif %}
+                        </td>
                         <td class="px-3 py-2">
                             <div class="flex flex-wrap gap-2" data-testid="crm-version-downloads">
                                 <a class="text-accent hover:underline" href="{% url 'crm:version_package' row.version.game_id row.version.id %}" data-testid="crm-version-package">ZIP</a>
@@ -53,13 +66,38 @@
                                     <form method="post" action="{% url 'crm:game_publish' row.version.game_id %}" data-testid="crm-publish-form">
                                         {% csrf_token %}
                                         <input type="hidden" name="version_id" value="{{ row.version.id }}">
-                                        <button type="submit" class="px-3 py-1 rounded bg-accent text-bg font-semibold disabled:opacity-40"{% if not row.publishable %} disabled title="Публикация недоступна: проверьте валидацию и автотест"{% endif %}>
+                                        <input type="hidden" name="expected_target_version_id" value="{{ row.version.id }}">
+                                        <input type="hidden" name="expected_current_version_id" value="{{ current_version.id|default:'' }}">
+                                        <input type="hidden" name="expected_leaderboard_epoch" value="{{ game.leaderboard_epoch }}">
+                                        {% if row.score_rules_changed %}
+                                            <select name="epoch_decision" required class="mb-2 bg-bg border border-text/20 rounded px-2 py-1" data-testid="crm-publish-epoch-decision">
+                                                <option value="">Решение об эпохе</option>
+                                                <option value="new_epoch">Новая таблица</option>
+                                                <option value="cancel">Отменить</option>
+                                            </select>
+                                        {% endif %}
+                                        <button type="submit" class="px-3 py-1 rounded bg-accent text-bg font-semibold disabled:opacity-40"{% if not row.publishable %} disabled title="Публикация недоступна: проверьте валидацию, автотест и ручную проверку"{% endif %}>
                                             Опубликовать
                                         </button>
+                                        {% if game.status == 'hidden' or game.status == 'archived' %}
+                                        <button type="submit" name="publish_publicly" value="1" class="px-3 py-1 rounded border border-accent text-accent font-semibold disabled:opacity-40"{% if not row.publishable %} disabled title="Публикация недоступна"{% endif %}>
+                                            Опубликовать публично
+                                        </button>
+                                        {% endif %}
                                     </form>
                                     <form method="post" action="{% url 'crm:game_rollback' row.version.game_id %}" data-testid="crm-rollback-form">
                                         {% csrf_token %}
                                         <input type="hidden" name="version_id" value="{{ row.version.id }}">
+                                        <input type="hidden" name="expected_target_version_id" value="{{ row.version.id }}">
+                                        <input type="hidden" name="expected_current_version_id" value="{{ current_version.id|default:'' }}">
+                                        <input type="hidden" name="expected_leaderboard_epoch" value="{{ game.leaderboard_epoch }}">
+                                        {% if row.score_rules_changed %}
+                                            <select name="epoch_decision" required class="mb-2 bg-bg border border-text/20 rounded px-2 py-1" data-testid="crm-rollback-epoch-decision">
+                                                <option value="">Решение об эпохе</option>
+                                                <option value="new_epoch">Новая таблица</option>
+                                                <option value="cancel">Отменить</option>
+                                            </select>
+                                        {% endif %}
                                         <button type="submit" class="px-3 py-1 rounded border border-text/20 hover:border-accent">
                                             Откатить
                                         </button>

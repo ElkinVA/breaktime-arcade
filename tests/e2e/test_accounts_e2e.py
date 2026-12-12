@@ -21,7 +21,8 @@ from pathlib import Path
 
 import pyotp
 import pytest
-from playwright.sync_api import Browser, Page, sync_playwright
+from playwright.sync_api import Browser, Page, expect, sync_playwright
+from tests.e2e.fixture_utils import compose_exec
 
 BASE_URL = os.environ.get("BA_E2E_BASE_URL", "https://portal.test:8443").rstrip("/")
 PASSWORD = "correct horse battery staple"
@@ -60,6 +61,79 @@ def page(browser: Browser) -> Page:
 def _identity() -> tuple[str, str, str]:
     suffix = uuid.uuid4().hex[:10]
     return f"e2e{suffix}", f"E2E{suffix}", f"e2e-{suffix}@example.test"
+
+
+def _seed_hidden_result(login: str) -> tuple[str, int]:
+    """Create one owner-only hidden result in the dev stack, without a PB row."""
+    shell_code = (
+        "import json\n"
+        "from datetime import timedelta\n"
+        "from django.utils import timezone\n"
+        "from apps.accounts.models import User\n"
+        "from apps.catalog.models import Game\n"
+        "from apps.gameplay.models import GameResult, GameSession\n"
+        f"login = {login!r}\n"
+        "user = User.objects.get(login=login)\n"
+        "game = (\n"
+        "    Game.objects.filter(status='published', current_version__isnull=False)\n"
+        "    .order_by('technical_id')\n"
+        "    .first()\n"
+        ")\n"
+        "assert game is not None, 'no published game for hidden-result fixture'\n"
+        "now = timezone.now()\n"
+        "session = GameSession.objects.create(\n"
+        "    game=game,\n"
+        "    game_version=game.current_version,\n"
+        "    subject_type=GameSession.SUBJECT_USER,\n"
+        "    subject_id=user.id,\n"
+        "    mode=GameSession.MODE_USER,\n"
+        "    state=GameSession.STATE_FINISHED,\n"
+        "    seed=f'hidden-e2e-{user.pk}',\n"
+        "    max_session_seconds=1800,\n"
+        "    activated_at=now - timedelta(seconds=30),\n"
+        "    last_heartbeat_at=now,\n"
+        "    finished_at=now,\n"
+        ")\n"
+        "result = GameResult.objects.create(\n"
+        "    session=session,\n"
+        "    game=game,\n"
+        "    game_version=game.current_version,\n"
+        "    subject_type=GameResult.SUBJECT_USER,\n"
+        "    user=user,\n"
+        "    epoch=game.leaderboard_epoch,\n"
+        "    value=987654,\n"
+        "    unit=game.score_unit,\n"
+        "    duration_ms=30_000,\n"
+        "    is_public=False,\n"
+        "    idempotency_key=f'hidden-e2e-{user.pk}',\n"
+        ")\n"
+        "print(\n"
+        "    'HIDDEN_FIXTURE='\n"
+        "    + json.dumps({'game': game.technical_id, 'value': result.value})\n"
+        ")\n"
+    )
+    completed = compose_exec(["python", "manage.py", "shell", "-c", shell_code], user="1000:1000")
+    marker = next(
+        line for line in completed.stdout.splitlines() if line.startswith("HIDDEN_FIXTURE=")
+    )
+    payload = json.loads(marker.split("=", 1)[1])
+    return str(payload["game"]), int(payload["value"])
+
+
+def _cleanup_hidden_result(login: str) -> None:
+    shell_code = (
+        "from apps.accounts.models import User\n"
+        "from apps.gameplay.models import GameResult, GameSession\n"
+        f"login = {login!r}\n"
+        "user = User.objects.filter(login=login).first()\n"
+        "if user is not None:\n"
+        "    sessions = GameSession.objects.filter(\n"
+        "        subject_id=user.id, seed=f'hidden-e2e-{user.pk}'\n"
+        "    )\n"
+        "    GameResult.objects.filter(session__in=sessions).delete()\n"
+        "    sessions.delete()\n"
+    )
+    compose_exec(["python", "manage.py", "shell", "-c", shell_code], user="1000:1000")
 
 
 def _register(page: Page, login: str, nickname: str, email: str) -> None:
@@ -136,6 +210,28 @@ def _ensure_staff_user(login: str, password: str) -> None:
         capture_output=True,
         text=True,
     )
+
+
+def test_profile_shows_owner_hidden_result_and_public_api_excludes_it(page: Page) -> None:
+    login, nickname, email = _identity()
+    _register(page, login, nickname, email)
+    try:
+        game_id, value = _seed_hidden_result(login)
+
+        page.reload(wait_until="domcontentloaded")
+        row = page.locator('[data-testid="my-game-row"]').filter(
+            has=page.locator('[data-testid="my-game-hidden-badge"]')
+        )
+        expect(row).to_have_count(1)
+        expect(row.locator('[data-testid="my-game-best"]')).to_contain_text(str(value))
+        expect(row.locator('[data-testid="my-game-rank"]')).to_have_text("—")
+        expect(page.locator('[data-testid="my-game-hidden-badge"]')).to_be_visible()
+
+        public_api = page.request.get(f"{BASE_URL}/api/v1/games/{game_id}/leaderboard")
+        assert public_api.status == 200
+        assert str(value) not in public_api.text()
+    finally:
+        _cleanup_hidden_result(login)
 
 
 def test_registration_profile_password_and_deletion_window(page: Page) -> None:
