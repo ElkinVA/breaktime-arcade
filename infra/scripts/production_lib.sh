@@ -226,6 +226,27 @@ PY
     fi
 }
 
+validate_browser_publish_contract() {
+    # Production defaults to the browser gate, but an operator-set false value
+    # must not silently disable a required publication invariant.
+    local flag
+    for flag in BROWSER_AUTOTEST_ENABLED PUBLISH_REQUIRE_BROWSER_AUTOTEST; do
+        if [[ -n "${!flag:-}" ]]; then
+            is_true "${!flag}" || die "$flag must be True in production"
+        fi
+    done
+    if [[ -n "${BROWSER_AUTOTEST_INSECURE_TLS:-}" ]] \
+        && is_true "$BROWSER_AUTOTEST_INSECURE_TLS"; then
+        die "BROWSER_AUTOTEST_INSECURE_TLS must be False in production"
+    fi
+    if [[ -n "${BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS:-}" ]]; then
+        [[ "$BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS" =~ ^[0-9]+$ ]] \
+            || die "BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS must be a positive integer"
+        (( BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS > 0 )) \
+            || die "BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS must be positive"
+    fi
+}
+
 validate_release_env() {
     require_env \
         DJANGO_SETTINGS_MODULE DEBUG DJANGO_SECRET_KEY DJANGO_ALLOWED_HOSTS \
@@ -236,7 +257,8 @@ validate_release_env() {
         DATABASE_URL REDIS_CACHE_URL REDIS_BROKER_URL CELERY_BROKER_URL \
         REDIS_THROTTLE_URL CELERY_ZIP_BROKER_URL EMAIL_HOST EMAIL_PORT \
         EMAIL_USE_TLS DEFAULT_FROM_EMAIL TERMS_VERSION PRIVACY_VERSION \
-        NICKNAME_HMAC_KEY HIBP_ENABLED BA_BACKUP_CHECK_ENABLED RELEASE_GIT_REF \
+        NICKNAME_HMAC_KEY HIBP_ENABLED BROWSER_AUTOTEST_ENABLED \
+        PUBLISH_REQUIRE_BROWSER_AUTOTEST BA_BACKUP_CHECK_ENABLED RELEASE_GIT_REF \
         UV_VERSION PYTHON_IMAGE NODE_IMAGE
 
     local name
@@ -248,7 +270,8 @@ validate_release_env() {
         DATABASE_URL REDIS_CACHE_URL REDIS_BROKER_URL CELERY_BROKER_URL \
         REDIS_THROTTLE_URL CELERY_ZIP_BROKER_URL EMAIL_HOST EMAIL_PORT \
         EMAIL_USE_TLS DEFAULT_FROM_EMAIL TERMS_VERSION PRIVACY_VERSION \
-        NICKNAME_HMAC_KEY HIBP_ENABLED BA_BACKUP_CHECK_ENABLED RELEASE_GIT_REF \
+        NICKNAME_HMAC_KEY HIBP_ENABLED BROWSER_AUTOTEST_ENABLED \
+        PUBLISH_REQUIRE_BROWSER_AUTOTEST BA_BACKUP_CHECK_ENABLED RELEASE_GIT_REF \
         UV_VERSION PYTHON_IMAGE NODE_IMAGE; do
         reject_placeholder "$name"
     done
@@ -373,6 +396,7 @@ PY
         die "SENTRY_DSN must use https:// when set"
     fi
 
+    validate_browser_publish_contract
     validate_backup_contract
 }
 
@@ -425,6 +449,7 @@ PY
     if [[ ! "$UV_VERSION" =~ ^[0-9]+\.[0-9]+ ]]; then
         die "UV_VERSION must be a concrete version"
     fi
+    validate_browser_publish_contract
     validate_backup_contract
 }
 

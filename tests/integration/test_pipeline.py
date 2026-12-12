@@ -1044,7 +1044,47 @@ def test_import_persists_browser_autotest_report(
 
 
 @pytest.mark.django_db
-@override_settings(BROWSER_AUTOTEST_ENABLED=True)
+@override_settings(BROWSER_AUTOTEST_ENABLED=True, PUBLISH_REQUIRE_BROWSER_AUTOTEST=True)
+def test_full_browser_autotest_flow_publishes_exact_candidate(
+    pipeline_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.pipeline.services import importer
+
+    def browser_result(**kwargs: object) -> SimpleNamespace:
+        runtime_hash = str(kwargs["runtime_hash"])
+        checks = [
+            {"name": "portal_page", "passed": True, "detail": "status=200"},
+            {"name": "sdk_handshake", "passed": True, "detail": "ba:hello received"},
+            {"name": "page_errors", "passed": True, "detail": "0 page error(s)"},
+        ]
+        return SimpleNamespace(
+            passed=True,
+            report={
+                "passed": True,
+                "kind": "browser",
+                "playwright": True,
+                "generated_at": timezone.now().isoformat(),
+                "runtime_hash": runtime_hash,
+                "checks": checks,
+                "errors": [],
+            },
+        )
+
+    monkeypatch.setattr(importer, "run_browser_autotest", browser_result)
+
+    result = _run(pipeline_env, _package())
+    assert result.status == "created" and result.game is not None and result.version is not None
+    _mark_reviewed(result.version)
+
+    published = publish_version(result.game, result.version)
+
+    assert published.ok, published.reason
+    result.game.refresh_from_db()
+    assert result.game.current_version_id == result.version.id
+
+
+@pytest.mark.django_db
+@override_settings(BROWSER_AUTOTEST_ENABLED=True, PUBLISH_REQUIRE_BROWSER_AUTOTEST=True)
 def test_import_with_failed_browser_report_is_not_publishable(
     pipeline_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1125,14 +1165,16 @@ def test_publish_blocks_without_green_autotest(pipeline_env: Path) -> None:
     assert game.current_version_id is None
 
 
-def test_autotest_gate_requires_playwright_when_configured() -> None:
+def test_autotest_gate_requires_complete_playwright_proof_when_configured() -> None:
     static = SimpleNamespace(e2e_report={"passed": True, "kind": "static", "playwright": False})
-    browser = SimpleNamespace(e2e_report={"passed": True, "playwright": True})
+    # A bare positive flag is not enough: the full browser report is covered
+    # by tests/integration/test_browser_publish_gate.py.
+    bare = SimpleNamespace(e2e_report={"passed": True, "playwright": True})
     failed = SimpleNamespace(e2e_report={"passed": False, "playwright": True})
 
     with override_settings(PUBLISH_REQUIRE_BROWSER_AUTOTEST=True):
         assert autotest_passed(static) is False
-        assert autotest_passed(browser) is True
+        assert autotest_passed(bare) is False
         assert autotest_passed(failed) is False
     with override_settings(PUBLISH_REQUIRE_BROWSER_AUTOTEST=False):
         assert autotest_passed(static) is True

@@ -556,6 +556,13 @@ ZIP_IMPORT_POLL_INTERVAL_SECONDS = env_float("ZIP_IMPORT_POLL_INTERVAL_SECONDS",
 PUBLISH_REQUIRE_BROWSER_AUTOTEST = env_bool("PUBLISH_REQUIRE_BROWSER_AUTOTEST", False)
 BROWSER_AUTOTEST_ENABLED = env_bool("BROWSER_AUTOTEST_ENABLED", False)
 BROWSER_AUTOTEST_TIMEOUT_SECONDS = env_int("BROWSER_AUTOTEST_TIMEOUT_SECONDS", 30)
+# A browser report is bound to an immutable runtime hash. The age limit adds a
+# second, independent stale-evidence guard: republishing an old candidate after
+# a long pause requires a fresh browser run instead of silently reusing an old
+# report. Seven days is deliberately generous for normal review workflows.
+BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS = env_int(
+    "BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS", 7 * 24 * 60 * 60
+)
 BROWSER_AUTOTEST_RESOLVER = env("BROWSER_AUTOTEST_RESOLVER", "")
 BROWSER_AUTOTEST_HEADLESS = env_bool("BROWSER_AUTOTEST_HEADLESS", True)
 # The browser runs in a dedicated secretless service; the web process only

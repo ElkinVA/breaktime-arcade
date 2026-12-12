@@ -16,9 +16,10 @@ card cannot be applied to a newer game state.
 
 from __future__ import annotations
 
+import re
 import shutil
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -191,7 +192,104 @@ def _validation_blockers(version: GameVersion) -> int:
     return 0 if report.get("ok", True) else 1
 
 
-def autotest_passed(version: GameVersion, *, require_browser: bool | None = None) -> bool:
+_RUNTIME_HASH_RE = re.compile(r"^[0-9a-f]{64}$")
+_REQUIRED_BROWSER_CHECKS = frozenset({"portal_page", "sdk_handshake", "page_errors"})
+_REPORT_FUTURE_SKEW = timedelta(minutes=5)
+_DEFAULT_REPORT_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
+
+
+def _report_generated_at(value: object) -> datetime | None:
+    """Parse an ISO-8601 timestamp from immutable autotest evidence."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(UTC)
+
+
+def _checks_green(value: object, *, required: frozenset[str]) -> bool:
+    """True only for a non-empty check list where every check passed."""
+    if not isinstance(value, list) or not value:
+        return False
+    names: set[str] = set()
+    for item in value:
+        if not isinstance(item, dict) or item.get("passed") is not True:
+            return False
+        name = item.get("name")
+        if isinstance(name, str):
+            names.add(name)
+    return required <= names
+
+
+def _browser_proof_valid(version: GameVersion, report: dict[str, Any], *, now: datetime) -> bool:
+    """Validate that the report is fresh, complete and bound to this version.
+
+    The report is immutable import evidence, but the publish gate still treats
+    it as untrusted input: a bare ``{"passed": true}`` or a report for another
+    runtime hash must never unlock production publication. Both the merged
+    top level and the nested browser provenance have to agree on the exact
+    runtime hash and the required SDK checks.
+    """
+    runtime_hash = str(getattr(version, "runtime_hash", "") or "")
+    if not _RUNTIME_HASH_RE.fullmatch(runtime_hash):
+        return False
+    if report.get("runtime_hash") != runtime_hash:
+        return False
+    if report.get("kind") != "browser" or report.get("playwright") is not True:
+        return False
+    if report.get("passed") is not True or report.get("errors"):
+        return False
+    if not _checks_green(report.get("checks"), required=_REQUIRED_BROWSER_CHECKS):
+        return False
+
+    static = report.get("static")
+    if (
+        not isinstance(static, dict)
+        or static.get("passed") is not True
+        or static.get("kind") != "static"
+        or not _checks_green(static.get("checks"), required=frozenset())
+    ):
+        return False
+
+    browser = report.get("browser")
+    if (
+        not isinstance(browser, dict)
+        or browser.get("passed") is not True
+        or browser.get("kind") != "browser"
+        or browser.get("playwright") is not True
+        or browser.get("runtime_hash") != runtime_hash
+        or browser.get("errors")
+        or not _checks_green(browser.get("checks"), required=_REQUIRED_BROWSER_CHECKS)
+    ):
+        return False
+
+    generated_at = _report_generated_at(report.get("generated_at"))
+    if generated_at is None or generated_at != _report_generated_at(browser.get("generated_at")):
+        return False
+    if generated_at > now + _REPORT_FUTURE_SKEW:
+        return False
+    max_age = int(
+        getattr(
+            settings,
+            "BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS",
+            _DEFAULT_REPORT_MAX_AGE_SECONDS,
+        )
+    )
+    if max_age <= 0:
+        return False
+    return generated_at >= now - timedelta(seconds=max_age)
+
+
+def autotest_passed(
+    version: GameVersion,
+    *,
+    require_browser: bool | None = None,
+    now: datetime | None = None,
+) -> bool:
     """Static checks always count; browser proof is required where configured.
 
     ``version.e2e_report`` is produced by the import pipeline. When the
@@ -200,14 +298,16 @@ def autotest_passed(version: GameVersion, *, require_browser: bool | None = None
     Rollback passes ``require_browser=False``: the target already passed the
     historical publish gate and must stay available for incident recovery.
     """
-    report = version.e2e_report or {}
-    if report.get("passed") is not True:
+    report = version.e2e_report
+    if not isinstance(report, dict) or report.get("passed") is not True:
         return False
     if require_browser is None:
         require_browser = bool(getattr(settings, "PUBLISH_REQUIRE_BROWSER_AUTOTEST", False))
     if not require_browser:
         return True
-    return report.get("playwright") is True
+    current = now or datetime.now(UTC)
+    current = current.replace(tzinfo=UTC) if current.tzinfo is None else current.astimezone(UTC)
+    return _browser_proof_valid(version, report, now=current)
 
 
 def manual_review_complete(version: GameVersion) -> bool:
@@ -387,7 +487,7 @@ def publish_version(
                 return PublishResult(
                     ok=False, reason="V_VALIDATION_BLOCKED", game=locked, version=current
                 )
-            if not autotest_passed(current):
+            if not autotest_passed(current, now=now):
                 return PublishResult(
                     ok=False, reason="V_AUTOTEST_FAILED", game=locked, version=current
                 )

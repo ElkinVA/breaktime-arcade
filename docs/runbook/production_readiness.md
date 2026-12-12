@@ -1,0 +1,328 @@
+# Production readiness checklist и обязательные переменные
+
+Дата: 2026-12-12. Исходный commit для проверки: `8f1d7aa6e197ca59b79e31056087bcb32e02069f`.
+Статус: **не Production Ready**. Production не разворачивался, DNS/TLS/public
+80/443 не открывались. Документ фиксирует технические ворота, которые нужно
+закрыть до публичного запуска, и не заменяет продуктовую/юридическую приёмку
+владельца.
+
+## 1. Источники истины
+
+- `.env.production.example` — полный шаблон окружения без значений.
+- `infra/scripts/production_lib.sh` — фактические preflight-проверки release и
+  rollback (обязательность, форматы, длины, digest-пины).
+- `compose.prod.yml` — production overlay, изоляция сетей, digest-пины db/nginx,
+  secretless browser-autotest.
+- `config/settings/prod.py` — production-настройки Django.
+- `infra/nginx/prod.conf.j2` — публичный Nginx, runtime gate, CSP/HSTS.
+- `docs/runbook/backup.md`, `docs/runbook/restore.md`, `docs/runbook/rollback.md`.
+- `docs/runbook/production_backup_offsite.md` — off-site backup/restore drill.
+
+При конфликте: ТЗ и код > этот чек-лист. Значения переменных здесь не
+приводятся; секреты нельзя хранить в Git, отчётах, логах или командной строке.
+
+## 2. Go/no-go checklist
+
+Отмечать только после фактической проверки на целевом окружении.
+
+### 2.1. Владелец и внешние ресурсы
+
+- [ ] Владелец письменно разрешил публичный запуск и дал продуктовую приёмку.
+- [ ] Проверены права на каждую опубликованную игру и её лицензии.
+- [ ] Подтверждены `skipster.games` и игровой домен; DNS ещё не менялся.
+- [ ] Есть CA-issued TLS для портала и wildcard/игровых хостов, срок действия
+      и цепочка проверены; private key без passphrase, mode `0600`.
+- [ ] Владелец выбрал production SMTP и подтвердил deliverability/SPF/DKIM/DMARC.
+- [ ] Владелец выбрал off-site backup провайдера/регион/учётные данные и
+      подтвердил retention/RPO/RTO.
+- [ ] Владелец разрешил официальные npm/Playwright источники либо письменно
+      утвердил зеркало и его provenance.
+- [ ] Владелец принял решение о production browser publish gate и проверил его
+      на изолированном контуре (не на рабочем staging).
+
+### 2.2. Хост, сети, TLS
+
+- [ ] Ресурсы хоста проверены под production-нагрузку; нет риска OOM при
+      одновременных web/worker/beat/zip-worker/browser-autotest/backup.
+- [ ] `PROD_BIND_IP` — реальный IPv4 интерфейса; public 80/443 ещё не открыты.
+- [ ] `PROXY_SUBNET` — свободная private-сеть (network address, host bits zero);
+      `TRUSTED_PROXY_IPS` совпадает с ней.
+- [ ] Nginx не опубликован на internal/DB/Redis сети; БД и Redis не имеют
+      публичных портов.
+- [ ] `TLS_CERT_DIR` читается non-root nginx (UID 101, supplemental group 10002).
+- [ ] Проверены `ssl -t`, реальные listener'ы и healthcheck `nc -z` (AD-001).
+
+### 2.3. Django и безопасность
+
+- [ ] `DEBUG=False`, `DJANGO_SETTINGS_MODULE=config.settings.prod`.
+- [ ] `ALLOWED_HOSTS` содержит портал, `web`, `127.0.0.1` и игровой домен.
+- [ ] `CSRF_TRUSTED_ORIGINS` содержит точный `PORTAL_ORIGIN`.
+- [ ] `SECURE_SSL_REDIRECT`, secure/HttpOnly/SameSite cookies, HSTS 2 года,
+      `SECURE_PROXY_SSL_HEADER` и CSP проверены на реальном HTTPS.
+- [ ] `LEGAL_ENFORCE_APPROVED_VERSIONS=True`; `TERMS_VERSION`/`PRIVACY_VERSION`
+      не `draft` и соответствуют опубликованным документам.
+- [ ] `HIBP_ENABLED=True`; поведение при недоступности HIBP fail-closed.
+- [ ] Публичные endpoints явно `AllowAny`, остальные — deny-by-default.
+- [ ] CSRF, throttling, CSP, origin validation и permissions не ослаблены.
+
+### 2.4. Данные и зависимости
+
+- [ ] PostgreSQL 18 — отдельный production volume; миграции проверены
+      `makemigrations --check --dry-run`, `showmigrations --plan`, `migrate --plan`.
+- [ ] Redis cache (allkeys-lru), broker (noeviction+AOF), throttle и zip broker
+      раздельны; URL указывают на разные instance.
+- [ ] Backups создаются, читаются, шифруются и проверяются restore drill.
+- [ ] Production backup contract не считается выполненным только по env-флагам:
+      на commit `8f1d7aa` `run_full_backup()` делает локальный `pg_dump`, а
+      encryption/upload в коде отсутствуют (см. §7).
+- [ ] `python manage.py check`, `ruff`, `mypy`, targeted tests и CI зелёные
+      на точном release SHA.
+
+### 2.5. Игровой runtime и публикация
+
+- [ ] `auth_request` gate включён; опубликован только текущий version hash;
+      candidate/draft/hidden/archived и чужой hash недоступны.
+- [ ] Internal header `X-Internal-Runtime-Gate` и forwarded headers не
+      позволяют обойти gate; host привязан к `GAMES_DOMAIN`.
+- [ ] Runtime gate fail-closed при недоступности БД/Redis; свойство должен
+      подтвердить изолированный e2e-тест
+      `tests/e2e/test_production_runtime_gate_e2e.py` (в этом пакете он не
+      запускался, его выполняет CI/e2e-прогон).
+- [ ] Production browser gate: `BROWSER_AUTOTEST_ENABLED=True`,
+      `PUBLISH_REQUIRE_BROWSER_AUTOTEST=True`, browser service доступен, TLS
+      проверяется, отчёт привязан к точному `runtime_hash` и свежий.
+- [ ] CRM manual publish path не имеет `force`; rollback использует
+      `require_browser=False` только для ранее опубликованной версии.
+
+### 2.6. Эксплуатация
+
+- [ ] Release выполняется из чистого Git worktree через `release.sh`; `IMAGE_TAG`
+      имеет вид `sha-<full-sha>`, не `latest`.
+- [ ] Rollback — application-only, без изменения volumes/БД, проверен на
+      предыдущем image digest.
+- [ ] `/healthz` и `/readyz` проверяют реальные зависимости; алерты настроены.
+- [ ] Логи не содержат секретов, токенов, hash'ей runtime и query-параметров.
+- [ ] Backup/monitoring/Sentry (если включён) не отправляют PII и секреты.
+- [ ] Проведена независимая security/code review финального diff.
+
+## 3. Staging vs production
+
+| Область | Staging | Production |
+|---|---|---|
+| Settings | `config.settings.staging` (imports prod) | `config.settings.prod` |
+| DEBUG | `False` | `False` |
+| Legal gate | `LEGAL_ENFORCE_APPROVED_VERSIONS=False` (draft preview) | `True`, fail-closed |
+| Индексация | `BA_NOINDEX=True`, `X-Robots-Tag: noindex` | публичная индексация по SEO-политике |
+| TLS | mkcert/self-signed, loopback/allowlist | CA-issued, public 80/443 |
+| Доступ | Basic Auth на портале + IP allowlist; игровой origin без Basic Auth | публичный портал и игровые origin |
+| Email | Mailpit sandbox | production SMTP + TLS |
+| Browser gate | по умолчанию `False/False` (portal Basic Auth мешает harness) | по умолчанию `True/True` |
+| Backup | локальный dump, retention 14 дней | encryption + off-site + restore verification обязательны по env-контракту, но реализация на целевом SHA отсутствует |
+| HSTS | выключен/короткий | 63 072 000 секунд, includeSubDomains/preload |
+| Игровой домен | `games.staging.test`, loopback/allowlist | `GAMES_DOMAIN`, wildcard TLS |
+| Наблюдаемость | Sentry staging, Mailpit | Sentry production (optional), SMTP/S3 alerts |
+| Секреты | отдельные staging-секреты | отдельные production-секреты, другой secret store |
+
+Staging нельзя считать доказательством production browser gate: текущий
+staging включает Basic Auth на портале, а harness не имеет этих credentials.
+Проверка обоих флагов должна выполняться в отдельном изолированном контуре
+(синтетические игры/аккаунты), не переключением рабочего staging.
+
+## 4. Обязательные переменные: ядро, домены, TLS
+
+`Обяз.` — требуется `production_lib.sh` для release. `Owner` — требуется
+решение/внешний ресурс владельца, а не просто генерация оператором.
+
+| Переменная | Назначение | Обяз. | Безопасное создание/хранение | Staging | Owner |
+|---|---|---|---|---|---|
+| `DJANGO_SETTINGS_MODULE` | production settings | да | ровно `config.settings.prod` | `config.settings.staging` | нет |
+| `DEBUG` | debug mode | да | ровно `False` | `False` | нет |
+| `DJANGO_SECRET_KEY` | Django signing | да | ≥50 символов, `secrets.token_urlsafe(64)`, secret store | отдельный | нет |
+| `DJANGO_ALLOWED_HOSTS` | Host allowlist | да | портал, `web`, `127.0.0.1`; без wildcard | свой | нет |
+| `ADMIN_URL_PREFIX` | CRM path | да | случайный hex, не `crm/` | свой | нет |
+| `PORTAL_ORIGIN` | canonical portal origin | да | `https://<PROD_DOMAIN>[:port]`, без slash | staging origin | да (домен) |
+| `PROD_DOMAIN` | portal domain | да | lowercase FQDN, не `.test/.local` | staging domain | да |
+| `GAMES_DOMAIN` | game origin suffix | да | lowercase FQDN, отличается от `PROD_DOMAIN` | staging games domain | да |
+| `BA_GAMES_FRAME_SRC` | CSP frame-src | да | `https://*.<GAMES_DOMAIN>[:port]` | staging | да (домен) |
+| `CSRF_TRUSTED_ORIGINS` | CSRF allowlist | да | содержит точный `PORTAL_ORIGIN` | staging | нет |
+| `PROXY_SUBNET` | internal nginx→web network | да | свободная private IPv4 CIDR, network address | отдельная | нет |
+| `TRUSTED_PROXY_IPS` | trusted proxy chain | да | равно `PROXY_SUBNET` для direct-nginx | отдельная | нет |
+| `PROD_BIND_IP` | public listener IP | да | IPv4 интерфейса; не `0.0.0.0` без необходимости | loopback | да (инфра) |
+| `PROD_HTTP_PORT` | public HTTP | да | 80, если владелец разрешил redirect | 18444/loopback | да |
+| `PROD_HTTPS_PORT` | public HTTPS | да | 443, если владелец разрешил | 18444 | да |
+| `TLS_CERT_DIR` | host cert directory | да | absolute path, вне Git, mode ограничен | mkcert | да (TLS) |
+| `SSL_CERT` / `SSL_KEY` | portal cert/key | да | под `/etc/nginx/certs/`, CA-issued, key без passphrase | mkcert | да |
+| `GAMES_SSL_CERT` / `GAMES_SSL_KEY` | games cert/key | да | wildcard/точные SAN, отдельный key | mkcert | да |
+
+## 5. Обязательные переменные: данные, email, legal, secrets
+
+| Переменная | Назначение | Обяз. | Безопасное создание/хранение | Staging | Owner |
+|---|---|---|---|---|---|
+| `POSTGRES_DB` | database name | да | `breaktime`/аналогично, без секрета | `ba_staging` | нет |
+| `POSTGRES_USER` | DB user | да | отдельный production user | `ba` | нет |
+| `POSTGRES_PASSWORD` | DB password | да | ≥16 символов, random, secret store | отдельный | нет |
+| `DATABASE_URL` | app DB DSN | да | `postgres://...`, password URL-encoded | свой | нет |
+| `REDIS_CACHE_URL` | cache Redis | да | `redis://redis-cache:6379/1`, internal only | свой | нет |
+| `REDIS_BROKER_URL` | Celery broker | да | `redis://redis-broker:6379/2`, noeviction+AOF | свой | нет |
+| `CELERY_BROKER_URL` | Celery broker alias | да | совпадает с broker | свой | нет |
+| `REDIS_THROTTLE_URL` | throttle Redis | да | отдельный instance | свой | нет |
+| `CELERY_ZIP_BROKER_URL` | zip broker | да | `redis://redis-zip:6379/0` | свой | нет |
+| `EMAIL_HOST` | SMTP host | да | FQDN провайдера, TLS | `mailpit` | да (SMTP) |
+| `EMAIL_PORT` | SMTP port | да | 587/465 по провайдеру | 1025 | да |
+| `EMAIL_USER` | SMTP user | условно | если провайдер требует; secret store | пусто | да |
+| `EMAIL_PASSWORD` | SMTP password | условно | если `EMAIL_USER` задан; secret store | пусто | да |
+| `EMAIL_USE_TLS` | SMTP TLS | да | `True` для production | `False` (Mailpit) | нет |
+| `DEFAULT_FROM_EMAIL` | From address | да | `no-reply@<portal-domain>` | staging | да (домен) |
+| `TERMS_VERSION` | published terms label | да | реальная опубликованная версия, не `draft` | draft допустим | да (legal) |
+| `PRIVACY_VERSION` | published privacy label | да | реальная опубликованная версия, не `draft` | draft допустим | да (legal) |
+| `NICKNAME_HMAC_KEY` | nickname HMAC | да | ≥32 символов, random, secret store | отдельный | нет |
+| `HIBP_ENABLED` | breach check | да | `True`; fail-closed при сбое | `True` | да (политика) |
+| `BA_BACKUP_CHECK_ENABLED` | readiness backup check | да | явно `True` в production | `True` | нет |
+| `LEGAL_TERMS_URL` / `LEGAL_PRIVACY_URL` | legal links | нет | относительные пути по умолчанию | свои | да (legal) |
+| `TOTP_ISSUER` | TOTP issuer label | нет | отображаемое имя, не секрет | staging | нет |
+
+## 6. Backup contract и off-site
+
+| Переменная | Назначение | Обяз. | Безопасное создание/хранение | Staging | Owner |
+|---|---|---|---|---|---|
+| `BACKUP_ENCRYPTION_REQUIRED` | fail-closed encryption | да, `True` | plain flag; сама реализация — blocker | локально | нет |
+| `BACKUP_UPLOAD_REQUIRED` | off-site upload | да, `True` | plain flag; сама реализация — blocker | нет | да (провайдер) |
+| `BACKUP_REQUIRE_RESTORE_VERIFICATION` | restore proof | да, `True` | plain flag | нет | нет |
+| `BACKUP_TARGET_URI` | `s3://bucket/prefix` | да | credential-free URI; без query/userinfo | нет | да |
+| `BACKUP_PASSPHRASE` | inline encryption key | один из двух | 16..1024 символов, secret store, не в argv | генерируется | да (хранение) |
+| `BACKUP_PASSPHRASE_FILE` | container passphrase path | один из двух | ровно `/run/backup-secret/backup_passphrase` | нет | нет |
+| `BACKUP_PASSPHRASE_HOST_FILE` | host passphrase file | при file mode | absolute path, regular file, mode `0600`, не symlink | нет | да |
+| `BACKUP_KEY_ID` | key rotation label | нет | `v1`, `v2`, …; связывать с key store | `v1` | нет |
+| `BACKUP_COMMAND_TIMEOUT_SECONDS` | command timeout | нет | 3600 по умолчанию | свой | нет |
+| `BACKUP_RETENTION_DAYS` | local rotation | нет | 30 production, 14 staging | 14 | да (политика) |
+| `BA_BACKUP_STALE_HOURS` | readiness alert | нет | 48 по умолчанию | 48 | нет |
+| `S3_ENDPOINT` | S3-compatible endpoint | нет | только `https://` | нет | да |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | static S3 creds | условно | оба или ни одного; secret store; least privilege | нет | да |
+| `S3_REGION`, `S3_BUCKET` | S3 location | нет | не секрет; bucket versioning/object lock | нет | да |
+
+**Важно:** на commit `8f1d7aa` `run_full_backup()` (`apps/crm/services/backup.py`)
+делает только локальный `pg_dump`; полей `remote_uri`/encryption/upload в
+реализации нет, хотя `production_lib.sh` требует эти флаги. Это blocker для
+production backup contract, а не «настроено». Варианты: реализовать
+encryption+upload в отдельном пакете либо выполнять проверенный внешний
+wrapper; в обоих случаях нужен restore drill и owner approval.
+
+## 7. Build, supply chain, browser gate
+
+| Переменная | Назначение | Обяз. | Безопасное создание/хранение | Staging | Owner |
+|---|---|---|---|---|---|
+| `RELEASE_GIT_REF` | clean release ref | да | `main`, `release/*` или tag; HEAD совпадает | не production | нет |
+| `UV_VERSION` | uv pin | да | конкретная версия, не floating | свой | нет |
+| `PYTHON_IMAGE` | Python base | да | `image@sha256:<digest>`, не `latest` | может быть tag | да (digest) |
+| `NODE_IMAGE` | Node base | да | `image@sha256:<digest>`, не `latest` | может быть tag | да (digest) |
+| `IMAGE_TAG` | release image | да (release.sh) | `sha-<full-git-sha>`, не `latest` | `staging` | нет |
+| `PUBLISH_REQUIRE_BROWSER_AUTOTEST` | publish gate | да, `True` | plain flag; production default True | `False` сейчас | да (gate) |
+| `BROWSER_AUTOTEST_ENABLED` | run browser test | да, `True` | plain flag; production default True | `False` сейчас | да |
+| `BROWSER_AUTOTEST_URL` | browser service | нет | default `http://browser-autotest:8100/run` | compose default | нет |
+| `BROWSER_AUTOTEST_TIMEOUT_SECONDS` | run deadline | нет | 30 по умолчанию, ≤ web timeout | свой | нет |
+| `BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS` | stale evidence | нет | 7 дней по умолчанию (604800) | свой | да (политика) |
+| `BROWSER_AUTOTEST_INSECURE_TLS` | allow self-signed | нет; если задана — `False` | preflight отклоняет `true` в production | `true` в dev | нет |
+| `BROWSER_AUTOTEST_RESOLVER` | test DNS | нет | `nginx` в compose | `nginx` | нет |
+| `SENTRY_DSN` / `SENTRY_ENV` | error reporting | нет | HTTPS DSN; без PII (`send_default_pii=False`) | staging | да |
+| `CDN_BASE_URL` | media CDN | нет | только HTTPS, если задан | пусто | да |
+| `DB_POOL_ENABLED` / `DB_POOL_MIN` / `DB_POOL_MAX` | DB pool | нет | 2/8 по умолчанию; согласовать с нагрузкой | свой | нет |
+
+Browser gate на production по умолчанию включён в `config/settings/prod.py`.
+Публикация требует: `passed=True`, `kind=browser`, `playwright=True`, точный
+`runtime_hash`, полный набор `portal_page/sdk_handshake/page_errors`, вложенные
+`static` и `browser` с тем же hash, свежий `generated_at` и отсутствие errors.
+Stale (по умолчанию >7 дней), future/invalid timestamp, отчёт другого hash,
+неполный или failed отчёт отклоняются как `V_AUTOTEST_FAILED`.
+
+`generated_at` формирует browser-autotest service. Если его часы опережают
+web-узел более чем на 5 минут, публикации будут fail-closed; это не обход, а
+простой. Нужен NTP/clock-skew alert на browser-контейнере и web-узле.
+
+Supply chain на целевом SHA:
+
+- Python: `uv sync --frozen` + `uv.lock`; `UV_VERSION` обязателен и проверяется.
+- npm: `package-lock.json` с `registry.npmjs.org` и `integrity`; Dockerfile
+  использует `npm ci` (исправлено в этом пакете), а не floating `npm install`.
+- Base images: db/nginx/redis pin'ятся digest'ами; Python/Node digest обязателен
+  в production preflight.
+- Playwright: Python package из `uv.lock`; Chromium ставится на build из
+  официального Playwright CDN. Нужен allowlist CDN и проверка версии; зеркало
+  допустимо только с письменным approval и зафиксированным provenance.
+- `Dockerfile.vps`/`compose.vps*.yml` — server-local overlays вне Git; содержат
+  зеркала (`registry.npmmirror.com`) как обходной путь. В production их нельзя
+  использовать без проверки/approval; tracked Dockerfile остаётся эталоном.
+- `.dockerignore` исключает `.env*`, `certs/`, `creds/`, бэкапы, отчёты, `.git`
+  и тесты; build context не должен содержать секретов.
+
+## 8. Runtime gate: измерения staging и обязательная e2e-проверка
+
+Измерено на staging, который работает на commit `8f1d7aa`, через
+`auth_request` + Nginx + Django. Новый host-bound код из этого diff на staging
+не разворачивался; измерение относится к текущей gate-реализации, а новая
+строковая проверка не меняет порядок latency.
+
+- 200 последовательных запросов существующего asset: p50 ≈ 6.0 ms,
+  p95 ≈ 8.5 ms, p99 ≈ 11.9 ms.
+- 100 уникальных вложенных asset: p50 ≈ 5.9 ms, p95 ≈ 7.4 ms, p99 ≈ 10.7 ms
+  (404 на отсутствующих файлах, gate всё равно выполняется).
+- 8 параллельных клиентов × 50 запросов: p50 ≈ 21.5 ms, p95 ≈ 68.7 ms,
+  p99 ≈ 76.8 ms.
+- 50 повторов одного asset: каждый запрос дал отдельный gate 204; approval
+  cache отсутствует. Счётчик gate-запросов вырос ровно на 771 при 771
+  запросе, то есть один gate на asset.
+- Redis не участвует в gate. E2E-тест
+  `tests/e2e/test_production_runtime_gate_e2e.py` останавливает Redis и
+  PostgreSQL и требует fail-closed; в этом пакете он не запускался, результат
+  должен быть получен в CI/e2e и приложен к релизу.
+- Кэширование не включено: безопасная инвалидация при publish/unpublish/
+  rollback/rights изменениях не доказана. Оставляем fail-closed и измеренную
+  capacity; кэш — отдельное решение после нагрузочного теста.
+
+## 9. Backup/restore: факты и решение владельца
+
+Локальный backup staging: `ba-20261212T061554Z.dump`, 324 220 B,
+SHA-256 `c28f42f5c25be16a1d636026bd7ab166a7e01a553caf0aac475e759db7cbac16`,
+`pg_restore -l` — 560 строк. Реальный restore в отдельную
+`ba_restore_gate_20261212` прошёл; проверены `django_migrations` (97),
+`accounts_user` (9), `catalog_game` (7), `catalog_game_version` (9),
+`catalog_game_translation` (12), `gameplay_session` (34),
+`gameplay_result` (3), `gameplay_leaderboard_entry` (1),
+`crm_backup_run` (3), published games (3). Временная БД удалена; staging БД
+не изменялась.
+
+Оценка хранения (консервативно, dump ≈ 2–5% размера БД):
+
+| Размер БД | Один dump | 30 daily | 90 daily | 30 daily + 12 monthly |
+|---|---:|---:|---:|---:|
+| 10 GB | 0.3–0.5 GB | 9–15 GB | 27–45 GB | 12–21 GB |
+| 50 GB | 1.5–2.5 GB | 45–75 GB | 135–225 GB | 60–105 GB |
+| 200 GB | 6–10 GB | 180–300 GB | 540–900 GB | 240–420 GB |
+
+Рекомендуемый минимум: 30 daily + 12 monthly, versioning + object lock,
+отдельный регион/аккаунт, client-side encryption. RPO 24 часа; если нужен
+RPO <24 часов, требуется WAL/PITR — отдельный проект.
+
+Off-site target minimum: S3-compatible HTTPS, versioning, object lock/immutable
+retention, lifecycle, MFA delete, least-privilege access key, separate
+credential store, quarterly restore drill with checksum and app-level smoke.
+Ключ шифрования хранится отдельно от backup; passphrase file mode `0600`;
+ротация по `BACKUP_KEY_ID`; restore сначала в temp DB, затем проверка
+структуры/количеств и только потом согласованное восстановление.
+
+## 10. Остаточные blockers
+
+1. Off-site encryption/upload не реализованы на целевом SHA (см. §6).
+2. Production browser gate не проверялся на production-топологии; staging
+   flags намеренно `False`.
+3. Production SMTP/DNS/TLS/owner credentials не предоставлены.
+4. SSH key hygiene и cloud-init `NOPASSWD` — owner decision/ops.
+5. Официальные npm/Playwright источники либо approved mirrors.
+6. Независимая security review финального diff и CI на точном SHA.
+7. Продуктовая/юридическая приёмка и права на игры — только владелец.
+
+## 11. Следующий шаг
+
+После получения owner-решений: заполнить `.env.production` из secret store,
+выполнить `release.sh` на чистом release SHA в отдельном production compose
+project, проверить `/healthz`/`/readyz`, runtime gate, browser gate, backup
+upload/restore и rollback. До этого статус — **не Production Ready**.

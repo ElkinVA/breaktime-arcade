@@ -205,6 +205,27 @@ def test_merge_redacts_runtime_capability_from_path_and_query() -> None:
     assert "/draft-runtime/REDACTED/index.html" in json.dumps(draft)
 
 
+def test_merge_redacts_runtime_capability_from_error_fields() -> None:
+    candidate_id = "01a23a76-9b43-7eb3-85ae-f62c8f7d973b"
+    token = "signed-secret-token"
+    merged = merge_autotest_reports(
+        {"passed": True, "checks": []},
+        {
+            "passed": False,
+            "attempted": True,
+            "error": (
+                f"Timeout on https://preview.games.test/candidate-runtime/"
+                f"{candidate_id}/{token}/index.html?token={token}"
+            ),
+            "errors": [f"page error at /draft-runtime/{token}/index.html?token={token}"],
+            "checks": [],
+        },
+    )
+    serialized = json.dumps(merged)
+    assert token not in serialized
+    assert "REDACTED" in serialized
+
+
 def test_client_parses_service_report(monkeypatch: pytest.MonkeyPatch, settings: Any) -> None:
     settings.BROWSER_AUTOTEST_URL = "http://browser-autotest:8100/run"
     body = {
