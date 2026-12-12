@@ -317,9 +317,7 @@ class S3BackupTarget:
         local_sha = _sha256_file(path)
         local_size = path.stat().st_size
         try:
-            max_single_put = int(
-                getattr(settings, "S3_MAX_SINGLE_PUT_BYTES", MAX_SINGLE_PUT_BYTES)
-            )
+            max_single_put = int(getattr(settings, "S3_MAX_SINGLE_PUT_BYTES", MAX_SINGLE_PUT_BYTES))
         except (TypeError, ValueError) as exc:
             raise BackupRemoteError("S3_MAX_SINGLE_PUT_BYTES должен быть целым числом") from exc
         if max_single_put <= 0 or max_single_put > MAX_SINGLE_PUT_BYTES:
@@ -359,9 +357,7 @@ class S3BackupTarget:
                     retry_code = _error_code(retry_exc)
                     if retry_code in {"PreconditionFailed", "412"}:
                         raise BackupRemoteError("Удалённый объект уже существует") from retry_exc
-                    raise BackupRemoteError(
-                        f"Ошибка S3-загрузки: {retry_code}"
-                    ) from retry_exc
+                    raise BackupRemoteError(f"Ошибка S3-загрузки: {retry_code}") from retry_exc
             elif code in {"PreconditionFailed", "412"}:
                 raise BackupRemoteError("Удалённый объект уже существует") from exc
             else:
