@@ -95,6 +95,12 @@ class _Completed:
         self.stderr = ""
 
 
+@pytest.fixture(autouse=True)
+def _isolated_evidence_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never let runner construction write into the read-only /app tree."""
+    monkeypatch.setattr(runner_module, "EVIDENCE_ROOT", tmp_path / "evidence")
+
+
 def _runner(tmp_path: Path) -> runner_module.ClaudeRunner:
     return runner_module.ClaudeRunner(
         root=tmp_path,

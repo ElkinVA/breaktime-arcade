@@ -4,6 +4,12 @@
 WAL/PITR и внешнее хранение относятся к staging/production и пока не
 настроены.
 
+> **Production gap (commit `8f1d7aa`).** `.env.production.example` и
+> `infra/scripts/production_lib.sh` требуют encryption/upload/restore
+> verification, но `run_full_backup()` делает только локальный dump.
+> Production backup нельзя считать готовым по env-флагам. Решение и
+> требования: `docs/runbook/production_backup_offsite.md`.
+
 ## 1. Ручной бэкап
 
 ```bash

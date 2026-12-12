@@ -15,6 +15,18 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## BA-PRODUCTION-GATES-READINESS-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Подготовить технические ворота production: browser publish evidence, runtime gate host/path hardening, reproducible build и production docs |
+| Область | `apps/core/runtime_gate.py`, `apps/pipeline/services/publishing.py`, `apps/pipeline/services/browser_autotest.py`, `config/settings/base.py`, `config/settings/staging.py`, `infra/scripts/production_lib.sh`, `Dockerfile`, integration/unit tests, production runbooks; branch `security/BA-PRODUCTION-GATES-READINESS-001`, start `8f1d7aa`, code `b08b3f56bf85f4de245c16063d34fbfe77f244d6` |
+| Итоговый статус | **PARTIALLY COMPLETED — TECHNICAL GATES HARDENED; DRAFT PR/CI PENDING; NOT PRODUCTION READY** |
+| Доказательства | Targeted **230 collected / 220 passed / 10 skipped / 0 failed** (134 s); Ruff/format/mypy/check/makemigrations clean; npm ci/asset build via temporary mirror; staging backup restore into temp DB and 771/771 gate measurement; staging 11 healthy, 3 published, backups preserved |
+| Review | Code **ACCEPT** after fixes; security **ACCEPT** after fixes; residual minors documented (no cache, rollback static-evidence exception, protected env template, production topology) |
+| Остаётся | Production browser topology/e2e, off-site backup implementation, Draft PR/CI, owner DNS/TLS/SMTP/legal/SSH inputs; no production deployment |
+| Документы | `docs/runbook/production_readiness.md`, `production_build.md`, `production_backup_offsite.md`; final report in `/opt/ba-reports/BA-PRODUCTION-GATES-READINESS-001_FINAL_REPORT.md` |
+
 ## ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001
 
 | Поле | Значение |

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import BoundedSemaphore
 from typing import Any
@@ -34,6 +35,7 @@ _REQUIRED_FIELDS = (
     "games_domain",
 )
 _SLOTS = BoundedSemaphore(int(os.environ.get("BROWSER_AUTOTEST_CONCURRENCY", "1")))
+_SPKI_RE = re.compile(r"^[A-Za-z0-9+/=]+(?:,[A-Za-z0-9+/=]+)*$")
 
 
 def _text(payload: dict[str, Any], key: str, limit: int = 255) -> str:
@@ -89,6 +91,7 @@ def run_payload(
     resolver: str = "",
     insecure_tls: bool = False,
     headless: bool = True,
+    cert_spki: str = "",
 ) -> tuple[int, dict[str, Any]]:
     """Validate one request and return ``(http_status, report)``."""
     try:
@@ -120,6 +123,7 @@ def run_payload(
                 resolver=resolver,
                 headless=headless,
                 allow_insecure_tls=insecure_tls,
+                cert_spki=cert_spki,
             )
         except BrowserAutotestUnavailable as exc:
             return 503, {
@@ -192,6 +196,7 @@ class _Handler(BaseHTTPRequestHandler):
             resolver=os.environ.get("BROWSER_AUTOTEST_RESOLVER", ""),
             insecure_tls=_env_bool("BROWSER_AUTOTEST_INSECURE_TLS", False),
             headless=_env_bool("BROWSER_AUTOTEST_HEADLESS", True),
+            cert_spki=os.environ.get("BROWSER_AUTOTEST_CERT_SPKI", "").strip(),
         )
         self._send(status, report)
 
@@ -207,6 +212,9 @@ def main() -> None:
     )
     host = os.environ.get("BROWSER_AUTOTEST_BIND", "0.0.0.0")  # noqa: S104 - container-only network
     port = int(os.environ.get("BROWSER_AUTOTEST_PORT", "8100"))
+    cert_spki = os.environ.get("BROWSER_AUTOTEST_CERT_SPKI", "").strip()
+    if cert_spki and not _SPKI_RE.fullmatch(cert_spki):
+        raise SystemExit("BROWSER_AUTOTEST_CERT_SPKI is invalid")
     server = ThreadingHTTPServer((host, port), _Handler)
     server.daemon_threads = True
     server.serve_forever()

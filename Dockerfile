@@ -5,8 +5,11 @@ ARG NODE_IMAGE=node:22-bookworm-slim
 
 FROM ${NODE_IMAGE} AS assets
 WORKDIR /build
-COPY package.json ./
-RUN npm install --no-audit --no-fund
+# The lockfile is the reproducibility boundary for build-time npm packages.
+# npm ci refuses to drift from package-lock.json; plain install could silently
+# resolve a newer dependency and defeat the pinned production build.
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY static/src ./static/src
 COPY templates ./templates
 COPY apps ./apps

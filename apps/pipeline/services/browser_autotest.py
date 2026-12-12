@@ -48,6 +48,13 @@ def runtime_url(
 _build_public_runtime_url = runtime_url
 
 
+def _chromium_args(*, rules: str | None, cert_spki: str) -> list[str]:
+    args = [f"--host-resolver-rules={rules}"] if rules else []
+    if cert_spki:
+        args.append(f"--ignore-certificate-errors-spki-list={cert_spki}")
+    return args
+
+
 def _context(*, game_id: str, game_version: str) -> dict[str, Any]:
     return {
         "sessionId": str(uuid4()),
@@ -90,6 +97,7 @@ def run_browser_autotest(
     resolver: str = "",
     headless: bool = True,
     allow_insecure_tls: bool = False,
+    cert_spki: str = "",
     runtime_url: str | None = None,
 ) -> BrowserAutotestResult:
     """Load a runtime and verify the SDK handshake; never raises for a game error.
@@ -120,7 +128,9 @@ def run_browser_autotest(
     context_payload = _context(game_id=game_id, game_version=game_version)
     request_id = str(uuid4())
     rules = _resolver_rules(resolver, portal_origin=portal_origin, games_domain=games_domain)
-    args = [f"--host-resolver-rules={rules}"] if rules else []
+    # Test-only trust pin for synthetic TLS. It pins the exact public key
+    # instead of disabling certificate verification; production does not set it.
+    args = _chromium_args(rules=rules, cert_spki=cert_spki)
 
     try:
         with sync_playwright() as playwright:
@@ -238,12 +248,18 @@ def run_browser_autotest(
 
 _CANDIDATE_TOKEN_RE = re.compile(r"(/candidate-runtime/[0-9a-f-]{36}/)[^/?#]+")
 _DRAFT_TOKEN_RE = re.compile(r"(/draft-runtime/)[^/?#]+")
+_QUERY_RE = re.compile(r"\?[^\s\"']+")
+
+
+def _redact_runtime_text(value: object) -> str:
+    text = str(value or "")
+    text = _QUERY_RE.sub("?REDACTED", text)
+    text = _CANDIDATE_TOKEN_RE.sub(r"\1REDACTED", text)
+    return _DRAFT_TOKEN_RE.sub(r"\1REDACTED", text)
 
 
 def _redact_runtime_url(value: object) -> str:
-    url = str(value or "").split("?", 1)[0]
-    url = _CANDIDATE_TOKEN_RE.sub(r"\1REDACTED", url)
-    return _DRAFT_TOKEN_RE.sub(r"\1REDACTED", url)
+    return _redact_runtime_text(str(value or "").split("?", 1)[0])
 
 
 def merge_autotest_reports(static: dict[str, Any], browser: dict[str, Any]) -> dict[str, Any]:
@@ -253,6 +269,11 @@ def merge_autotest_reports(static: dict[str, Any], browser: dict[str, Any]) -> d
         # Preview/autotest URLs carry a short-lived capability in the path or
         # query; never persist it in immutable version evidence or reports.
         browser["runtime_url"] = _redact_runtime_url(browser.get("runtime_url"))
+    if "error" in browser:
+        # Playwright exception text can include the capability URL too.
+        browser["error"] = _redact_runtime_text(browser.get("error"))
+    if isinstance(browser.get("errors"), list):
+        browser["errors"] = [_redact_runtime_text(item) for item in browser["errors"]]
     raw_static = static.get("checks")
     raw_browser = browser.get("checks")
     static_checks: list[Any] = raw_static if isinstance(raw_static, list) else []

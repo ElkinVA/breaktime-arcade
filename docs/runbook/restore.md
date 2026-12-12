@@ -4,6 +4,11 @@
 полного дампа в отдельную БД. Полноценный production restore и PITR не
 реализованы.
 
+> **Production gap (commit `8f1d7aa`).** Off-site encrypted backup,
+> upload и restore из внешнего хранилища в коде отсутствуют. Restore в
+> отдельную temp DB проверяет локальный dump, но не production DR.
+> Требования и owner decision: `docs/runbook/production_backup_offsite.md`.
+
 ## 1. Проверка последнего бэкапа
 
 ```bash

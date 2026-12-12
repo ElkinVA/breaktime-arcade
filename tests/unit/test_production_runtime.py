@@ -227,6 +227,10 @@ def _valid_env(certs: Path) -> dict[str, str]:
         "LEGAL_PRIVACY_URL": "/legal/privacy/",
         "NICKNAME_HMAC_KEY": "0123456789abcdef" * 2,
         "HIBP_ENABLED": "True",
+        "BROWSER_AUTOTEST_ENABLED": "True",
+        "PUBLISH_REQUIRE_BROWSER_AUTOTEST": "True",
+        "BROWSER_AUTOTEST_INSECURE_TLS": "False",
+        "BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS": "604800",
         "BA_BACKUP_CHECK_ENABLED": "True",
         "BACKUP_ENCRYPTION_REQUIRED": "True",
         "BACKUP_UPLOAD_REQUIRED": "True",
@@ -490,6 +494,51 @@ def test_production_env_template_has_no_secrets_and_warns() -> None:
         "BACKUP_KEY_ID",
     ):
         assert required in text
+
+
+_TEMPLATE_SECRET_KEYS = frozenset(
+    {
+        "DJANGO_SECRET_KEY",
+        "POSTGRES_PASSWORD",
+        "EMAIL_PASSWORD",
+        "NICKNAME_HMAC_KEY",
+        "BACKUP_PASSPHRASE",
+        "BACKUP_PASSPHRASE_HOST_FILE",
+        "BACKUP_PASSPHRASE_FILE",
+        "S3_SECRET_KEY",
+    }
+)
+
+
+def _template_secret_violations(text: str) -> list[str]:
+    violations: list[str] = []
+    for line in text.splitlines():
+        key, separator, value = line.partition("=")
+        if (
+            separator
+            and key in _TEMPLATE_SECRET_KEYS
+            and value
+            and not (value.startswith("<") and value.endswith(">"))
+        ):
+            violations.append(key)
+    return violations
+
+
+def test_production_env_template_browser_flags_and_secret_guard() -> None:
+    text = (ROOT / ".env.production.example").read_text(encoding="utf-8")
+
+    for line in (
+        "BROWSER_AUTOTEST_ENABLED=True",
+        "PUBLISH_REQUIRE_BROWSER_AUTOTEST=True",
+        "BROWSER_AUTOTEST_INSECURE_TLS=False",
+        "BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS=604800",
+    ):
+        assert line in text
+    assert _template_secret_violations(text) == []
+
+    bad = text.replace("DJANGO_SECRET_KEY=\n", "DJANGO_SECRET_KEY=real-production-secret\n", 1)
+    assert bad != text
+    assert "DJANGO_SECRET_KEY" in _template_secret_violations(bad)
 
 
 @pytest.mark.skipif(shutil.which("docker") is None, reason="docker is required")
@@ -1492,6 +1541,69 @@ def test_release_backup_disabled_flag_rejected(tmp_path: Path, flag: str) -> Non
     result = _backup_env_check(tmp_path, certs, tools, **{flag: "False"})
     assert result.returncode != 0
     assert flag in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+@pytest.mark.parametrize(
+    "flag",
+    ("BROWSER_AUTOTEST_ENABLED", "PUBLISH_REQUIRE_BROWSER_AUTOTEST"),
+)
+def test_release_browser_publish_gate_disabled_rejected(tmp_path: Path, flag: str) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(tmp_path, certs, tools, **{flag: "False"})
+    assert result.returncode != 0
+    assert flag in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+@pytest.mark.parametrize(
+    "flag",
+    ("BROWSER_AUTOTEST_ENABLED", "PUBLISH_REQUIRE_BROWSER_AUTOTEST"),
+)
+def test_release_missing_browser_flag_rejected(tmp_path: Path, flag: str) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    env_file = _write_env(tmp_path, certs)
+    env_file.write_text(
+        "\n".join(
+            line for line in env_file.read_text().splitlines() if not line.startswith(f"{flag}=")
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    env_file.chmod(0o600)
+    result = _run_script("release.sh", ["--check"], _script_env(tmp_path, certs, env_file, tools))
+    assert result.returncode != 0
+    assert flag in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+def test_release_browser_insecure_tls_rejected(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BROWSER_AUTOTEST_INSECURE_TLS="true",
+    )
+    assert result.returncode != 0
+    assert "BROWSER_AUTOTEST_INSECURE_TLS" in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+def test_release_browser_report_max_age_must_be_positive(tmp_path: Path) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS="0",
+    )
+    assert result.returncode != 0
+    assert "BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS" in result.stderr
     assert _calls(tmp_path) == ""
 
 

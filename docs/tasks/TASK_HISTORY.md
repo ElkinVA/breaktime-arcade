@@ -1,6 +1,6 @@
 # TASK_HISTORY — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-04 (legal closeout and owner input register;
+**Дата актуализации:** 2026-12-12 (legal closeout and owner input register;
 earlier: minimum legal draft pages, immutable candidate retention, owner launch
 decisions, snapshot taxonomy protection, production runtime gate,
 published-game draft isolation review fixes; Live Room throttling residuals and
@@ -13,6 +13,27 @@ email reset race, trusted sandbox).
 `NOT_ACCEPTED`.
 
 ## 1. Записи работ
+
+### BA-PRODUCTION-GATES-READINESS-001 — production gates readiness
+
+- **ID:** `BA-PRODUCTION-GATES-READINESS-001`.
+- **Статус:** **PARTIALLY COMPLETED — TECHNICAL GATES HARDENED; DRAFT PR/CI
+  PENDING; NOT PRODUCTION READY** (2026-12-12).
+- **Основание:** start `8f1d7aa6e197ca59b79e31056087bcb32e02069f`, branch
+  `security/BA-PRODUCTION-GATES-READINESS-001`.
+- **Результат:** browser publish evidence bound to exact runtime hash,
+  required checks, nested provenance and freshness; runtime gate host binding
+  and raw-path fail-closed hardening; capability redaction in browser error
+  evidence; production preflight browser flags; `npm ci` + lockfile; production
+  readiness/build/off-site docs.
+- **Проверки:** targeted **230 collected / 220 passed / 10 skipped / 0
+  failed** (134 s); Ruff/format/mypy/check/makemigrations clean; npm ci/asset
+  build via temporary mirror; staging backup restore into temp DB; staging
+  performance 771 gate calls for 771 requests.
+- **Review:** code **ACCEPT** (after fixes, residual minors); security
+  **ACCEPT** (after fixes, residual minors); no owner acceptance.
+- **Commit:** `b08b3f56bf85f4de245c16063d34fbfe77f244d6`.
+- **Отчёт:** final report in `/opt/ba-reports/BA-PRODUCTION-GATES-READINESS-001_FINAL_REPORT.md`.
 
 ### ARCADE-SEO-OWNER-POLICY-IMPLEMENTATION-001 — SEO index policy
 

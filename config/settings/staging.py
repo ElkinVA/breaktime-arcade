@@ -10,11 +10,9 @@ SENTRY_ENV = env("SENTRY_ENV", "staging")
 LEGAL_ENFORCE_APPROVED_VERSIONS = False
 BA_NOINDEX = True
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-# Staging nginx enforces Basic Auth on every location and exposes the portal on
-# an external port while listening on 8443 internally; the current browser
-# harness cannot authenticate or reach that topology. Keeping the gate enabled
-# would make every staging import unpublishable. Production remains fail-closed;
-# revisit when staging gets a game server block and harness credentials
-# (owner decision).
+# The staging portal is behind Basic Auth; the browser harness has no
+# credentials for it. Keeping the gate enabled would make every staging import
+# unpublishable. Production remains fail-closed; a dedicated staging browser
+# topology/credentials is an owner decision.
 BROWSER_AUTOTEST_ENABLED = env_bool("BROWSER_AUTOTEST_ENABLED", False)
 PUBLISH_REQUIRE_BROWSER_AUTOTEST = env_bool("PUBLISH_REQUIRE_BROWSER_AUTOTEST", False)

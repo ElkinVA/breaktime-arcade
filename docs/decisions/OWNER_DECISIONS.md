@@ -469,3 +469,26 @@ retention. Retention использует отдельный `terminal_at`; дл
 - `docs/risks/RISK_REGISTER.md`;
 - BA-PLAT-4.2 §2.5, §2.6, §2.14.3, §2.15, §2.20, §2.25–§2.27;
 - BA-GAME-2.2 §4.
+
+## G. Production gates readiness — owner inputs required (2026-12-12)
+
+Пакет `BA-PRODUCTION-GATES-READINESS-001` не является решением владельца о запуске и не меняет
+продуктовую/юридическую приёмку. До production нужны явные решения:
+
+1. **DNS/TLS/public launch:** разрешение на `skipster.games`, публичные 80/443,
+   CA-issued TLS и выбранный bind IP; без этого production не разворачивать.
+2. **Off-site backup:** провайдер/регион/аккаунт, bucket/prefix, retention,
+   RPO/RTO, владелец ключа и разрешение на restore drill; текущий target SHA
+   не содержит encryption/upload (R-098).
+3. **Browser publish gate:** утвердить production-топологию и разрешить
+   изолированный прогон с `BROWSER_AUTOTEST_ENABLED=True` и
+   `PUBLISH_REQUIRE_BROWSER_AUTOTEST=True`; staging flags остаются false.
+4. **SMTP:** production provider, credentials, SPF/DKIM/DMARC и deliverability.
+5. **Supply chain:** официальные npm/Playwright источники или письменно
+   утверждённое зеркало; digest-пины base images.
+6. **SSH/ops:** passphrase/ssh-agent для `ba-admin`, удаление или ограничение
+   cloud-init `NOPASSWD` для `ubuntu`, break-glass процедура.
+7. **Продукт/право:** права на игры, лицензии, Terms/Privacy, продуктовая
+   приёмка; только владелец.
+
+До этих решений статус production остаётся **NOT PRODUCTION READY**.

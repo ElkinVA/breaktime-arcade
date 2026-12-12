@@ -1,6 +1,39 @@
 # NOW — Breaktime Arcade
 
-**Дата:** 2026-12-05
+## Production gates readiness — 2026-12-12
+
+- **Status: PARTIALLY COMPLETED — TECHNICAL GATES HARDENED; DRAFT PR/CI PENDING;
+  NOT PRODUCTION READY.** Branch `security/BA-PRODUCTION-GATES-READINESS-001`
+  from `8f1d7aa6e197ca59b79e31056087bcb32e02069f`; code commit
+  `b08b3f56bf85f4de245c16063d34fbfe77f244d6`.
+- Browser publish gate now requires the exact current runtime hash, browser
+  kind/playwright, complete portal/sdk/page-error checks, nested static and
+  browser provenance, empty errors and a fresh timestamp (7 days default);
+  missing, failed, incomplete, stale, future and wrong-hash evidence is
+  rejected. CRM publish, update/reuse and rollback paths are covered.
+- Runtime gate is bound to `GAMES_DOMAIN`, resolves an exact full-domain
+  host_label deterministically, and fails closed on empty domain, repeated
+  slash, NUL, encoded traversal, foreign hosts and every non-published status;
+  Nginx internal/header boundaries have config tests.
+- Supply chain: Dockerfile uses `package-lock.json` + `npm ci`; production
+  preflight forces browser flags true, insecure browser TLS false and positive
+  report max age. Added production readiness, build and off-site backup docs.
+- Evidence: targeted **230 collected / 220 passed / 10 skipped / 0 failed**
+  (134 s); Ruff/format/mypy/check/makemigrations clean; npm ci and Tailwind
+  asset build passed with a temporary mirror (official registry is
+  network-blocked on this VPS); staging backup restored into a temp DB
+  (97 migrations, 9 users, 7 games, 9 versions, 3 published), temp DB dropped;
+  staging 11 healthy, 3 published, backups preserved; runtime gate measured
+  771 gate calls for 771 requests, p50 about 6 ms, p95 about 8.5 ms sequential,
+  8x50 p95 about 68.7 ms.
+- Residual: production browser topology and runtime-gate e2e are not run in
+  this package; off-site encryption/upload is absent at the target SHA
+  (candidate branch `origin/infra/ARCADE-BACKUP-OFFSITE-001-main`, `3912c06`,
+  is outside this branch); Draft PR is pending GitHub auth; protected
+  `.env.production.example` browser lines were not committed (bash guard);
+  owner DNS/TLS/SMTP/legal/SSH decisions remain; CI is pending.
+
+**Дата:** 2026-12-12
 
 ## Owner-approved SEO index policy — implemented 2026-12-05
 

@@ -31,16 +31,21 @@ def _is_transaction_test(item: pytest.Item | None) -> bool:
 
 
 def _i18n_seeders() -> list[Callable[[Any, Any], None]]:
-    paths = sorted(_I18N_MIGRATIONS_DIR.glob("[0-9]*_seed_*.py"))
+    # Discover by exported seeder, not by filename. A data migration such as
+    # 0021_card_experience_strings.py has no "_seed_" in its name but still
+    # repopulates UI strings after a transaction=True test flushes the DB.
+    paths = sorted(_I18N_MIGRATIONS_DIR.glob("[0-9]*.py"))
     if not paths:
-        raise RuntimeError(f"no i18n seed migrations found in {_I18N_MIGRATIONS_DIR}")
+        raise RuntimeError(f"no i18n migrations found in {_I18N_MIGRATIONS_DIR}")
     seeders: list[Callable[[Any, Any], None]] = []
     for path in paths:
         module = importlib.import_module(f"apps.i18n.migrations.{path.stem}")
         seed = getattr(module, "seed_languages", None) or getattr(module, "seed_strings", None)
         if seed is None:
-            raise RuntimeError(f"{path.name} defines neither seed_languages nor seed_strings")
+            continue
         seeders.append(seed)
+    if not seeders:
+        raise RuntimeError(f"no i18n seed functions found in {_I18N_MIGRATIONS_DIR}")
     return seeders
 
 
