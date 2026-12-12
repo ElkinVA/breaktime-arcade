@@ -15,6 +15,12 @@ PROJECT="ba-staging"
 ENV_FILE=".env.staging"
 COMPOSE=(docker compose -p "$PROJECT" -f compose.yml -f compose.staging.yml --env-file "$ENV_FILE")
 
+# A server-local overlay may pin loopback ports, image build mirrors and Docker
+# subnets. It is optional so the repository script still works on a clean clone.
+if [ -f compose.vps-staging.yml ]; then
+    COMPOSE+=(-f compose.vps-staging.yml)
+fi
+
 LOCK_DIR="$PWD/creds/.locks"
 LOCK_FILE="$LOCK_DIR/staging.lock"
 TMP_NETRC=""
@@ -91,7 +97,8 @@ ensure_cert() {
         exit 1
     fi
     mkcert -install >/dev/null 2>&1 || true
-    mkcert -cert-file "$cert" -key-file "$key" "$domain" >/dev/null
+    local games_domain="${GAMES_DOMAIN:-games.${domain}}"
+    mkcert -cert-file "$cert" -key-file "$key" "$domain" "$games_domain" "*.${games_domain}" >/dev/null
     echo "  сертификат создан: $cert"
 }
 
@@ -100,7 +107,16 @@ render_nginx() {
     local template="infra/nginx/staging.conf.j2"
     local out="infra/nginx/staging.conf"
     [ -f "$template" ] || { echo "FAIL: $template отсутствует" >&2; exit 1; }
-    envsubst '${STAGING_DOMAIN} ${STAGING_ALLOW_IP} ${SSL_CERT} ${SSL_KEY}' \
+    local games_domain="${GAMES_DOMAIN:-games.${STAGING_DOMAIN:-staging.test}}"
+    local games_domain_regex
+    games_domain_regex="$(printf '%s' "$games_domain" | sed 's/\./\\./g')"
+    local portal_origin="${PORTAL_ORIGIN:-https://${STAGING_DOMAIN:-staging.test}:${STAGING_PORT:-8444}}"
+    local portal_port="${portal_origin##*:}"
+    if [ "$portal_port" != "${STAGING_PORT:-8444}" ]; then
+        echo "WARN: PORTAL_ORIGIN (${portal_origin}) and STAGING_PORT (${STAGING_PORT:-8444}) differ" >&2
+    fi
+    GAMES_DOMAIN_REGEX="$games_domain_regex" PORTAL_ORIGIN="$portal_origin" \
+        envsubst '${STAGING_DOMAIN} ${STAGING_ALLOW_IP} ${SSL_CERT} ${SSL_KEY} ${GAMES_DOMAIN_REGEX} ${PORTAL_ORIGIN}' \
         < "$template" > "$out"
     chmod 644 "$out"
     echo "  nginx: $out"
@@ -183,16 +199,16 @@ print(",".join(sorted(ready)))
         } > "$TMP_NETRC"
 
         echo "  Basic auth username: $user (пароль не выводится)"
-        curl -sk --netrc-file "$TMP_NETRC" --max-time 5 "https://${domain}:${port}/healthz" \
+        curl -sk --netrc-file "$TMP_NETRC" --max-time 5 --resolve "${domain}:${port}:127.0.0.1" "https://${domain}:${port}/healthz" \
             && echo "  <- healthz OK" || echo "  healthz: нет ответа"
         echo -n "  /en/: "
-        curl -sk --netrc-file "$TMP_NETRC" --max-time 5 -o /dev/null -w '%{http_code}\n' \
+        curl -sk --netrc-file "$TMP_NETRC" --max-time 5 --resolve "${domain}:${port}:127.0.0.1" -o /dev/null -w '%{http_code}\n' \
             "https://${domain}:${port}/en/" || echo "000"
     else
         echo "  WARN: creds/staging_basic_auth.txt отсутствует"
     fi
     echo -n "  /robots.txt (без auth — должен быть 401): "
-    curl -sk --max-time 5 -o /dev/null -w '%{http_code}\n' \
+    curl -sk --max-time 5 --resolve "${domain}:${port}:127.0.0.1" -o /dev/null -w '%{http_code}\n' \
         "https://${domain}:${port}/robots.txt" || echo "000"
 
     echo

@@ -31,11 +31,22 @@ http {
     log_format ba_json escape=json '{"time":"$time_iso8601","request_id":"$request_id",'
         '"host":"$host","method":"$request_method","uri":"$uri","status":$status,'
         '"bytes":$body_bytes_sent,"rt":$request_time,"upstream":"$upstream_addr"}';
+    # Runtime URLs may contain capability material during candidate preview.
+    log_format ba_runtime escape=json '{"time":"$time_iso8601","request_id":"$request_id",'
+        '"host":"$host","method":"$request_method","uri":"[redacted]","status":$status,'
+        '"bytes":$body_bytes_sent,"rt":$request_time,"upstream":"$upstream_addr"}';
     access_log /dev/stdout ba_json;
     error_log /dev/stderr warn;
 
+    map $uri $game_cache {
+        default                     "public, max-age=31536000, immutable";
+        "~*/index\.html$"           "no-cache";
+    }
+
     upstream django { server web:8000; keepalive 16; }
 
+    # Portal. The loopback-published port is the only ingress; the allowlist is
+    # defence-in-depth and is narrowed to the staging edge Docker network.
     server {
         listen 8443 ssl default_server;
         server_name ${STAGING_DOMAIN};
@@ -48,9 +59,11 @@ http {
         auth_basic "Breaktime Arcade Staging";
         auth_basic_user_file /etc/nginx/htpasswd;
 
-        # IP allowlist (§2.5)
+        # IP allowlist (§2.5): 127.0.0.1 for in-container probes and the
+        # staging edge subnet (host -> published port arrives from its gateway).
         allow ${STAGING_ALLOW_IP};
-        allow 172.16.0.0/12;  # Docker bridge (source IP при host->container)
+        allow 172.22.0.0/16;
+        allow 172.25.0.0/16;  # opt-in browser-autotest subnet
         deny all;
 
         # noindex (§2.5, §2.21) — X-Robots-Tag + robots.txt disallow-all
@@ -62,6 +75,13 @@ http {
             default_type text/plain;
             root /etc/nginx/static;
         }
+
+        # Internal gate and private candidate/draft URLs never reach Django
+        # through the portal host.
+        location ^~ /internal/ { return 404; }
+        location ^~ /candidate-runtime/ { return 404; }
+        location ^~ /draft-runtime/ { return 404; }
+        location ~* ^/(candidate|draft)-runtime { return 404; }
 
         location /static/ {
             alias /app/staticfiles/;
@@ -82,12 +102,81 @@ http {
         location / {
             proxy_pass http://django;
             proxy_http_version 1.1;
+            # ZIP import polling may legitimately approach 75 s.
+            proxy_read_timeout 90s;
+            proxy_send_timeout 90s;
             proxy_set_header Host $host;
             proxy_set_header X-Forwarded-Proto https;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            # Overwrite, never append: a client-supplied XFF must not reach
+            # Django's rate-limit and audit logic.
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Host $host;
             proxy_set_header X-Request-ID $request_id;
             proxy_set_header Connection "";
             proxy_redirect off;
         }
+    }
+
+    # Game runtime hosts. Static files only; framed by the portal. Basic Auth
+    # is intentionally absent here: the iframe is a different origin and the
+    # runtime hash + published-version gate are the access boundary. The
+    # listener is still loopback-only and allowlisted.
+    server {
+        listen 8443 ssl;
+        http2 on;
+        server_name ~^(?<game_label>[a-z0-9-]+)\.${GAMES_DOMAIN_REGEX}$;
+
+        ssl_certificate     ${SSL_CERT};
+        ssl_certificate_key ${SSL_KEY};
+        ssl_protocols TLSv1.2 TLSv1.3;
+
+        root /app/runtime;
+        access_log /dev/stdout ba_runtime;
+
+        allow ${STAGING_ALLOW_IP};
+        allow 172.22.0.0/16;
+        allow 172.25.0.0/16;  # opt-in browser-autotest subnet
+        deny all;
+
+        location ^~ /candidate-runtime/ { return 404; }
+        location ^~ /draft-runtime/ { return 404; }
+
+        # Nginx's URI normalization is what try_files serves; the raw request
+        # URI is sent to the gate so Django can reject dot-segment/encoded
+        # traversal for the hash it did not approve.
+        location = /_runtime_gate {
+            internal;
+            access_log off;
+            proxy_pass http://django/internal/runtime-gate;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Internal-Runtime-Gate "1";
+            proxy_set_header X-Original-Host $host;
+            proxy_set_header X-Original-URI $request_uri;
+            proxy_set_header X-Request-ID $request_id;
+            proxy_set_header Connection "";
+        }
+
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors ${PORTAL_ORIGIN}; form-action 'none'; object-src 'none'; base-uri 'self'" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy no-referrer always;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+        add_header Cross-Origin-Resource-Policy cross-origin always;
+        add_header Permissions-Policy "fullscreen=(self), gamepad=(self), autoplay=(self)" always;
+
+        location ~ "^/v/(?<vhash>[0-9a-f]{64})/(?<vpath>.+)$" {
+            auth_request /_runtime_gate;
+            add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors ${PORTAL_ORIGIN}; form-action 'none'; object-src 'none'; base-uri 'self'" always;
+            add_header X-Content-Type-Options nosniff always;
+            add_header Referrer-Policy no-referrer always;
+            add_header X-Robots-Tag "noindex, nofollow" always;
+            add_header Cross-Origin-Resource-Policy cross-origin always;
+            add_header Permissions-Policy "fullscreen=(self), gamepad=(self), autoplay=(self)" always;
+            add_header Cache-Control $game_cache always;
+            try_files /$game_label/$vhash/$vpath =404;
+        }
+
+        location / { return 404; }
     }
 }
