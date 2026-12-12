@@ -479,7 +479,9 @@ def test_zip_worker_declares_secretless_runtime_role() -> None:
     environment = base["services"]["zip-worker"]["environment"]
 
     assert environment["BA_RUNTIME_ROLE"] == "zip-worker"
-    assert environment["DJANGO_SETTINGS_MODULE"] == "${DJANGO_SETTINGS_MODULE:-config.settings.prod}"
+    assert (
+        environment["DJANGO_SETTINGS_MODULE"] == "${DJANGO_SETTINGS_MODULE:-config.settings.prod}"
+    )
     assert not any(name.startswith(("BACKUP_", "S3_")) for name in environment)
 
 
