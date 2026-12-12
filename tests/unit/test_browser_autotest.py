@@ -11,6 +11,7 @@ import pytest
 
 from apps.pipeline.services import browser_client, browser_service
 from apps.pipeline.services.browser_autotest import (
+    _chromium_args,
     _resolver_rules,
     merge_autotest_reports,
     runtime_url,
@@ -89,6 +90,16 @@ def test_merge_keeps_attempted_browser_failure_visible() -> None:
     assert merged["passed"] is False
     assert merged["kind"] == "browser"
     assert merged["browser"]["error"] == "service down"
+
+
+def test_chromium_args_pin_certificate_without_disabling_verification() -> None:
+    args = _chromium_args(rules="MAP portal.test 127.0.0.1", cert_spki="pin-one,pin-two")
+
+    assert args == [
+        "--host-resolver-rules=MAP portal.test 127.0.0.1",
+        "--ignore-certificate-errors-spki-list=pin-one,pin-two",
+    ]
+    assert _chromium_args(rules="", cert_spki="") == []
 
 
 def test_resolver_rules_map_portal_and_game_hosts(monkeypatch: pytest.MonkeyPatch) -> None:

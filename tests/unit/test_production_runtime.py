@@ -496,6 +496,51 @@ def test_production_env_template_has_no_secrets_and_warns() -> None:
         assert required in text
 
 
+_TEMPLATE_SECRET_KEYS = frozenset(
+    {
+        "DJANGO_SECRET_KEY",
+        "POSTGRES_PASSWORD",
+        "EMAIL_PASSWORD",
+        "NICKNAME_HMAC_KEY",
+        "BACKUP_PASSPHRASE",
+        "BACKUP_PASSPHRASE_HOST_FILE",
+        "BACKUP_PASSPHRASE_FILE",
+        "S3_SECRET_KEY",
+    }
+)
+
+
+def _template_secret_violations(text: str) -> list[str]:
+    violations: list[str] = []
+    for line in text.splitlines():
+        key, separator, value = line.partition("=")
+        if (
+            separator
+            and key in _TEMPLATE_SECRET_KEYS
+            and value
+            and not (value.startswith("<") and value.endswith(">"))
+        ):
+            violations.append(key)
+    return violations
+
+
+def test_production_env_template_browser_flags_and_secret_guard() -> None:
+    text = (ROOT / ".env.production.example").read_text(encoding="utf-8")
+
+    for line in (
+        "BROWSER_AUTOTEST_ENABLED=True",
+        "PUBLISH_REQUIRE_BROWSER_AUTOTEST=True",
+        "BROWSER_AUTOTEST_INSECURE_TLS=False",
+        "BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS=604800",
+    ):
+        assert line in text
+    assert _template_secret_violations(text) == []
+
+    bad = text.replace("DJANGO_SECRET_KEY=\n", "DJANGO_SECRET_KEY=real-production-secret\n", 1)
+    assert bad != text
+    assert "DJANGO_SECRET_KEY" in _template_secret_violations(bad)
+
+
 @pytest.mark.skipif(shutil.which("docker") is None, reason="docker is required")
 def test_compose_config_mounts_file_passphrase_as_secret(tmp_path: Path) -> None:
     certs = _certs(tmp_path)

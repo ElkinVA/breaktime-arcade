@@ -164,6 +164,9 @@ BASH_BLOCK_RULES = [
     # write-like commands touching protected paths
     ("cp /tmp/x .env", "write-like command touching a protected path"),
     ("mv /tmp/x .env", "write-like command touching a protected path"),
+    ("echo SECRET=real > .env.production", "write-like command touching a protected path"),
+    ("cat .env.production", "reading a secret path"),
+    ("git add .env.production", "git write operation touching a protected path"),
     ("echo x > CLAUDE.md", "write-like command touching a protected path"),
     ("cp /tmp/x creds/credentials.json", "write-like command touching a protected path"),
     ("cp /tmp/x certs/server.key", "write-like command touching a protected path"),
@@ -258,6 +261,10 @@ def test_bash_guard_blocks_write_after_cd_into_ai_dev() -> None:
 BASH_ALLOW_CASES = [
     "cat .env.example",
     "cat .env.staging.example",
+    "cat .env.production.example",
+    "echo x > .env.production.example",
+    "echo BROWSER_AUTOTEST_ENABLED=True >> .env.production.example",
+    "git add .env.production.example",
     "echo x > .env.example",
     "cp .env.example /tmp/env.example",
     "rm -rf /tmp/ba-guard-build",

@@ -31,6 +31,8 @@ HASH_B = "b" * 64
 HASH_C = "c" * 64
 HASH_D = "d" * 64
 HASH_E = "e" * 64
+HASH_F = "f" * 64
+HASH_G = "9" * 64
 TOKEN = "SECRETTOKEN123"
 
 pytestmark = pytest.mark.e2e
@@ -139,6 +141,8 @@ def _runtime_files(directory: Path) -> None:
         ("gate-live", HASH_B, "old-b"),
         ("gate-live", HASH_C, "candidate-c"),
         ("gate-hidden", HASH_D, "hidden-d"),
+        ("gate-draft", HASH_F, "draft-f"),
+        ("gate-archived", HASH_G, "archived-g"),
         ("other-label", HASH_E, "other-e"),
     ):
         target = directory / label / runtime_hash
@@ -210,6 +214,8 @@ HASH_B = {"b" * 64!r}
 HASH_C = {"c" * 64!r}
 HASH_D = {"d" * 64!r}
 HASH_E = {"e" * 64!r}
+HASH_F = {"f" * 64!r}
+HASH_G = {"9" * 64!r}
 def version(game, semver, runtime_hash):
     return GameVersion.objects.create(
         game=game, semver=semver, package_hash="1" * 64,
@@ -230,7 +236,19 @@ GameVersionCandidate.objects.create(game=live, version=c, status=GameVersionCand
     package_hash="2" * 64, runtime_hash=HASH_C, private_runtime_path="/tmp/private-candidate")
 hidden = Game.objects.create(technical_id="gate_hidden", host_label="gate-hidden",
     slug="gate-hidden", primary_genre=genre, status=Game.STATUS_HIDDEN)
-version(hidden, "1.0.0", HASH_D)
+hidden_version = version(hidden, "1.0.0", HASH_D)
+hidden.current_version = hidden_version
+hidden.save(update_fields=["current_version"])
+draft = Game.objects.create(technical_id="gate_draft", host_label="gate-draft",
+    slug="gate-draft", primary_genre=genre, status=Game.STATUS_DRAFT)
+draft_version = version(draft, "1.0.0", HASH_F)
+draft.current_version = draft_version
+draft.save(update_fields=["current_version"])
+archived = Game.objects.create(technical_id="gate_archived", host_label="gate-archived",
+    slug="gate-archived", primary_genre=genre, status=Game.STATUS_ARCHIVED)
+archived_version = version(archived, "1.0.0", HASH_G)
+archived.current_version = archived_version
+archived.save(update_fields=["current_version"])
 other = Game.objects.create(technical_id="gate_other", host_label="other-label",
     slug="gate-other", primary_genre=genre, status=Game.STATUS_PUBLISHED)
 e = version(other, "1.0.0", HASH_E)
@@ -247,6 +265,31 @@ print("GATE_DATA=" + json.dumps({{"live": str(live.id), "candidate": {candidate_
         mounts=((script, "/tmp/create_gate_data.py"),),
     )
     assert "GATE_DATA=" in result.stdout, result.stdout + result.stderr
+
+
+def _switch_current(env: dict[str, str], runtime_hash: str, script: Path) -> None:
+    script.write_text(
+        f"""\
+import os
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.prod")
+import django
+django.setup()
+from apps.catalog.models import Game, GameVersion
+game = Game.objects.get(technical_id="gate_live")
+version = GameVersion.objects.get(game=game, runtime_hash={runtime_hash!r})
+game.current_version = version
+game.save(update_fields=["current_version"])
+print("SWITCHED=" + version.runtime_hash)
+""",
+        encoding="utf-8",
+    )
+    script.chmod(0o644)
+    result = _run_app(
+        env,
+        "/tmp/switch_current.py",
+        mounts=((script, "/tmp/switch_current.py"),),
+    )
+    assert "SWITCHED=" in result.stdout, result.stdout + result.stderr
 
 
 def _fetch(
@@ -462,10 +505,20 @@ def test_production_runtime_gate_end_to_end(tmp_path: Path) -> None:
         code, body, _elapsed = fetch(f"gate-hidden.{GAMES_DOMAIN}", f"/v/{HASH_D}/index.html")
         assert code == "403"
         assert "hidden-d" not in body
+        for host, runtime_hash, body_text in (
+            (f"gate-draft.{GAMES_DOMAIN}", HASH_F, "draft-f"),
+            (f"gate-archived.{GAMES_DOMAIN}", HASH_G, "archived-g"),
+        ):
+            code, body, _elapsed = fetch(host, f"/v/{runtime_hash}/index.html")
+            assert code == "403"
+            assert body_text not in body
         code, body, _elapsed = fetch(live_host, f"/v/{HASH_E}/index.html")
         assert code == "403"
         assert "other-e" not in body
         assert fetch(f"unknown.{GAMES_DOMAIN}", f"/v/{HASH_A}/index.html")[0] in {"403", "404"}
+        nested_code, nested_body, _elapsed = fetch(f"nested.{live_host}", f"/v/{HASH_A}/index.html")
+        assert nested_code in {"000", "403", "404"}
+        assert "current-a" not in nested_body
         assert fetch(live_host, f"/v/{HASH_A[:12]}/index.html")[0] == "404"
         assert fetch(live_host, f"/v/{HASH_A.upper()}/index.html")[0] == "404"
         for path, allowed in (
@@ -475,6 +528,8 @@ def test_production_runtime_gate_end_to_end(tmp_path: Path) -> None:
             (f"/v/{HASH_A}/%2f{HASH_B}/index.html", {"403"}),
             (f"/v/{HASH_A}/%5c{HASH_B}/index.html", {"403"}),
             (f"/v/{HASH_A}\\..\\{HASH_B}/index.html", {"403", "404"}),
+            (f"/v/{HASH_A}//index.html", {"403"}),
+            (f"/v/{HASH_A}/%00/index.html", {"400", "403"}),
         ):
             code, body, _elapsed = fetch(live_host, path, path_as_is=True)
             assert code in allowed, (path, code, body)
@@ -515,6 +570,15 @@ def test_production_runtime_gate_end_to_end(tmp_path: Path) -> None:
         )
         assert (code, body) == ("200", "current-a")
 
+        # A current-version switch must change the allowed hash immediately.
+        switch_script = tmp_path / "switch_current.py"
+        _switch_current(env, HASH_B, switch_script)
+        assert fetch(live_host, f"/v/{HASH_A}/index.html")[0] == "403"
+        assert fetch(live_host, f"/v/{HASH_B}/index.html")[:2] == ("200", "old-b")
+        _switch_current(env, HASH_A, switch_script)
+        assert fetch(live_host, f"/v/{HASH_A}/index.html")[:2] == ("200", "current-a")
+        assert fetch(live_host, f"/v/{HASH_B}/index.html")[0] == "403"
+
         # Redis outage: the exact gate route must not depend on the language
         # cache, and no version may leak while Redis is down.
         _docker("pause", cache_name)
@@ -553,6 +617,16 @@ def test_production_runtime_gate_end_to_end(tmp_path: Path) -> None:
         assert "current-a" not in body
         assert elapsed < 8
 
+        # Capture Gunicorn logs before stopping the --rm container.
+        gunicorn_logs = _docker("logs", web_name).stdout
+
+        # Gate endpoint itself unavailable: nginx must deny, not serve assets.
+        _docker("stop", web_name)
+        code, body, elapsed = fetch(live_host, f"/v/{HASH_A}/index.html")
+        assert code != "200"
+        assert "current-a" not in body
+        assert elapsed < 10
+
         nginx_logs = _docker("logs", nginx_name).stdout
         access = [line for line in nginx_logs.splitlines() if line.startswith('{"time"')]
         assert access
@@ -562,7 +636,6 @@ def test_production_runtime_gate_end_to_end(tmp_path: Path) -> None:
         assert all(HASH_D not in line for line in access)
         assert all("QUERYMARKER" not in line for line in access)
         assert all('"request_id":""' not in line for line in access)
-        gunicorn_logs = _docker("logs", web_name).stdout
         assert TOKEN not in gunicorn_logs
     finally:
         _docker("unpause", cache_name, check=False)

@@ -48,6 +48,13 @@ def runtime_url(
 _build_public_runtime_url = runtime_url
 
 
+def _chromium_args(*, rules: str | None, cert_spki: str) -> list[str]:
+    args = [f"--host-resolver-rules={rules}"] if rules else []
+    if cert_spki:
+        args.append(f"--ignore-certificate-errors-spki-list={cert_spki}")
+    return args
+
+
 def _context(*, game_id: str, game_version: str) -> dict[str, Any]:
     return {
         "sessionId": str(uuid4()),
@@ -90,6 +97,7 @@ def run_browser_autotest(
     resolver: str = "",
     headless: bool = True,
     allow_insecure_tls: bool = False,
+    cert_spki: str = "",
     runtime_url: str | None = None,
 ) -> BrowserAutotestResult:
     """Load a runtime and verify the SDK handshake; never raises for a game error.
@@ -120,7 +128,9 @@ def run_browser_autotest(
     context_payload = _context(game_id=game_id, game_version=game_version)
     request_id = str(uuid4())
     rules = _resolver_rules(resolver, portal_origin=portal_origin, games_domain=games_domain)
-    args = [f"--host-resolver-rules={rules}"] if rules else []
+    # Test-only trust pin for synthetic TLS. It pins the exact public key
+    # instead of disabling certificate verification; production does not set it.
+    args = _chromium_args(rules=rules, cert_spki=cert_spki)
 
     try:
         with sync_playwright() as playwright:

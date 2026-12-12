@@ -36,7 +36,7 @@ PROTECTED_NAMES = {
 }
 PROTECTED_DIRS = {".git", "certs", "creds", "secrets", "technical_specification"}
 PROTECTED_PREFIXES = (".claude/hooks", ".claude/settings.json", ".claude/settings.local.json")
-SAFE_ENV_NAMES = {".env.example", ".env.staging.example"}
+SAFE_ENV_NAMES = {".env.example", ".env.staging.example", ".env.production.example"}
 PROTECTED_LITERALS = (
     "~/.bashrc",
     "$HOME/.bashrc",
