@@ -547,8 +547,8 @@ BACKUP_MIN_LOCAL_BACKUPS = env_int("BACKUP_MIN_LOCAL_BACKUPS", 3)
 S3_CONNECT_TIMEOUT_SECONDS = env_int("S3_CONNECT_TIMEOUT_SECONDS", 10)
 S3_READ_TIMEOUT_SECONDS = env_int("S3_READ_TIMEOUT_SECONDS", 120)
 S3_MAX_ATTEMPTS = env_int("S3_MAX_ATTEMPTS", 3)
-# S3 single PUT hard limit; larger backups need an explicit multipart design.
-S3_MAX_SINGLE_PUT_BYTES = env_int("S3_MAX_SINGLE_PUT_BYTES", 5 * 1024**3)
+# AWS S3 single-PUT limit is 5 GB decimal; larger artifacts need multipart.
+S3_MAX_SINGLE_PUT_BYTES = env_int("S3_MAX_SINGLE_PUT_BYTES", 5_000_000_000)
 S3_ENDPOINT = env("S3_ENDPOINT", "")
 S3_REGION = env("S3_REGION", "")
 S3_ACCESS_KEY = env("S3_ACCESS_KEY", "")

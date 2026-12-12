@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from config.settings.backup_validation import validate_backup_configuration
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,6 +32,24 @@ def _valid_env() -> dict[str, str]:
 
 def test_valid_backup_contract_passes() -> None:
     assert validate_backup_configuration(_valid_env()) == []
+
+
+@pytest.mark.parametrize("value", ["5000000000", "1000000"])
+def test_single_put_limit_accepts_owner_value_at_or_below_aws_limit(value: str) -> None:
+    env = _valid_env()
+    env["S3_MAX_SINGLE_PUT_BYTES"] = value
+
+    assert validate_backup_configuration(env) == []
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "5000000001", "not-a-number"])
+def test_single_put_limit_rejects_invalid_or_above_aws_limit(value: str) -> None:
+    env = _valid_env()
+    env["S3_MAX_SINGLE_PUT_BYTES"] = value
+
+    assert any(
+        "S3_MAX_SINGLE_PUT_BYTES" in problem for problem in validate_backup_configuration(env)
+    )
 
 
 def test_missing_target_and_passphrase_are_reported() -> None:
@@ -124,6 +144,12 @@ def _run_import(settings_module: str, env: dict[str, str]) -> subprocess.Complet
         timeout=60,
         check=False,
     )
+
+
+def test_build_settings_import_without_owner_backup_contract() -> None:
+    result = _run_import("config.settings.build", {})
+
+    assert result.returncode == 0, result.stderr
 
 
 def test_prod_startup_fails_without_backup_target() -> None:

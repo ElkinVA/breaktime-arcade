@@ -9,6 +9,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import connection
 from django.test import override_settings
 
@@ -16,6 +18,7 @@ from apps.crm.models.backup import BackupRun
 from apps.crm.services.backup import (
     REQUIRED_TABLES,
     RESTORE_CHECK_ADVISORY_LOCK_KEY,
+    RESTORE_CHECK_TARGET_DB,
     _pg_env,
     latest_backup_age_hours,
     run_full_backup,
@@ -596,6 +599,30 @@ def test_child_commands_do_not_inherit_backup_secrets(monkeypatch) -> None:
     assert pg_env["PGPASSWORD"] == "db-pass"
     assert "BACKUP_PASSPHRASE" not in gpg_env
     assert "DATABASE_URL" not in gpg_env
+
+
+@pytest.mark.django_db(transaction=True)
+def test_regular_restore_rejects_service_db_before_database_work(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "apps.crm.services.backup.subprocess.run",
+        lambda *_args, **_kwargs: pytest.fail("restore must not run"),
+    )
+
+    run = run_restore(target_db=RESTORE_CHECK_TARGET_DB)
+
+    assert run.status == BackupRun.STATUS_FAILED
+    assert "Служебная" in run.error_message
+
+
+@pytest.mark.django_db(transaction=True)
+def test_restore_backup_command_rejects_service_db(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "apps.crm.services.backup.subprocess.run",
+        lambda *_args, **_kwargs: pytest.fail("restore must not run"),
+    )
+
+    with pytest.raises(CommandError, match="Служебная"):
+        call_command("restore_backup", "--target-db", RESTORE_CHECK_TARGET_DB)
 
 
 @pytest.mark.django_db(transaction=True)

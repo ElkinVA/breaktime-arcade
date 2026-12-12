@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import os
 import re
@@ -434,6 +435,8 @@ def test_restore_target_safety_rejects_primary_and_reserved() -> None:
         _assert_safe_target("postgres")
     with pytest.raises(Exception, match="Недопустимое"):
         _assert_safe_target("Bad-Name;")
+    with pytest.raises(Exception, match="Служебная"):
+        _assert_safe_target("ba_restore_check")
 
 
 class _Client:
@@ -554,6 +557,50 @@ def test_s3_upload_refuses_object_above_single_put_limit(tmp_path: Path) -> None
     assert client.put_called is False
 
 
+def test_s3_upload_accepts_exact_configured_single_put_limit(tmp_path: Path) -> None:
+    artifact = tmp_path / "artifact"
+    artifact.write_bytes(b"0123456789")
+    stored = bytearray()
+
+    class StoringClient:
+        exists = False
+
+        def put_object(self, **kwargs):
+            stored.extend(kwargs["Body"].read())
+            self.exists = True
+            return {}
+
+        def head_object(self, **_kwargs):
+            if not self.exists:
+                raise _NotFound()
+            return {
+                "ContentLength": len(stored),
+                "ChecksumSHA256": base64.b64encode(hashlib.sha256(bytes(stored)).digest()).decode(),
+            }
+
+    target = S3BackupTarget("s3://bucket/prefix", client=StoringClient())
+    with override_settings(S3_MAX_SINGLE_PUT_BYTES=10):
+        uploaded = target.upload(artifact, "artifact")
+
+    assert uploaded.size_bytes == 10
+    assert bytes(stored) == artifact.read_bytes()
+
+
+@pytest.mark.parametrize("value", [0, -1, 5_000_000_001])
+def test_s3_upload_rejects_invalid_single_put_limit_configuration(
+    tmp_path: Path, value: int
+) -> None:
+    artifact = tmp_path / "artifact"
+    artifact.write_bytes(b"ciphertext")
+    target = S3BackupTarget("s3://bucket/prefix", client=_Client(exists=False))
+
+    with (
+        override_settings(S3_MAX_SINGLE_PUT_BYTES=value),
+        pytest.raises(BackupRemoteError, match="S3_MAX_SINGLE_PUT_BYTES"),
+    ):
+        target.upload(artifact, "artifact")
+
+
 def test_s3_download_rejects_oversized_stream_and_removes_file(tmp_path: Path) -> None:
     payload = b"remote-ciphertext"
     target = S3BackupTarget("s3://bucket/prefix", client=_Client(data=payload, exists=True))
@@ -591,6 +638,110 @@ def test_s3_download_malformed_checksum_removes_partial_file(tmp_path: Path) -> 
     with pytest.raises(BackupRemoteError):
         target.download("artifact", destination, expected_size=len(payload))
 
+    assert not destination.exists()
+
+
+class _TrackingBody:
+    def __init__(self, data: bytes, *, read_error: Exception | None = None, close_error=None):
+        self._stream = io.BytesIO(data)
+        self.read_error = read_error
+        self.close_error = close_error
+        self.closed = False
+        self.close_attempts = 0
+
+    def read(self, size: int = -1) -> bytes:
+        if self.read_error is not None:
+            raise self.read_error
+        return self._stream.read(size)
+
+    def close(self) -> None:
+        self.close_attempts += 1
+        self.closed = True
+        if self.close_error is not None:
+            raise self.close_error
+
+
+def _readback_client(body: _TrackingBody, size: int) -> S3BackupTarget:
+    class Client:
+        def head_object(self, **_kwargs):
+            return {"ContentLength": size}
+
+        def get_object(self, **_kwargs):
+            return {"Body": body}
+
+    return S3BackupTarget("s3://bucket/prefix", client=Client())
+
+
+def test_s3_readback_closes_body_on_success() -> None:
+    body = _TrackingBody(b"data")
+    target = _readback_client(body, 4)
+
+    target.verify("artifact", size_bytes=4, sha256=hashlib.sha256(b"data").hexdigest())
+
+    assert body.closed is True
+
+
+def test_s3_readback_closes_body_on_size_failure() -> None:
+    body = _TrackingBody(b"0123456789")
+    target = _readback_client(body, 5)
+
+    with pytest.raises(BackupRemoteError, match="превышает"):
+        target.verify("artifact", size_bytes=5, sha256="0" * 64)
+
+    assert body.closed is True
+
+
+def test_s3_readback_closes_body_on_read_error_without_masking_it() -> None:
+    body = _TrackingBody(
+        b"",
+        read_error=RuntimeError("network reset"),
+        close_error=RuntimeError("close failed"),
+    )
+    target = _readback_client(body, 10)
+
+    with pytest.raises(BackupRemoteError, match="RuntimeError"):
+        target.verify("artifact", size_bytes=10, sha256="0" * 64)
+
+    assert body.close_attempts == 1
+
+
+def test_s3_download_closes_body_on_success(tmp_path: Path) -> None:
+    payload = b"remote-ciphertext"
+    body = _TrackingBody(payload)
+
+    class Client:
+        def get_object(self, **_kwargs):
+            return {"Body": body}
+
+    target = S3BackupTarget("s3://bucket/prefix", client=Client())
+    destination = tmp_path / "downloaded"
+
+    target.download(
+        "artifact",
+        destination,
+        expected_size=len(payload),
+        expected_sha256=hashlib.sha256(payload).hexdigest(),
+    )
+
+    assert body.closed is True
+    assert destination.read_bytes() == payload
+
+
+def test_s3_download_closes_body_on_success_and_checksum_failure(tmp_path: Path) -> None:
+    payload = b"remote-ciphertext"
+    body = _TrackingBody(payload)
+
+    class Client:
+        def get_object(self, **_kwargs):
+            return {"Body": body, "ChecksumSHA256": "!!!"}
+
+    target = S3BackupTarget("s3://bucket/prefix", client=Client())
+    destination = tmp_path / "downloaded"
+
+    with pytest.raises(BackupRemoteError):
+        target.download("artifact", destination, expected_size=len(payload))
+
+    assert body.closed is True
     assert not destination.exists()
 
 

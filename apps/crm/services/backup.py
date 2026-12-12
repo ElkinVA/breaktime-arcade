@@ -590,7 +590,7 @@ TARGET_DB_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 RESERVED_TARGET_DBS = frozenset({"postgres", "template0", "template1"})
 
 
-def _assert_safe_target(target_db: str) -> None:
+def _assert_safe_target(target_db: str, *, allow_service_db: bool = False) -> None:
     if not TARGET_DB_PATTERN.fullmatch(target_db):
         raise RestoreCheckError("Недопустимое имя target DB")
     if target_db in RESERVED_TARGET_DBS:
@@ -601,8 +601,8 @@ def _assert_safe_target(target_db: str) -> None:
     }
     if target_db in configured:
         raise RestoreCheckError("Target DB совпадает с рабочей БД")
-    if target_db == RESTORE_CHECK_TARGET_DB:
-        return
+    if target_db == RESTORE_CHECK_TARGET_DB and not allow_service_db:
+        raise RestoreCheckError("Служебная restore-check DB запрещена для обычного restore")
 
 
 def _with_restore_lock(run: BackupRun, callback: Callable[[], BackupRun]) -> BackupRun:
@@ -661,6 +661,7 @@ def run_restore_check(backup_path: Path | None = None) -> BackupRun:
             target_db=RESTORE_CHECK_TARGET_DB,
             drop_after=True,
             remote_key=None,
+            allow_service_db=True,
         ),
     )
 
@@ -899,8 +900,9 @@ def _run_restore_locked(
     drop_after: bool,
     remote_key: str | None,
     remote_target: BackupTarget | None = None,
+    allow_service_db: bool = False,
 ) -> BackupRun:
-    _assert_safe_target(target_db)
+    _assert_safe_target(target_db, allow_service_db=allow_service_db)
     p = _db_params()
     env = _pg_env()
     base_psql = ["psql", "-h", p["host"], "-p", p["port"], "-U", p["user"], "-d", "postgres"]

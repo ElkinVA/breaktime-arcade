@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,6 +30,21 @@ from django.conf import settings
 
 class BackupRemoteError(Exception):
     """Внешняя доставка бэкапа не выполнена или не подтверждена."""
+
+
+# AWS S3 single-PUT limit is 5 GB (decimal), not 5 GiB. Keep the cap below the
+# provider limit; larger artifacts require a separately approved multipart path.
+MAX_SINGLE_PUT_BYTES = 5_000_000_000
+
+
+def _close_body(body: Any | None) -> None:
+    """Close a StreamingBody without masking the original transfer error."""
+    if body is None:
+        return
+    closer = getattr(body, "close", None)
+    if callable(closer):
+        with contextlib.suppress(Exception):
+            closer()
 
 
 @dataclass(frozen=True)
@@ -229,6 +245,7 @@ class S3BackupTarget:
         self, remote_key: str, *, expected_size: int | None = None
     ) -> tuple[int, str]:
         client = self._get_client()
+        body: Any | None = None
         try:
             try:
                 response = client.get_object(
@@ -251,6 +268,8 @@ class S3BackupTarget:
             raise
         except Exception as exc:
             raise BackupRemoteError(f"Ошибка read-back S3-объекта: {_error_code(exc)}") from exc
+        finally:
+            _close_body(body)
 
     def head(self, key: str) -> RemoteObject | None:
         remote_key = self._remote_key(key)
@@ -296,7 +315,12 @@ class S3BackupTarget:
         client = self._get_client()
         local_sha = _sha256_file(path)
         local_size = path.stat().st_size
-        max_single_put = int(getattr(settings, "S3_MAX_SINGLE_PUT_BYTES", 5 * 1024**3))
+        max_single_put = int(getattr(settings, "S3_MAX_SINGLE_PUT_BYTES", MAX_SINGLE_PUT_BYTES))
+        if max_single_put <= 0 or max_single_put > MAX_SINGLE_PUT_BYTES:
+            raise BackupRemoteError(
+                "S3_MAX_SINGLE_PUT_BYTES должен быть положительным и не больше "
+                f"{MAX_SINGLE_PUT_BYTES} байт (5 GB)"
+            )
         if local_size > max_single_put:
             raise BackupRemoteError(
                 "Объект больше лимита single-PUT; требуется multipart upload или уменьшение backup"
@@ -359,6 +383,7 @@ class S3BackupTarget:
         client = self._get_client()
         destination.parent.mkdir(parents=True, exist_ok=True)
         checksum: str | None = None
+        body: Any | None = None
         try:
             try:
                 response = client.get_object(
@@ -388,6 +413,8 @@ class S3BackupTarget:
         except Exception as exc:
             destination.unlink(missing_ok=True)
             raise BackupRemoteError(f"Ошибка S3-скачивания: {_error_code(exc)}") from exc
+        finally:
+            _close_body(body)
         if size == 0:
             destination.unlink(missing_ok=True)
             raise BackupRemoteError("Скачанный объект пуст")

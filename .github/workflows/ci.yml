@@ -59,6 +59,16 @@ jobs:
         with:
           python-version: "3.14"
           enable-cache: true
+      - name: Install PostgreSQL 18 client and GnuPG
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsS -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-18 gnupg
       - run: uv sync --frozen
       - run: uv lock --check
       - run: uv run ruff check apps config tests devcontrol autonomy scripts

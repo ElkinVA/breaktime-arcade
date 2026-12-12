@@ -14,6 +14,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 KEY_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+# AWS S3 single-PUT limit is 5 GB decimal (not 5 GiB).
+MAX_SINGLE_PUT_BYTES = 5_000_000_000
 
 
 def _truthy(value: object) -> bool:
@@ -68,6 +70,18 @@ def validate_backup_configuration(values: Mapping[str, str]) -> list[str]:
         return problems
     if upload_required and not encryption_required:
         problems.append("BACKUP_UPLOAD_REQUIRED requires BACKUP_ENCRYPTION_REQUIRED")
+
+    single_put_raw = str(values.get("S3_MAX_SINGLE_PUT_BYTES", "") or "").strip()
+    if single_put_raw:
+        try:
+            single_put = int(single_put_raw)
+        except ValueError:
+            problems.append("S3_MAX_SINGLE_PUT_BYTES должен быть целым числом")
+        else:
+            if single_put <= 0 or single_put > MAX_SINGLE_PUT_BYTES:
+                problems.append(
+                    f"S3_MAX_SINGLE_PUT_BYTES должен быть в диапазоне 1..{MAX_SINGLE_PUT_BYTES}"
+                )
 
     key_id = str(values.get("BACKUP_KEY_ID", "") or "").strip()
     if not key_id:
