@@ -6,7 +6,7 @@
   INDEPENDENT REVIEW ACCEPT (CODE + SECURITY); OWNER ACCEPTANCE PENDING; NOT PRODUCTION
   READY.** Branch `security/BA-OFFSITE-BACKUP-REWORK-001` from
   `635a355d977d633b1973a3ff8bdd6bf3609f178b`; PR #12 remains Draft/Open/
-  Unmerged and was not modified; no production deployment.
+  Unmerged and was not modified; code commit `e05a11d5027aa3d0569e990ffd7936c91aa2c1bc`; no production deployment.
 - Implemented BAENC v1 + GnuPG AES-256/MDC with passphrase only via file
   (`0600`, no symlink) or pipe (`--passphrase-fd`), S3-compatible upload with
   conditional create/unique key/bounded timeout+retry, native

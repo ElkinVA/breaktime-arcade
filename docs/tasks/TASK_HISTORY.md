@@ -21,7 +21,7 @@ email reset race, trusted sandbox).
   REVIEW ACCEPT (CODE + SECURITY); OWNER ACCEPTANCE PENDING; NOT PRODUCTION
   READY** (2026-12-12).
 - **Основание:** base `635a355d977d633b1973a3ff8bdd6bf3609f178b`, branch
-  `security/BA-OFFSITE-BACKUP-REWORK-001`; PR #12 not modified.
+  `security/BA-OFFSITE-BACKUP-REWORK-001`; code `e05a11d5027aa3d0569e990ffd7936c91aa2c1bc`; PR #12 not modified.
 - **Результат:** BAENC v1 + GnuPG AES-256/MDC, passphrase custody, S3
   conditional create/unique key/bounded timeout+retry, native checksum or
   read-back (composite checksum handled), single-PUT fail-closed cap,

@@ -20,7 +20,7 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 | Поле | Значение |
 |---|---|
 | Цель | Завершить encrypt/off-site backup, restore в изолированную БД и fail-closed production preflight |
-| Область | `apps/crm/services/{backup,backup_crypto,backup_remote,redaction}.py`, `apps/crm/management/commands/restore_backup.py`, settings/preflight, compose, backup/restore/production runbooks and tests; branch `security/BA-OFFSITE-BACKUP-REWORK-001`, base `635a355d977d633b1973a3ff8bdd6bf3609f178b` |
+| Область | `apps/crm/services/{backup,backup_crypto,backup_remote,redaction}.py`, `apps/crm/management/commands/restore_backup.py`, settings/preflight, compose, backup/restore/production runbooks and tests; branch `security/BA-OFFSITE-BACKUP-REWORK-001`, base `635a355d977d633b1973a3ff8bdd6bf3609f178b`, code `e05a11d5027aa3d0569e990ffd7936c91aa2c1bc` |
 | Итоговый статус | **IMPLEMENTED — TECHNICAL VERIFICATION COMPLETE; SECOND-ROUND REVIEW ACCEPT (CODE + SECURITY); OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY** |
 | Доказательства | Backup **77 passed**; real MinIO S3 **3 passed**; production runtime **89 passed / 10 skipped**; full suite **1932 collected / 1893 passed / 39 skipped / 0 failed / exit 0**; Ruff/format/mypy/check/makemigrations clean; Compose/shell syntax valid; staging 11 healthy, backups unchanged |
 | Review | First-round code/security **reject** found real blockers/majors (restore completeness gate, production zip-worker role, restore cadence, stale restore retention); fixes implemented; second-round review ACCEPT (code + security; M1 documented, M2 fixed). The first-round claim that Python 3.14 `except A, B:` is a syntax error was false (PEP 758). |

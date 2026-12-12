@@ -14,7 +14,7 @@ isolation; not Production Ready).
   INDEPENDENT REVIEW ACCEPT (CODE + SECURITY); OWNER ACCEPTANCE PENDING; NOT PRODUCTION
   READY** (2026-12-12). Branch `security/BA-OFFSITE-BACKUP-REWORK-001` from
   `635a355d977d633b1973a3ff8bdd6bf3609f178b`; PR #12 remains Draft/Open/
-  Unmerged; no production deployment.
+  Unmerged; code commit `e05a11d5027aa3d0569e990ffd7936c91aa2c1bc`; no production deployment.
 - BAENC v1/GPG AES-256/MDC, passphrase custody, S3 conditional create,
   checksum/read-back verification, single-PUT cap, atomic local finalize,
   layered read-only readiness, stale `RUNNING` cleanup, retention minimum and
