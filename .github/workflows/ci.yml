@@ -69,6 +69,7 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends postgresql-client-18 gnupg
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
       - run: uv sync --frozen
       - run: uv lock --check
       - run: uv run ruff check apps config tests devcontrol autonomy scripts
