@@ -10,8 +10,8 @@ decision brief. Storage не подключался, пользовательс�
 
 - Локальные staging backups: `/app/var/backups/ba-*.dump`, mode `0600`,
   retention 14 дней в staging.
-- Последний: `ba-20261212T061554Z.dump`, 324 220 B, SHA-256
-  `c28f42f5c25be16a1d636026bd7ab166a7e01a553caf0aac475e759db7cbac16`,
+- Последний: `ba-20261212T121743Z.dump`, 331 457 B, SHA-256
+  `8ef42c04839d9e56a5148907a6692c3a725d9708af6d0c96834ee3c0934bc048`,
   `pg_restore -l` — 560 строк.
 - Реальный restore в отдельную временную БД `ba_restore_gate_20261212`
   выполнен. Проверены: `django_migrations` 97, `accounts_user` 9,

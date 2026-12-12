@@ -27,9 +27,11 @@
   Ruff/format/mypy/`manage.py check`/`makemigrations --check` clean; dev and
   staging Compose config valid; production Compose syntax valid; shell syntax
   valid. Staging remains 11 healthy, 3 published; latest backup
-  `ba-20261212T061554Z.dump`, SHA-256
-  `c28f42f5c25be16a1d636026bd7ab166a7e01a553caf0aac475e759db7cbac16`,
-  `pg_restore -l` 560 lines; no staging volume/backup deleted.
+  `ba-20261212T121743Z.dump`, SHA-256
+  `8ef42c04839d9e56a5148907a6692c3a725d9708af6d0c96834ee3c0934bc048`,
+  `pg_restore -l` 560 lines; no staging volume/backup deleted. Staging still
+  runs the base commit and its current plaintext artifact is mode `0644`;
+  this branch writes `0600` but was not deployed to staging.
 - Residual/blockers: real provider/bucket/credentials, object-lock/lifecycle
   policy and a production restore drill remain owner inputs; multipart upload
   is intentionally not implemented (objects >5 GiB fail closed); no GitHub CI
