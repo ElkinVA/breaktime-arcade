@@ -211,7 +211,7 @@ staging включает Basic Auth на портале, а harness не име�
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | static S3 creds | да | secret store; least privilege; оба обязательны | нет | да |
 | `S3_CONNECT_TIMEOUT_SECONDS` / `S3_READ_TIMEOUT_SECONDS` | bounded S3 client | нет | 10/120 по умолчанию | свои | нет |
 | `S3_MAX_ATTEMPTS` | bounded retries | нет | 3 по умолчанию | свои | нет |
-| `S3_MAX_SINGLE_PUT_BYTES` | single PUT cap | нет | 5 GiB; больше — fail-closed | свой | да (объём) |
+| `S3_MAX_SINGLE_PUT_BYTES` | single PUT cap | нет | 5 GB (5 000 000 000 bytes); больше — fail-closed | свой | да (объём) |
 | `S3_REGION`, `S3_BUCKET` | S3 location | нет | не секрет; bucket versioning/object lock | нет | да |
 
 **Важно:** в ветке `security/BA-OFFSITE-BACKUP-REWORK-001`

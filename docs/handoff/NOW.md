@@ -1,5 +1,32 @@
 # NOW — Breaktime Arcade
 
+## PR13 backup review fix — 2026-12-12
+
+- **Status: IMPLEMENTED — EXACT-SHA CI PENDING; PR #13 Draft/Open; OWNER
+  ACCEPTANCE PENDING; NOT PRODUCTION READY.** Branch
+  `security/BA-OFFSITE-BACKUP-REWORK-001`.
+- Fixed the AWS decimal single-PUT ceiling (5 GB = 5 000 000 000 bytes) with
+  startup/preflight validation and boundary/failure tests; ordinary restore now
+  rejects the service `ba_restore_check` DB while `run_restore_check()` keeps
+  its advisory-locked path; S3 `StreamingBody.close()` is guaranteed on
+  success/read/size/checksum/network failures; restore runbooks now describe
+  retained target DBs, `--drop-target`, partial-DB cleanup and manual remote
+  drill evidence.
+- Build/CI: `config.settings.build` lets `collectstatic` run without owner DR
+  secrets; quality CI installs PostgreSQL 18 client tools and GnuPG for the
+  real backup/restore tests.
+- Evidence before final CI: backup-focused **121 passed**; MinIO S3 **3
+  passed**; production runtime **93 passed / 10 skipped**; full suite **1917
+  passed / 39 skipped / 0 failed / exit 0**; coverage **87.89%**; Ruff/format/
+  mypy/check/makemigrations clean; Compose and shell syntax valid.
+- Independent code/security review of the review-fix diff: **accept** (no
+  blockers/majors; build-profile and shell-limit minors fixed).
+- CI run `48978375371` on the prior SHA failed `image`, `e2e`, `quality`.
+  Full logs required GitHub authentication and were not retrievable; the
+  reproducible failures found locally were the production backup validation
+  during image `collectstatic` and missing PostgreSQL client tools in the
+  quality runner. A new exact-SHA run is required after push.
+
 ## Off-site backup rework — 2026-12-12
 
 - **Status: IMPLEMENTED — TECHNICAL VERIFICATION COMPLETE; SECOND-ROUND
@@ -21,10 +48,10 @@
   Readiness uses a separate `BACKUP_RESTORE_MAX_AGE_HOURS` (default 90 days)
   for drill evidence and `BACKUP_RESTORE_STALE_HOURS` (24h) for restore
   cleanup, so daily backups do not invalidate a quarterly drill.
-- Evidence: backup suite **77 passed**; real MinIO S3 API **3 passed**;
-  production runtime/preflight **89 passed / 10 skipped**; full
-  suite **1932 collected / 1893 passed / 39 skipped / 0 failed / exit 0**;
-  Ruff/format/mypy/`manage.py check`/`makemigrations --check` clean; dev and
+- Evidence: backup suite **121 passed**; real MinIO S3 API **3 passed**;
+  production runtime/preflight **93 passed / 10 skipped**; full
+  suite **1917 passed / 39 skipped / 0 failed / exit 0**;
+  Ruff/format/mypy/`manage.py check`/`makemigrations --check` clean; coverage **87.89%** (threshold 70%); dev and
   staging Compose config valid; production Compose syntax valid; shell syntax
   valid. Staging remains 11 healthy, 3 published; latest backup
   `ba-20261212T121743Z.dump`, SHA-256
@@ -34,7 +61,7 @@
   this branch writes `0600` but was not deployed to staging.
 - Residual/blockers: real provider/bucket/credentials, object-lock/lifecycle
   policy and a production restore drill remain owner inputs; multipart upload
-  is intentionally not implemented (objects >5 GiB fail closed); no GitHub CI
+  is intentionally not implemented (objects >5 GB (5 000 000 000 bytes) fail closed); no GitHub CI
   run or Draft PR yet; production is not deployed. Python 3.14 PEP 758
   permits `except A, B:`; the earlier candidate audit claim of a syntax error
   was false (verified with `/opt/venv/bin/python` 3.14.11 and `py_compile`).

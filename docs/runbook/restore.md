@@ -72,12 +72,27 @@ python manage.py restore_backup \
    ожидаемого размера и SHA-256;
 3. выполняются проверки формата/key ID, расшифровка, `pg_restore --list`,
    создание **новой** БД, restore и проверки таблиц/миграций;
-4. временные файлы и target DB удаляются; основная БД не изменяется.
+4. временные файлы удаляются; target DB по умолчанию **сохраняется**
+   (`drop_after=False`) для ручной проверки/evidence. С `--drop-target` она
+   удаляется только после успешного restore и проверок; при ошибке очистки
+   прогон становится failed, а не success. Основная БД не изменяется.
 
 `--target-db` обязателен. Рабочая БД, `postgres`, `template0/template1` и
 `ba_restore_check` (для произвольной цели) запрещены. Для не-служебной цели
 БД должна отсутствовать: destructive replace не выполняется. Имя
 проверяется по `^[a-z][a-z0-9_]{0,62}$`.
+
+Если restore упал после `CREATE DATABASE`, target может остаться частично
+восстановленной. Повторный запуск требует ручного удаления только этой
+target:
+
+```bash
+psql -h db -U ba -d postgres -c 'DROP DATABASE IF EXISTS "ba_restore_manual" WITH (FORCE);'
+```
+
+Перед `DROP` убедиться, что имя не совпадает с рабочей БД, `postgres`,
+`template0/template1` или `ba_restore_check`. Автоматического удаления
+target при ошибке нет.
 
 ## 3. Ротация ключа
 
@@ -104,8 +119,5 @@ opt-in при restore (`allow_legacy=True`); readiness такие артефак
 - WAL/PITR не реализованы.
 - Восстановление на staging/production или поверх существующих данных
   требует отдельного согласования владельца и предварительного бэкапа.
-- Если restore упал после `CREATE DATABASE`, target-БД может остаться
-  частично восстановленной. Повторный запуск требует ручного `DROP DATABASE`
-  этой target; автоматического удаления нет.
 - `restore.sh` не принимает passphrase в argv: используются только
   `BACKUP_PASSPHRASE`/`BACKUP_PASSPHRASE_FILE` процесса.

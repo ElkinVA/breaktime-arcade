@@ -15,6 +15,18 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## BA-OFFSITE-BACKUP-PR13-REVIEW-FIX-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Закрыть review-замечания PR13 и получить exact-SHA CI |
+| Область | `.github/workflows/ci.yml`, Dockerfile, `config/settings/{build,base,prod,backup_validation}.py`, `apps/crm/services/{backup,backup_remote}.py`, `infra/scripts/production_lib.sh`, backup tests/runbooks; branch `security/BA-OFFSITE-BACKUP-REWORK-001` |
+| Итоговый статус | **IMPLEMENTED — EXACT-SHA CI PENDING; PR #13 Draft/Open; NOT PRODUCTION READY** |
+| Доказательства | Backup-focused **121 passed**; MinIO **3 passed**; production runtime **93 passed / 10 skipped**; full suite **1917 passed / 39 skipped / 0 failed / exit 0**; coverage **87.89%**; Ruff/format/mypy/check/makemigrations clean; Compose/shell valid |
+| Review | Independent code/security review **accept** for the review-fix diff (no blockers/majors; minors addressed) |
+| Остаётся | Final exact-SHA CI jobs, provider onboarding, owner acceptance |
+| Документы | `docs/runbook/{backup,restore,production_backup_offsite,production_readiness}.md`; final report in `/opt/ba-reports/BA-OFFSITE-BACKUP-PR13-REVIEW-FIX-001_FINAL_REPORT.md` |
+
 ## BA-OFFSITE-BACKUP-REWORK-001
 
 | Поле | Значение |
@@ -22,9 +34,9 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 | Цель | Завершить encrypt/off-site backup, restore в изолированную БД и fail-closed production preflight |
 | Область | `apps/crm/services/{backup,backup_crypto,backup_remote,redaction}.py`, `apps/crm/management/commands/restore_backup.py`, settings/preflight, compose, backup/restore/production runbooks and tests; branch `security/BA-OFFSITE-BACKUP-REWORK-001`, base `635a355d977d633b1973a3ff8bdd6bf3609f178b`, code `e05a11d5027aa3d0569e990ffd7936c91aa2c1bc` |
 | Итоговый статус | **IMPLEMENTED — TECHNICAL VERIFICATION COMPLETE; SECOND-ROUND REVIEW ACCEPT (CODE + SECURITY); OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY** |
-| Доказательства | Backup **77 passed**; real MinIO S3 **3 passed**; production runtime **89 passed / 10 skipped**; full suite **1932 collected / 1893 passed / 39 skipped / 0 failed / exit 0**; Ruff/format/mypy/check/makemigrations clean; Compose/shell syntax valid; staging 11 healthy, backups unchanged |
+| Доказательства | Backup **121 passed**; real MinIO S3 **3 passed**; production runtime **93 passed / 10 skipped**; full suite **1917 passed / 39 skipped / 0 failed / exit 0**; Ruff/format/mypy/check/makemigrations clean; coverage **87.89%** (threshold 70%); Compose/shell syntax valid; staging 11 healthy, backups unchanged |
 | Review | First-round code/security **reject** found real blockers/majors (restore completeness gate, production zip-worker role, restore cadence, stale restore retention); fixes implemented; second-round review ACCEPT (code + security; M1 documented, M2 fixed). The first-round claim that Python 3.14 `except A, B:` is a syntax error was false (PEP 758). |
-| Остаётся | Owner provider/bucket/credentials/object lock/restore drill; multipart >5 GiB not implemented (fail-closed); no GitHub CI/Draft PR; no production deployment |
+| Остаётся | Owner provider/bucket/credentials/object lock/restore drill; multipart >5 GB (5 000 000 000 bytes) not implemented (fail-closed); no GitHub CI/Draft PR; no production deployment |
 | Документы | `docs/runbook/{backup,restore,production_backup_offsite,production_readiness}.md`; final report in `/opt/ba-reports/BA-OFFSITE-BACKUP-REWORK-001_FINAL_REPORT.md` |
 
 ## BA-PRODUCTION-GATES-READINESS-001

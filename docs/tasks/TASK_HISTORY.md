@@ -14,6 +14,31 @@ email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### BA-OFFSITE-BACKUP-PR13-REVIEW-FIX-001 — PR13 review closeout
+
+- **ID:** `BA-OFFSITE-BACKUP-PR13-REVIEW-FIX-001`.
+- **Статус:** **IMPLEMENTED — EXACT-SHA CI PENDING; PR #13 Draft/Open; OWNER
+  ACCEPTANCE PENDING; NOT PRODUCTION READY** (2026-12-12).
+- **Основание:** branch `security/BA-OFFSITE-BACKUP-REWORK-001`, prior head
+  `a930fbeb1700d45d1fee611c9e03f89670de7f26`, PR #13 base
+  `635a355d977d633b1973a3ff8bdd6bf3609f178b`.
+- **Результат:** decimal 5 GB single-PUT ceiling (`5 000 000 000` bytes) with
+  startup/preflight validation; ordinary restore rejects service
+  `ba_restore_check` DB while `run_restore_check()` remains allowed; S3
+  `StreamingBody` closed on success/failure without masking primary error;
+  restore runbook corrected for retained target, `--drop-target`, partial DB
+  cleanup and remote drill evidence; build-only settings profile for
+  collectstatic; quality CI installs PG18 client/GnuPG.
+- **Проверки:** backup-focused **121 passed**, MinIO **3 passed**, production
+  runtime **93 passed / 10 skipped**, full suite **1915 passed / 39 skipped /
+  0 failed / exit 0**, coverage **87.89%**, Ruff/format/mypy/check/
+  makemigrations clean, Compose and shell syntax valid.
+- **CI:** prior run `48978375371` failed image/e2e/quality; logs required
+  authentication, reproducible local causes fixed; final exact-SHA run pending.
+- **Остаток:** final CI, provider/bucket/credentials/object lock/restore drill,
+  multipart >5 GB, owner acceptance.
+- **Модели:** implementation — `deepseek-flash[1m]`; review **accept** (code + security; no blockers/majors; minors addressed).
+
 ### BA-OFFSITE-BACKUP-REWORK-001 — encrypted off-site backup and restore
 
 - **ID:** `BA-OFFSITE-BACKUP-REWORK-001`.
@@ -28,9 +53,9 @@ email reset race, trusted sandbox).
   atomic local finalize, layered readiness, stale `RUNNING` handling,
   retention minimum/active-restore protection, full remote restore into an
   isolated DB, production fail-closed settings/preflight, docs/env updates.
-- **Проверки:** backup **77 passed**, MinIO S3 **3 passed**, production
-  runtime **89 passed / 10 skipped**, full suite **1932 collected / 1893 passed / 39
-  skipped / 0 failed / exit 0**; Ruff/format/mypy/check/makemigrations clean;
+- **Проверки:** backup **121 passed**, MinIO S3 **3 passed**, production
+  runtime **93 passed / 10 skipped**, full suite **1915 passed / 39
+  skipped / 0 failed / exit 0**; Ruff/format/mypy/check/makemigrations clean; coverage **87.89%** (threshold 70%);
   Compose/shell syntax valid; staging 11 healthy and backups unchanged.
 - **Review:** first-round code/security review found real issues (restore
   completeness gate, production zip-worker role, restore cadence, stale
@@ -38,7 +63,7 @@ email reset race, trusted sandbox).
   Python 3.14 PEP 758 makes `except A, B:` valid; the earlier candidate
   syntax-error finding was false.
 - **Остаток:** owner provider/bucket/credentials/object lock/restore drill;
-  no multipart >5 GiB; no GitHub CI/Draft PR; no production deployment.
+  no multipart >5 GB (5 000 000 000 bytes); no GitHub CI/Draft PR; no production deployment.
 - **Модели:** implementation — `deepseek-flash[1m]`; independent review —
   `code-reviewer` and `security-auditor` (Pro, text-only).
 

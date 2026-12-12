@@ -69,7 +69,11 @@ bucket, credentials и restore drill не подключались. Production �
   политика; retention не короче legal/product требований.
 - Restore drill не реже раза в квартал: скачать объект, расшифровать,
   восстановить в temp DB, сверить checksum/таблицы/количество записей,
-  выполнить app-level smoke; результат сохранить как evidence.
+  выполнить app-level smoke; результат сохранить как evidence. Remote drill
+  выполняется через `restore_backup --remote-key`; target DB по умолчанию
+  сохраняется для evidence, `--drop-target` удаляет её только после
+  успешной проверки. При сбое после `CREATE DATABASE` оставшуюся partial DB
+  удаляет оператор вручную; автоматического cleanup нет.
 
 ## 4. Шифрование и ключи
 
@@ -106,7 +110,7 @@ bucket, credentials и restore drill не подключались. Production �
 Локальный retention не опускается ниже `BACKUP_MIN_LOCAL_BACKUPS` (по
 умолчанию 3) и защищает источник активного restore. Удалённый retention —
 отдельная lifecycle-политика bucket; приложение не удаляет remote-объекты.
-Один объект ограничен `S3_MAX_SINGLE_PUT_BYTES` (5 GiB): multipart upload
+Один объект ограничен `S3_MAX_SINGLE_PUT_BYTES` (5 GB; 5 000 000 000 bytes): multipart upload
 не реализован и завершается fail-closed. Если ожидаемый dump больше,
 нужно отдельное owner-решение и multipart-дизайн с abort/cleanup.
 

@@ -71,7 +71,7 @@ Readiness (`/readyz`, `apps/core/health.py`) различает слои:
 
 - WAL/PITR не реализованы; RPO не лучше интервала полного бэкапа.
 - Multipart upload не выполняется: объект больше
-  `S3_MAX_SINGLE_PUT_BYTES` (5 GiB) завершается fail-closed, пока не
+  `S3_MAX_SINGLE_PUT_BYTES` (5 GB; 5 000 000 000 bytes) завершается fail-closed, пока не
   согласован отдельный multipart-дизайн. Это исключает неуправляемые
   incomplete multipart uploads.
 - Реальный провайдер/S3 bucket не подключён; проверка выполнена на
