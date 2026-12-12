@@ -1,12 +1,38 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-05 (owner-approved SEO index policy, owner-private
+**Дата актуализации:** 2026-12-12 (owner-approved SEO index policy, owner-private
 hidden PB visibility; earlier: legal closeout, owner input register and factual
 cookie inventory, minimum
 legal draft pages, owner launch decisions, snapshot taxonomy delete protection,
 production runtime gate integration, production stack integration fixes,
 failed release recovery, production runtime foundation, published-game draft
 isolation; not Production Ready).
+
+## 0.0zzzzzz. Production gates readiness — BA-PRODUCTION-GATES-READINESS-001
+
+- **Status: PARTIALLY COMPLETED — TECHNICAL GATES HARDENED; DRAFT PR/CI
+  PENDING; NOT PRODUCTION READY** (2026-12-12). Branch
+  `security/BA-PRODUCTION-GATES-READINESS-001` from
+  `8f1d7aa6e197ca59b79e31056087bcb32e02069f`; code commit `b08b3f56bf85f4de245c16063d34fbfe77f244d6`.
+- Browser publish evidence is validated against the exact current runtime
+  hash, browser provenance and required checks, with a 7-day freshness bound;
+  CRM and update/reuse paths reject missing evidence. Rollback keeps the
+  historical static-evidence exception only for already published versions.
+- Runtime gate host binding, empty-domain fail-closed, deterministic
+  full-domain resolution, repeated slash/NUL rejection and Nginx
+  internal/header checks are covered by tests.
+- Dockerfile now uses `npm ci` with `package-lock.json`; production preflight
+  enforces browser flags, `BROWSER_AUTOTEST_INSECURE_TLS=false` and positive
+  report max age.
+- Evidence: **230 collected / 220 passed / 10 skipped / 0 failed** targeted;
+  Ruff/format/mypy/check/makemigrations clean; staging backup restore into a
+  temp DB verified; staging 11 healthy and 3 published; runtime gate measured
+  at 771 gate calls for 771 requests. CI and Draft PR remain pending.
+- Residual blockers: production browser topology/e2e not run; off-site backup
+  implementation absent at target SHA (candidate branch
+  `origin/infra/ARCADE-BACKUP-OFFSITE-001-main` outside this branch); owner
+  DNS/TLS/SMTP/legal/SSH inputs; Draft PR auth; protected env-template lines
+  not committed.
 
 ## 0.0zzzzz. Owner-approved SEO index policy — implemented 2026-12-05
 
