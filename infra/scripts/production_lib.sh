@@ -229,6 +229,8 @@ PY
     if [[ -n "${S3_MAX_SINGLE_PUT_BYTES:-}" ]]; then
         [[ "$S3_MAX_SINGLE_PUT_BYTES" =~ ^[1-9][0-9]*$ ]] \
             || die "S3_MAX_SINGLE_PUT_BYTES must be a positive integer"
+        (( ${#S3_MAX_SINGLE_PUT_BYTES} <= 10 )) \
+            || die "S3_MAX_SINGLE_PUT_BYTES is out of range"
         (( S3_MAX_SINGLE_PUT_BYTES <= 5000000000 )) \
             || die "S3_MAX_SINGLE_PUT_BYTES must not exceed 5000000000 bytes (5 GB)"
     fi

@@ -32,8 +32,9 @@ class BackupRemoteError(Exception):
     """Внешняя доставка бэкапа не выполнена или не подтверждена."""
 
 
-# AWS S3 single-PUT limit is 5 GB (decimal), not 5 GiB. Keep the cap below the
-# provider limit; larger artifacts require a separately approved multipart path.
+# AWS S3 single-PUT limit is 5 GB (decimal), not 5 GiB. Keep the cap at or
+# below the provider limit; larger artifacts require a separately approved
+# multipart path.
 MAX_SINGLE_PUT_BYTES = 5_000_000_000
 
 
@@ -315,7 +316,12 @@ class S3BackupTarget:
         client = self._get_client()
         local_sha = _sha256_file(path)
         local_size = path.stat().st_size
-        max_single_put = int(getattr(settings, "S3_MAX_SINGLE_PUT_BYTES", MAX_SINGLE_PUT_BYTES))
+        try:
+            max_single_put = int(
+                getattr(settings, "S3_MAX_SINGLE_PUT_BYTES", MAX_SINGLE_PUT_BYTES)
+            )
+        except (TypeError, ValueError) as exc:
+            raise BackupRemoteError("S3_MAX_SINGLE_PUT_BYTES должен быть целым числом") from exc
         if max_single_put <= 0 or max_single_put > MAX_SINGLE_PUT_BYTES:
             raise BackupRemoteError(
                 "S3_MAX_SINGLE_PUT_BYTES должен быть положительным и не больше "
@@ -353,7 +359,9 @@ class S3BackupTarget:
                     retry_code = _error_code(retry_exc)
                     if retry_code in {"PreconditionFailed", "412"}:
                         raise BackupRemoteError("Удалённый объект уже существует") from retry_exc
-                    raise BackupRemoteError(f"Ошибка S3-загрузки: {retry_code}") from retry_exc
+                    raise BackupRemoteError(
+                        f"Ошибка S3-загрузки: {retry_code}"
+                    ) from retry_exc
             elif code in {"PreconditionFailed", "412"}:
                 raise BackupRemoteError("Удалённый объект уже существует") from exc
             else:

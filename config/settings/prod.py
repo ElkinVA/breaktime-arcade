@@ -58,8 +58,9 @@ BACKUP_REQUIRE_RESTORE_VERIFICATION = True
 # missing. Staging validates its own local-only contract and opts out before
 # importing this module; the secretless ZIP worker never receives secrets.
 if (
-    os.environ.get("BA_SETTINGS_PROFILE") not in {"staging", "build"}
-    and os.environ.get("DJANGO_SETTINGS_MODULE") != "config.settings.staging"
+    os.environ.get("BA_SETTINGS_PROFILE") != "staging"
+    and os.environ.get("DJANGO_SETTINGS_MODULE")
+    not in {"config.settings.staging", "config.settings.build"}
     and os.environ.get("BA_RUNTIME_ROLE") != "zip-worker"
 ):
     backup_env = {

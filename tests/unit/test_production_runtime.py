@@ -429,6 +429,7 @@ def test_production_overlay_contract() -> None:
     assert prod["name"] == "breaktime-arcade-prod"
     for name in ("web", "worker", "beat", "backup", "restore-check"):
         assert services[name]["env_file"] == ["${PROD_ENV_FILE:-.env.production}"]
+        assert services[name]["environment"]["BA_SETTINGS_PROFILE"] == "production"
         assert services[name]["image"].startswith("ba/app:${IMAGE_TAG:?")
         assert "secrets" not in services[name]
         assert "backup_secret_data:/run/backup-secret:ro" in services[name]["volumes"]
@@ -478,9 +479,7 @@ def test_zip_worker_declares_secretless_runtime_role() -> None:
     environment = base["services"]["zip-worker"]["environment"]
 
     assert environment["BA_RUNTIME_ROLE"] == "zip-worker"
-    assert (
-        environment["DJANGO_SETTINGS_MODULE"] == "${DJANGO_SETTINGS_MODULE:-config.settings.prod}"
-    )
+    assert environment["DJANGO_SETTINGS_MODULE"] == "${DJANGO_SETTINGS_MODULE:-config.settings.prod}"
     assert not any(name.startswith(("BACKUP_", "S3_")) for name in environment)
 
 

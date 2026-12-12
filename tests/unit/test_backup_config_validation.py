@@ -42,7 +42,7 @@ def test_single_put_limit_accepts_owner_value_at_or_below_aws_limit(value: str) 
     assert validate_backup_configuration(env) == []
 
 
-@pytest.mark.parametrize("value", ["0", "-1", "5000000001", "not-a-number"])
+@pytest.mark.parametrize("value", ["0", "-1", "5000000001", "not-a-number", "+500", "5_0"])
 def test_single_put_limit_rejects_invalid_or_above_aws_limit(value: str) -> None:
     env = _valid_env()
     env["S3_MAX_SINGLE_PUT_BYTES"] = value

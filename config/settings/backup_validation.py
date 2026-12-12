@@ -73,15 +73,12 @@ def validate_backup_configuration(values: Mapping[str, str]) -> list[str]:
 
     single_put_raw = str(values.get("S3_MAX_SINGLE_PUT_BYTES", "") or "").strip()
     if single_put_raw:
-        try:
-            single_put = int(single_put_raw)
-        except ValueError:
+        if not re.fullmatch(r"[1-9][0-9]*", single_put_raw):
             problems.append("S3_MAX_SINGLE_PUT_BYTES должен быть целым числом")
-        else:
-            if single_put <= 0 or single_put > MAX_SINGLE_PUT_BYTES:
-                problems.append(
-                    f"S3_MAX_SINGLE_PUT_BYTES должен быть в диапазоне 1..{MAX_SINGLE_PUT_BYTES}"
-                )
+        elif int(single_put_raw) > MAX_SINGLE_PUT_BYTES:
+            problems.append(
+                f"S3_MAX_SINGLE_PUT_BYTES должен быть в диапазоне 1..{MAX_SINGLE_PUT_BYTES}"
+            )
 
     key_id = str(values.get("BACKUP_KEY_ID", "") or "").strip()
     if not key_id:
