@@ -15,6 +15,18 @@ BA-AUDIT-003 и BA-DOC-AUDIT-001 отдельные постоянные фай�
 найдены; для App F существует
 `docs/foundation/BA-AUDIT-APP-F-REPORT.md`.
 
+## BA-OFFSITE-BACKUP-REWORK-001
+
+| Поле | Значение |
+|---|---|
+| Цель | Завершить encrypt/off-site backup, restore в изолированную БД и fail-closed production preflight |
+| Область | `apps/crm/services/{backup,backup_crypto,backup_remote,redaction}.py`, `apps/crm/management/commands/restore_backup.py`, settings/preflight, compose, backup/restore/production runbooks and tests; branch `security/BA-OFFSITE-BACKUP-REWORK-001`, base `635a355d977d633b1973a3ff8bdd6bf3609f178b` |
+| Итоговый статус | **IMPLEMENTED — TECHNICAL VERIFICATION COMPLETE; SECOND-ROUND REVIEW ACCEPT (CODE + SECURITY); OWNER ACCEPTANCE PENDING; NOT PRODUCTION READY** |
+| Доказательства | Backup **77 passed**; real MinIO S3 **3 passed**; production runtime **89 passed / 10 skipped**; full suite **1932 collected / 1893 passed / 39 skipped / 0 failed / exit 0**; Ruff/format/mypy/check/makemigrations clean; Compose/shell syntax valid; staging 11 healthy, backups unchanged |
+| Review | First-round code/security **reject** found real blockers/majors (restore completeness gate, production zip-worker role, restore cadence, stale restore retention); fixes implemented; second-round review ACCEPT (code + security; M1 documented, M2 fixed). The first-round claim that Python 3.14 `except A, B:` is a syntax error was false (PEP 758). |
+| Остаётся | Owner provider/bucket/credentials/object lock/restore drill; multipart >5 GiB not implemented (fail-closed); no GitHub CI/Draft PR; no production deployment |
+| Документы | `docs/runbook/{backup,restore,production_backup_offsite,production_readiness}.md`; final report in `/opt/ba-reports/BA-OFFSITE-BACKUP-REWORK-001_FINAL_REPORT.md` |
+
 ## BA-PRODUCTION-GATES-READINESS-001
 
 | Поле | Значение |

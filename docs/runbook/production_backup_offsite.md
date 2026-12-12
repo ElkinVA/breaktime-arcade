@@ -1,8 +1,10 @@
 # Production backup: encryption, off-site target и restore drill
 
-Дата: 2026-12-12. Исходный commit: `8f1d7aa6e197ca59b79e31056087bcb32e02069f`.
-Документ — owner decision brief. Storage не подключался, пользовательские
-данные никуда не выгружались. Production не разворачивался.
+Дата: 2026-12-12. Ветка `security/BA-OFFSITE-BACKUP-REWORK-001` от
+`635a355d977d633b1973a3ff8bdd6bf3609f178b`; production gap исходно
+зафиксирован на `8f1d7aa6e197ca59b79e31056087bcb32e02069f`. Документ — owner
+decision brief. Storage не подключался, пользовательские данные никуда не
+выгружались. Production не разворачивался.
 
 ## 1. Что проверено
 
@@ -20,35 +22,38 @@
 - Восстановление структурное и фактическое для staging; это не production
   disaster-recovery drill и не проверка PITR.
 
-## 2. Разрыв production-контракта на целевом SHA
+## 2. Статус реализации
 
-`.env.production.example` и `infra/scripts/production_lib.sh` требуют:
+На исходном commit `8f1d7aa` `run_full_backup()` делал только локальный
+`pg_dump`; encryption/upload/off-site restore отсутствовали, поэтому
+production backup нельзя было считать готовым по env-флагам.
 
-- `BACKUP_ENCRYPTION_REQUIRED=True`;
-- `BACKUP_UPLOAD_REQUIRED=True`;
-- `BACKUP_REQUIRE_RESTORE_VERIFICATION=True`;
-- `BACKUP_TARGET_URI=s3://bucket/prefix`;
-- passphrase (inline или файл) и `BACKUP_KEY_ID`.
+В ветке `security/BA-OFFSITE-BACKUP-REWORK-001` (база
+`635a355d977d633b1973a3ff8bdd6bf3609f178b`) реализованы:
 
-Однако `apps/crm/services/backup.py::run_full_backup()` на commit `8f1d7aa`
-делает только `pg_dump --format=custom --compress=9` в локальный каталог,
-считает SHA-256 и ротирует файлы. Шифрования, upload, `remote_uri` и
-off-site restore в коде нет. Следовательно, production preflight может
-пропустить конфигурацию, но фактический backup останется локальным. Это
-**blocker**: нельзя называть production backup готовым по env-флагам.
+- `BAENC` v1 + GnuPG AES-256/MDC, потоковое шифрование/дешифрование,
+  passphrase только через pipe/файл `0600`;
+- S3-compatible upload с conditional create, unique key, ограниченными
+  timeout/retry, проверкой размера и native `ChecksumSHA256` либо
+  потоковым read-back; composite checksum не принимается за whole-file
+  SHA-256;
+- полный restore: remote object → приватный temp download → size/SHA-256 →
+  header/key ID → decrypt → `pg_restore --list` → новая БД → проверка
+  таблиц/миграций → evidence в `BackupRun` → cleanup;
+- fail-closed production settings/preflight: flags без passphrase, key ID,
+  endpoint, credentials, target URI и restore verification не проходят;
+- retention с минимумом локальных копий и защитой источника активного
+  restore; stale `RUNNING` не считается бэкапом.
 
-Кандидатная реализация существует в удалённой ветке
-`origin/infra/ARCADE-BACKUP-OFFSITE-001-main` (head `3912c06`, 2026-12-01), но
-не входит в целевой SHA `8f1d7aa` и не является частью этой ветки. Решение о
-её merge/review — отдельное owner-решение; в этом пакете код не переносился.
+Проверки: unit/integration tests, реальный PostgreSQL restore, реальный
+S3 API на локальном MinIO (pinned image/digest, отдельный Compose project).
+Это техническая реализация, а не production DR: реальный провайдер,
+bucket, credentials и restore drill не подключались. Production остаётся
+**BLOCKED** до owner-решений ниже.
 
-Варианты закрытия (нужно решение владельца):
-
-1. Реализовать encryption + upload + verify внутри приложения отдельным
-   пакетом (рекомендуется, если backup должен быть частью release-контракта).
-2. Использовать проверенный внешний wrapper/agent (systemd timer + rclone/
-   restic + object lock), а приложение оставить только за локальный dump.
-3. Временно не включать production и не заявлять backup readiness.
+Кандидатная ветка `origin/infra/ARCADE-BACKUP-OFFSITE-001-main` (head
+`3912c06`) использовалась только как источник для аудита; изменения
+перенесены выборочно и проверены в этой ветке.
 
 ## 3. Минимальные требования к off-site target
 
@@ -76,10 +81,14 @@ off-site restore в коде нет. Следовательно, production pref
   - `BACKUP_PASSPHRASE_FILE=/run/backup-secret/backup_passphrase` — путь
     внутри контейнера, куда Compose secret init кладёт файл `0600`.
 - `BACKUP_KEY_ID` (`v1`, `v2`, …) связывает объект с ключом; при ротации
-  сохранять старые ключи до истечения retention.
+  сохранять старые ключи до истечения retention. Старый артефакт
+  восстанавливается одноразовым запуском с `BACKUP_KEY_ID`/passphrase
+  старого ключа; процедура — `docs/runbook/restore.md` §3.
 - Ключ хранится отдельно от backup (secret manager/KMS), не в том же bucket.
 - Проверять decrypt на restore drill; ошибка decrypt — failed drill, не
-  «предупреждение».
+  «предупреждение». Readiness учитывает последний успешный remote restore
+  в пределах `BACKUP_RESTORE_MAX_AGE_HOURS` (по умолчанию 90 дней); это
+  отдельный cadence от 48-часовой свежести remote-объекта.
 - Не логировать passphrase, key id вместе с именем объекта и credentials.
 
 ## 5. Retention и RPO/RTO
@@ -93,6 +102,13 @@ off-site restore в коде нет. Следовательно, production pref
 
 Текущий код не делает WAL/PITR. Если владельцу нужен RPO <24 часов, это
 отдельный проект; daily dump этого не обеспечивает.
+
+Локальный retention не опускается ниже `BACKUP_MIN_LOCAL_BACKUPS` (по
+умолчанию 3) и защищает источник активного restore. Удалённый retention —
+отдельная lifecycle-политика bucket; приложение не удаляет remote-объекты.
+Один объект ограничен `S3_MAX_SINGLE_PUT_BYTES` (5 GiB): multipart upload
+не реализован и завершается fail-closed. Если ожидаемый dump больше,
+нужно отдельное owner-решение и multipart-дизайн с abort/cleanup.
 
 ## 6. Оценка объёма
 

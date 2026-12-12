@@ -8,6 +8,30 @@ production runtime gate integration, production stack integration fixes,
 failed release recovery, production runtime foundation, published-game draft
 isolation; not Production Ready).
 
+## 0.0zzzzzzz. Off-site backup rework — BA-OFFSITE-BACKUP-REWORK-001
+
+- **Status: IMPLEMENTED — TECHNICAL VERIFICATION COMPLETE; SECOND-ROUND
+  INDEPENDENT REVIEW ACCEPT (CODE + SECURITY); OWNER ACCEPTANCE PENDING; NOT PRODUCTION
+  READY** (2026-12-12). Branch `security/BA-OFFSITE-BACKUP-REWORK-001` from
+  `635a355d977d633b1973a3ff8bdd6bf3609f178b`; PR #12 remains Draft/Open/
+  Unmerged; no production deployment.
+- BAENC v1/GPG AES-256/MDC, passphrase custody, S3 conditional create,
+  checksum/read-back verification, single-PUT cap, atomic local finalize,
+  layered read-only readiness, stale `RUNNING` cleanup, retention minimum and
+  active-restore protection, full remote restore into a new DB, fail-closed
+  production settings/preflight, and runbook/env updates are implemented.
+- Restore no longer requires remote freshness; readiness uses a separate
+  `BACKUP_RESTORE_MAX_AGE_HOURS` (2160h) and `BACKUP_RESTORE_STALE_HOURS`
+  (24h), so a daily backup does not invalidate quarterly restore evidence.
+- Evidence: backup **77 passed**, MinIO S3 **3 passed**, production runtime
+  **89 passed / 10 skipped**, full suite **1932 collected / 1893 passed / 39 skipped /
+  0 failed / exit 0**, Ruff/format/mypy/check/makemigrations clean, Compose
+  and shell syntax valid; staging 11 healthy, backups unchanged.
+- Residual: owner provider/bucket/credentials, object lock/lifecycle and
+  production restore drill; no multipart (>5 GiB fails closed); no GitHub CI
+  or Draft PR yet. Python 3.14 PEP 758 makes `except A, B:` valid; the first
+  candidate audit's syntax-error claim was false.
+
 ## 0.0zzzzzz. Production gates readiness — BA-PRODUCTION-GATES-READINESS-001
 
 - **Status: PARTIALLY COMPLETED — TECHNICAL GATES HARDENED; DRAFT PR/CI

@@ -1,5 +1,42 @@
 # NOW — Breaktime Arcade
 
+## Off-site backup rework — 2026-12-12
+
+- **Status: IMPLEMENTED — TECHNICAL VERIFICATION COMPLETE; SECOND-ROUND
+  INDEPENDENT REVIEW ACCEPT (CODE + SECURITY); OWNER ACCEPTANCE PENDING; NOT PRODUCTION
+  READY.** Branch `security/BA-OFFSITE-BACKUP-REWORK-001` from
+  `635a355d977d633b1973a3ff8bdd6bf3609f178b`; PR #12 remains Draft/Open/
+  Unmerged and was not modified; no production deployment.
+- Implemented BAENC v1 + GnuPG AES-256/MDC with passphrase only via file
+  (`0600`, no symlink) or pipe (`--passphrase-fd`), S3-compatible upload with
+  conditional create/unique key/bounded timeout+retry, native
+  `ChecksumSHA256` or streaming read-back (composite multipart checksum is not
+  treated as whole-file SHA-256), fail-closed single-PUT cap, atomic local
+  finalization, layered readiness, stale `RUNNING` handling, retention minimum
+  and active-restore protection, full remote restore into an isolated new DB,
+  production startup/preflight contract, docs and env examples.
+- Restore is deliberately independent of readiness freshness: an old local
+  copy remains usable when S3 is unavailable; explicit restore still requires
+  SHA-256, production encryption, header/key ID, GPG MDC and `pg_restore -l`.
+  Readiness uses a separate `BACKUP_RESTORE_MAX_AGE_HOURS` (default 90 days)
+  for drill evidence and `BACKUP_RESTORE_STALE_HOURS` (24h) for restore
+  cleanup, so daily backups do not invalidate a quarterly drill.
+- Evidence: backup suite **77 passed**; real MinIO S3 API **3 passed**;
+  production runtime/preflight **89 passed / 10 skipped**; full
+  suite **1932 collected / 1893 passed / 39 skipped / 0 failed / exit 0**;
+  Ruff/format/mypy/`manage.py check`/`makemigrations --check` clean; dev and
+  staging Compose config valid; production Compose syntax valid; shell syntax
+  valid. Staging remains 11 healthy, 3 published; latest backup
+  `ba-20261212T061554Z.dump`, SHA-256
+  `c28f42f5c25be16a1d636026bd7ab166a7e01a553caf0aac475e759db7cbac16`,
+  `pg_restore -l` 560 lines; no staging volume/backup deleted.
+- Residual/blockers: real provider/bucket/credentials, object-lock/lifecycle
+  policy and a production restore drill remain owner inputs; multipart upload
+  is intentionally not implemented (objects >5 GiB fail closed); no GitHub CI
+  run or Draft PR yet; production is not deployed. Python 3.14 PEP 758
+  permits `except A, B:`; the earlier candidate audit claim of a syntax error
+  was false (verified with `/opt/venv/bin/python` 3.14.11 and `py_compile`).
+
 ## Production gates readiness — 2026-12-12
 
 - **Status: PARTIALLY COMPLETED — TECHNICAL GATES HARDENED; DRAFT PR/CI PENDING;

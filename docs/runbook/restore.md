@@ -1,71 +1,111 @@
 # Проверка и восстановление БД
 
-Нормативная основа: BA-PLAT-4.2 §2.5. В dev доступна проверка последнего
-полного дампа в отдельную БД. Полноценный production restore и PITR не
-реализованы.
+Нормативная основа: BA-PLAT-4.2 §2.5. Реализация:
+`apps/crm/services/backup.py`, `apps/crm/management/commands/restore_backup.py`,
+`infra/scripts/restore.sh`. Production restore требует owner-согласования;
+скрипт не восстанавливает рабочую БД автоматически.
 
-> **Production gap (commit `8f1d7aa`).** Off-site encrypted backup,
-> upload и restore из внешнего хранилища в коде отсутствуют. Restore в
-> отдельную temp DB проверяет локальный dump, но не production DR.
-> Требования и owner decision: `docs/runbook/production_backup_offsite.md`.
-
-## 1. Проверка последнего бэкапа
+## 1. Проверка последнего локального бэкапа
 
 ```bash
 make backup
 make restore-check
 ```
 
-`restore-check`:
+`restore_check`:
 
-1. находит последний успешный `BackupRun(type=full)` (или явный `--file`,
-   для которого есть запись `BackupRun` с непустым `sha256`);
-2. отклоняет отсутствующий, пустой (0 байт) или недоступный дамп;
-3. сверяет SHA-256 файла с `BackupRun.sha256` **до** любых операций с БД и
-   повторно после `pg_restore`, чтобы обнаружить подмену во время restore;
-4. создаёт отдельную БД `ba_restore_check` (`DROP ... WITH (FORCE)` для
-   зависших подключений);
-5. выполняет `pg_restore --no-owner --no-privileges --exit-on-error` и
-   проверяет exit code каждой команды;
-6. проверяет, что в `public` есть таблицы, присутствуют обязательные таблицы
-   (`django_migrations`, `accounts_user/profile`, `catalog_game`,
-   `catalog_game_version/translation`, `gameplay_session/result`,
-   `gameplay_leaderboard_entry`, `crm_backup_run`) и `django_migrations`
-   непуста;
-7. сохраняет в `BackupRun.meta` путь, id полного прогона, SHA-256,
-   `table_count`, `required_tables`, `migration_count`;
-8. удаляет `ba_restore_check` (best-effort) и сохраняет
-   `BackupRun(type=restore_check)` и `verified_at` только при успехе.
+1. находит последний успешный `BackupRun(type=full)` или явный `--file` с
+   записью `BackupRun` и непустым `sha256`; свежесть remote-объекта и
+   наличие restore-drill evidence не являются условием восстановления —
+   локальная копия должна работать при недоступном S3;
+2. отклоняет отсутствующий, пустой (0 байт) или недоступный артефакт;
+3. сверяет SHA-256 до и после `pg_restore`;
+4. для зашифрованного артефакта читает `BAENC` header, проверяет версию
+   формата и key ID, расшифровывает GnuPG в приватный временный каталог и
+   сверяет `plaintext_sha256` из метаданных; при
+   `BACKUP_ENCRYPTION_REQUIRED=True` незашифрованный артефакт отвергается;
+5. проверяет `pg_restore --list` до работы с БД;
+6. создаёт отдельную БД `ba_restore_check` и выполняет
+   `pg_restore --no-owner --no-privileges --exit-on-error`;
+7. проверяет наличие таблиц, обязательных таблиц и непустой
+   `django_migrations`;
+8. сохраняет `BackupRun(type=restore_check, status=success, verified_at)` и
+   метаданные (`backup_run_id`, `restore_source`, `remote_key/uri`,
+   `table_count`, `migration_count`);
+9. удаляет временную БД; при ошибке очистки прогон считается failed, а не
+   успешным.
 
 Параллельные запуски сериализуются session-level advisory lock PostgreSQL
 (`pg_try_advisory_lock`). Второй процесс не трогает `ba_restore_check` и
-завершается с `BackupRun(status=failed)` и сообщением, что проверка уже
-выполняется, — ложного успеха при гонке не бывает.
+завершается `status=failed`.
 
-Успех означает структурную проверку восстановления, а не проверку
-целостности всех данных: пустой по содержимому, но структурно корректный
-дамп пройдёт. Полноценный production restore и PITR не реализованы.
+**Production readiness:** автоматический `restore_check` восстанавливает
+локальную копию (`restore_source=local`) и не является off-site evidence.
+Пока не выполнен явный `restore_backup --remote-key`, production
+`/readyz` намеренно остаётся `backup_restore=degraded` (503). Планового
+remote-restore задания нет; владелец/оператор выполняет remote drill
+вручную не реже `BACKUP_RESTORE_MAX_AGE_HOURS` (по умолчанию 90 дней) и
+фиксирует результат в `BackupRun`. Если S3 недоступен, локальный restore
+из явного `--file` остаётся доступен и не требует свежего remote
+verification.
 
-Команда не восстанавливает основную БД и не должна выполняться на
-staging/production. Она требует права создавать/удалять БД.
-
-## 2. Ручное восстановление в отдельную БД
-
-Для расследования можно использовать `pg_restore` в **новую** БД, не
-перезаписывая `ba`:
+## 2. Восстановление из off-site
 
 ```bash
-psql -h db -U ba -d postgres -c 'CREATE DATABASE ba_restore_manual;'
-pg_restore -h db -U ba -d ba_restore_manual --no-owner --no-privileges /path/to/backup.dump
+TARGET_DB=ba_restore_manual /app/infra/scripts/restore.sh \
+  --remote-key backups/ba-20261212T061554Z-<run>.dump.enc
 ```
 
-После проверки временную БД удалить только по согласованию. Не выполнять
-`DROP DATABASE ba` и не использовать `--clean` на рабочей БД.
+Или внутри контейнера:
 
-## 3. Ограничения
+```bash
+python manage.py restore_backup \
+  --remote-key backups/ba-...dump.enc \
+  --target-db ba_restore_manual
+```
 
-- `infra/scripts/restore.sh` пуст; полноценный автоматизированный restore
-  всего окружения не реализован.
-- WAL/PITR, S3 и внешняя копия не настроены.
-- Проверка restore требует отдельного согласования, если затрагивает
-  staging/production или существующие данные.
+Порядок:
+
+1. по `remote_key` находится `BackupRun` и проверяются его remote-метаданные
+   (URI, размер, SHA-256, подтверждённая целостность);
+2. объект потоково скачивается в приватный временный каталог с проверкой
+   ожидаемого размера и SHA-256;
+3. выполняются проверки формата/key ID, расшифровка, `pg_restore --list`,
+   создание **новой** БД, restore и проверки таблиц/миграций;
+4. временные файлы и target DB удаляются; основная БД не изменяется.
+
+`--target-db` обязателен. Рабочая БД, `postgres`, `template0/template1` и
+`ba_restore_check` (для произвольной цели) запрещены. Для не-служебной цели
+БД должна отсутствовать: destructive replace не выполняется. Имя
+проверяется по `^[a-z][a-z0-9_]{0,62}$`.
+
+## 3. Ротация ключа
+
+Старые артефакты остаются читаемыми, пока доступны старый key ID и его
+passphrase. Штатный путь — явный одноразовый запуск с настройками старого
+ключа (не менять постоянный production env):
+
+```bash
+BACKUP_KEY_ID=v1 \
+BACKUP_PASSPHRASE_FILE=/run/backup-secret/backup_passphrase_v1 \
+python manage.py restore_backup --file /path/to/old.dump.enc \
+  --target-db ba_restore_old_key
+```
+
+Для legacy raw-GPG артефактов без `BAENC` заголовка предусмотрен явный
+opt-in при restore (`allow_legacy=True`); readiness такие артефакты не
+считает production-бэкапом. После истечения retention старые ключи можно
+вывести из эксплуатации.
+
+## 4. Ограничения
+
+- Restore проверяет структуру и наличие данных, но не выполняет полный
+  application-level smoke на всех сценариях.
+- WAL/PITR не реализованы.
+- Восстановление на staging/production или поверх существующих данных
+  требует отдельного согласования владельца и предварительного бэкапа.
+- Если restore упал после `CREATE DATABASE`, target-БД может остаться
+  частично восстановленной. Повторный запуск требует ручного `DROP DATABASE`
+  этой target; автоматического удаления нет.
+- `restore.sh` не принимает passphrase в argv: используются только
+  `BACKUP_PASSPHRASE`/`BACKUP_PASSPHRASE_FILE` процесса.

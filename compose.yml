@@ -58,6 +58,7 @@ services:
   web:
     <<: *app
     environment:
+      BA_RUNTIME_ROLE: "web"
       RUN_MIGRATIONS: "1"
       RUN_COLLECTSTATIC: "1"
       ZIP_PUBLIC_RUNTIME_ROOT: /app/runtime
@@ -93,6 +94,7 @@ services:
     <<: *app
     command: ["celery", "-A", "config", "worker", "-Q", "default,celery", "-l", "info"]
     environment:
+      BA_RUNTIME_ROLE: "worker"
       RUN_MIGRATIONS: "0"
       # Orphan-runtime cleanup scans/deletes the published runtime volume.
       ZIP_PUBLIC_RUNTIME_ROOT: /app/runtime
@@ -147,6 +149,9 @@ services:
     # interpolation still reads .env/.env.staging for these named variables.
     environment:
       DJANGO_SETTINGS_MODULE: "${DJANGO_SETTINGS_MODULE:-config.settings.prod}"
+      # This secretless role must not fail the production backup contract at
+      # settings import; the explicit role keeps the carve-out auditable.
+      BA_RUNTIME_ROLE: "zip-worker"
       # Fixed to the isolated broker; never follows the shared .env value.
       CELERY_BROKER_URL: "redis://redis-zip:6379/0"
       RUN_MIGRATIONS: "0"
@@ -236,6 +241,8 @@ services:
   beat:
     <<: *app
     command: ["celery", "-A", "config", "beat", "-l", "info", "--schedule", "/app/var/celerybeat-schedule"]
+    environment:
+      BA_RUNTIME_ROLE: "beat"
     profiles: ["beat"]
     depends_on:
       redis-broker: { condition: service_healthy }
@@ -364,6 +371,7 @@ services:
     <<: *app
     command: ["python", "manage.py", "backup_run"]
     environment:
+      BA_RUNTIME_ROLE: "backup"
       RUN_MIGRATIONS: "0"
     profiles: ["backup"]
 
@@ -371,6 +379,7 @@ services:
     <<: *app
     command: ["python", "manage.py", "restore_check"]
     environment:
+      BA_RUNTIME_ROLE: "restore-check"
       RUN_MIGRATIONS: "0"
     profiles: ["restore-check"]
 

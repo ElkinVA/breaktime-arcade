@@ -246,8 +246,8 @@ def _valid_env(certs: Path) -> dict[str, str]:
         "BACKUP_VERIFY_MAX_AGE_HOURS": "48",
         "S3_ENDPOINT": "https://synthetic.invalid",
         "S3_REGION": "",
-        "S3_ACCESS_KEY": "",
-        "S3_SECRET_KEY": "",
+        "S3_ACCESS_KEY": "synthetic-access-key",
+        "S3_SECRET_KEY": "synthetic-secret-key",
         "SENTRY_DSN": "",
         "SENTRY_ENV": "production",
         "CDN_BASE_URL": "",
@@ -461,6 +461,27 @@ def test_production_overlay_contract() -> None:
         == "${PROXY_SUBNET:?PROXY_SUBNET is required}"
     )
     assert "latest" not in str(prod)
+
+
+def test_secret_bearing_services_pin_backup_runtime_role() -> None:
+    services = _load("compose.yml")["services"]
+
+    assert services["web"]["environment"]["BA_RUNTIME_ROLE"] == "web"
+    assert services["worker"]["environment"]["BA_RUNTIME_ROLE"] == "worker"
+    assert services["beat"]["environment"]["BA_RUNTIME_ROLE"] == "beat"
+    assert services["backup"]["environment"]["BA_RUNTIME_ROLE"] == "backup"
+    assert services["restore-check"]["environment"]["BA_RUNTIME_ROLE"] == "restore-check"
+
+
+def test_zip_worker_declares_secretless_runtime_role() -> None:
+    base = _load("compose.yml")
+    environment = base["services"]["zip-worker"]["environment"]
+
+    assert environment["BA_RUNTIME_ROLE"] == "zip-worker"
+    assert (
+        environment["DJANGO_SETTINGS_MODULE"] == "${DJANGO_SETTINGS_MODULE:-config.settings.prod}"
+    )
+    assert not any(name.startswith(("BACKUP_", "S3_")) for name in environment)
 
 
 def test_production_env_template_has_no_secrets_and_warns() -> None:
@@ -1507,6 +1528,17 @@ def test_release_backup_missing_passphrase_fails(tmp_path: Path) -> None:
     assert "BACKUP_PASSPHRASE" in result.stderr
 
 
+@pytest.mark.parametrize("name", ("BACKUP_KEY_ID", "S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY"))
+def test_release_backup_missing_owner_input_fails(tmp_path: Path, name: str) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(tmp_path, certs, tools, **{name: ""})
+
+    assert result.returncode != 0
+    assert name in result.stderr
+    assert _calls(tmp_path) == ""
+
+
 @pytest.mark.parametrize(
     "uri",
     (
@@ -1845,7 +1877,13 @@ def test_release_backup_http_s3_endpoint_rejected(tmp_path: Path) -> None:
 def test_release_backup_static_credential_pair_required(tmp_path: Path) -> None:
     certs = _certs(tmp_path)
     tools = _fake_tools(tmp_path)
-    result = _backup_env_check(tmp_path, certs, tools, S3_ACCESS_KEY="drill-access")
+    result = _backup_env_check(
+        tmp_path,
+        certs,
+        tools,
+        S3_ACCESS_KEY="drill-access",
+        S3_SECRET_KEY="",
+    )
     assert result.returncode != 0
     assert "S3_SECRET_KEY" in result.stderr
 

@@ -11,7 +11,7 @@ from django.contrib.sessions.middleware import SessionMiddleware
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connections
-from django.test import RequestFactory
+from django.test import RequestFactory, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -44,6 +44,18 @@ def test_db_params_from_database_url(monkeypatch) -> None:
     assert _pg_env()["PGPASSWORD"] == "secret"
 
 
+@pytest.mark.django_db
+def test_db_params_decodes_percent_encoded_credentials(monkeypatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgres://user:p%40ss%2Fword@dbhost:6543/my%2Ddb")
+    params = _db_params()
+
+    assert params["password"] == "p@ss/word"
+    assert params["db"] == "my-db"
+    assert _pg_env()["PGPASSWORD"] == "p@ss/word"
+
+
+@pytest.mark.django_db
+@override_settings(BACKUP_MIN_LOCAL_BACKUPS=0)
 def test_sha256_and_rotation(tmp_path: Path) -> None:
     path = tmp_path / "ba-old.dump"
     path.write_bytes(b"abc")
@@ -64,15 +76,24 @@ def test_sha256_and_rotation(tmp_path: Path) -> None:
 
 
 @pytest.mark.django_db
+@override_settings(
+    BACKUP_PASSPHRASE="",
+    BACKUP_PASSPHRASE_FILE="",
+    BACKUP_ENCRYPTION_REQUIRED=False,
+    BACKUP_UPLOAD_REQUIRED=False,
+    BACKUP_TARGET_URI="",
+)
 def test_run_full_backup_success(monkeypatch, tmp_path: Path) -> None:
     def fake_run(cmd, **_kwargs):
+        if cmd[0] == "pg_restore":
+            return subprocess.CompletedProcess(cmd, 0)
         Path(cmd[cmd.index("-f") + 1]).write_bytes(b"dump")
         return subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.setattr("apps.crm.services.backup.subprocess.run", fake_run)
     run = run_full_backup(tmp_path)
 
-    assert run.status == BackupRun.STATUS_SUCCESS
+    assert run.status == BackupRun.STATUS_SUCCESS, run.error_message
     assert run.size_bytes == 4
     assert run.sha256
     assert Path(run.file_path).exists()
@@ -381,9 +402,17 @@ def test_restore_check_failure(monkeypatch, tmp_path: Path) -> None:
 
 
 @pytest.mark.django_db
-def test_latest_backup_age(monkeypatch) -> None:
+def test_latest_backup_age(monkeypatch, tmp_path: Path) -> None:
     assert latest_backup_age_hours() is None
-    run = BackupRun.objects.create(type=BackupRun.TYPE_FULL, status=BackupRun.STATUS_SUCCESS)
+    artifact = tmp_path / "ba.dump"
+    artifact.write_bytes(b"dump")
+    run = BackupRun.objects.create(
+        type=BackupRun.TYPE_FULL,
+        status=BackupRun.STATUS_SUCCESS,
+        file_path=str(artifact),
+        size_bytes=artifact.stat().st_size,
+        sha256=_sha256(artifact),
+    )
     BackupRun.objects.filter(pk=run.pk).update(started_at=timezone.now() - timedelta(hours=3))
     age = latest_backup_age_hours()
     assert age is not None
@@ -397,7 +426,7 @@ def test_crm_tasks(monkeypatch) -> None:
     monkeypatch.setattr(
         tasks,
         "run_full_backup",
-        lambda _path: SimpleNamespace(status="success", id="run-id"),
+        lambda _path, _retention_days: SimpleNamespace(status="success", id="run-id"),
     )
     assert tasks.backup_full() == "success run=run-id"
     monkeypatch.setattr(

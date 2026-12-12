@@ -14,6 +14,34 @@ email reset race, trusted sandbox).
 
 ## 1. Записи работ
 
+### BA-OFFSITE-BACKUP-REWORK-001 — encrypted off-site backup and restore
+
+- **ID:** `BA-OFFSITE-BACKUP-REWORK-001`.
+- **Статус:** **IMPLEMENTED — TECHNICAL VERIFICATION COMPLETE; SECOND-ROUND
+  REVIEW ACCEPT (CODE + SECURITY); OWNER ACCEPTANCE PENDING; NOT PRODUCTION
+  READY** (2026-12-12).
+- **Основание:** base `635a355d977d633b1973a3ff8bdd6bf3609f178b`, branch
+  `security/BA-OFFSITE-BACKUP-REWORK-001`; PR #12 not modified.
+- **Результат:** BAENC v1 + GnuPG AES-256/MDC, passphrase custody, S3
+  conditional create/unique key/bounded timeout+retry, native checksum or
+  read-back (composite checksum handled), single-PUT fail-closed cap,
+  atomic local finalize, layered readiness, stale `RUNNING` handling,
+  retention minimum/active-restore protection, full remote restore into an
+  isolated DB, production fail-closed settings/preflight, docs/env updates.
+- **Проверки:** backup **77 passed**, MinIO S3 **3 passed**, production
+  runtime **89 passed / 10 skipped**, full suite **1932 collected / 1893 passed / 39
+  skipped / 0 failed / exit 0**; Ruff/format/mypy/check/makemigrations clean;
+  Compose/shell syntax valid; staging 11 healthy and backups unchanged.
+- **Review:** first-round code/security review found real issues (restore
+  completeness gate, production zip-worker role, restore cadence, stale
+  restore retention); fixes implemented and second-round review ACCEPT (code + security; M1 documented, M2 fixed).
+  Python 3.14 PEP 758 makes `except A, B:` valid; the earlier candidate
+  syntax-error finding was false.
+- **Остаток:** owner provider/bucket/credentials/object lock/restore drill;
+  no multipart >5 GiB; no GitHub CI/Draft PR; no production deployment.
+- **Модели:** implementation — `deepseek-flash[1m]`; independent review —
+  `code-reviewer` and `security-auditor` (Pro, text-only).
+
 ### BA-PRODUCTION-GATES-READINESS-001 — production gates readiness
 
 - **ID:** `BA-PRODUCTION-GATES-READINESS-001`.
