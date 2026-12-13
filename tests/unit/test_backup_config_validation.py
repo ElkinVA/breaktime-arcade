@@ -9,10 +9,21 @@ from pathlib import Path
 
 import pytest
 
-from config.settings.backup_validation import validate_backup_configuration
+from config.settings.backup_validation import MAX_SINGLE_PUT_BYTES, validate_backup_configuration
 
 ROOT = Path(__file__).resolve().parents[2]
 PASSPHRASE = "production-backup-passphrase-001"
+EXPECTED_SINGLE_PUT = "5000000000"
+
+
+def _template_value(name: str, key: str) -> str:
+    values = [
+        line.split("=", 1)[1].strip()
+        for line in (ROOT / name).read_text(encoding="utf-8").splitlines()
+        if line.startswith(f"{key}=")
+    ]
+    assert len(values) == 1, f"{key} must appear exactly once in {name}: {values}"
+    return values[0]
 
 
 def _valid_env() -> dict[str, str]:
@@ -32,6 +43,62 @@ def _valid_env() -> dict[str, str]:
 
 def test_valid_backup_contract_passes() -> None:
     assert validate_backup_configuration(_valid_env()) == []
+
+
+@pytest.mark.parametrize("name", (".env.example", ".env.production.example"))
+def test_environment_templates_use_decimal_5gb_single_put_limit(name: str) -> None:
+    text = (ROOT / name).read_text(encoding="utf-8")
+    value = _template_value(name, "S3_MAX_SINGLE_PUT_BYTES")
+
+    assert value == EXPECTED_SINGLE_PUT
+    assert int(value) == MAX_SINGLE_PUT_BYTES
+    assert "S3_MAX_SINGLE_PUT_BYTES=5368709120" not in text
+
+
+def test_default_single_put_limit_without_environment_override() -> None:
+    process_env = os.environ.copy()
+    process_env.pop("S3_MAX_SINGLE_PUT_BYTES", None)
+    process_env["PYTHONPATH"] = str(ROOT)
+    result = subprocess.run(  # noqa: S603 - fixed interpreter and local module
+        [
+            sys.executable,
+            "-c",
+            "from config.settings.base import S3_MAX_SINGLE_PUT_BYTES; "
+            "print(S3_MAX_SINGLE_PUT_BYTES)",
+        ],
+        cwd=ROOT,
+        env=process_env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == EXPECTED_SINGLE_PUT
+
+
+def test_template_fix_does_not_weaken_production_validation() -> None:
+    valid = _run_import(
+        "config.settings.prod",
+        {
+            **_valid_env(),
+            "S3_MAX_SINGLE_PUT_BYTES": EXPECTED_SINGLE_PUT,
+            "BA_RUNTIME_ROLE": "web",
+        },
+    )
+    assert valid.returncode == 0, valid.stderr
+
+    invalid = _run_import(
+        "config.settings.prod",
+        {
+            **_valid_env(),
+            "S3_MAX_SINGLE_PUT_BYTES": "5000000001",
+            "BA_RUNTIME_ROLE": "web",
+        },
+    )
+    assert invalid.returncode != 0
+    assert "S3_MAX_SINGLE_PUT_BYTES" in invalid.stderr
 
 
 @pytest.mark.parametrize("value", ["5000000000", "1000000"])
@@ -127,6 +194,9 @@ def test_passphrase_file_mode_is_checked(tmp_path: Path) -> None:
 
 def _run_import(settings_module: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     process_env = os.environ.copy()
+    # An ambient staging/build profile must not turn a negative prod-import
+    # test into a false failure (the module is explicit in this helper).
+    process_env.pop("BA_SETTINGS_PROFILE", None)
     process_env.update(
         {
             "PYTHONPATH": str(ROOT),

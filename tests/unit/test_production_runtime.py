@@ -1559,6 +1559,16 @@ def test_release_backup_invalid_uri_rejected(tmp_path: Path, uri: str) -> None:
     assert _calls(tmp_path) == ""
 
 
+@pytest.mark.parametrize("value", ("5000000000", "1000000"))
+def test_release_backup_valid_single_put_limit_accepted(tmp_path: Path, value: str) -> None:
+    certs = _certs(tmp_path)
+    tools = _fake_tools(tmp_path)
+    result = _backup_env_check(tmp_path, certs, tools, S3_MAX_SINGLE_PUT_BYTES=value)
+
+    assert result.returncode == 0, result.stderr
+    assert "S3_MAX_SINGLE_PUT_BYTES" not in result.stderr
+
+
 @pytest.mark.parametrize("value", ("0", "-1", "5000000001", "not-a-number"))
 def test_release_backup_invalid_single_put_limit_rejected(tmp_path: Path, value: str) -> None:
     certs = _certs(tmp_path)
