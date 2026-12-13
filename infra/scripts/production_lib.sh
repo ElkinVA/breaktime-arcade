@@ -131,7 +131,7 @@ validate_backup_contract() {
     require_env \
         BACKUP_ENCRYPTION_REQUIRED BACKUP_UPLOAD_REQUIRED \
         BACKUP_REQUIRE_RESTORE_VERIFICATION BA_BACKUP_CHECK_ENABLED \
-        BACKUP_TARGET_URI
+        BACKUP_TARGET_URI BACKUP_KEY_ID S3_ENDPOINT S3_ACCESS_KEY S3_SECRET_KEY
 
     local flag key_id passphrase passphrase_file passphrase_host_file mode
     local container_passphrase_file="/run/backup-secret/backup_passphrase"
@@ -164,7 +164,7 @@ if (
     raise SystemExit(1)
 PY
 
-    key_id="${BACKUP_KEY_ID:-v1}"
+    key_id="${BACKUP_KEY_ID}"
     [[ "$key_id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] \
         || die "BACKUP_KEY_ID contains invalid characters"
 
@@ -209,11 +209,13 @@ PY
     [[ -n "$passphrase" || -n "$passphrase_file" ]] \
         || die "BACKUP_PASSPHRASE or BACKUP_PASSPHRASE_FILE is required"
 
-    if [[ -n "${S3_ENDPOINT:-}" ]]; then
-        reject_placeholder S3_ENDPOINT
-        [[ "${S3_ENDPOINT,,}" == https://* ]] \
-            || die "S3_ENDPOINT must use HTTPS in production"
-    fi
+    reject_placeholder S3_ENDPOINT
+    [[ "${S3_ENDPOINT,,}" == https://* ]] \
+        || die "S3_ENDPOINT must use HTTPS in production"
+    [[ "$S3_ENDPOINT" != *"@"* && "$S3_ENDPOINT" != *"?"* && "$S3_ENDPOINT" != *"#"* ]] \
+        || die "S3_ENDPOINT must not contain credentials or query/fragment"
+    reject_placeholder S3_ACCESS_KEY
+    reject_placeholder S3_SECRET_KEY
     if [[ -n "${S3_ACCESS_KEY:-}" ]]; then
         reject_placeholder S3_ACCESS_KEY
         [[ -n "${S3_SECRET_KEY:-}" ]] \
@@ -223,6 +225,14 @@ PY
     fi
     if [[ -n "${S3_SECRET_KEY:-}" ]]; then
         reject_placeholder S3_SECRET_KEY
+    fi
+    if [[ -n "${S3_MAX_SINGLE_PUT_BYTES:-}" ]]; then
+        [[ "$S3_MAX_SINGLE_PUT_BYTES" =~ ^[1-9][0-9]*$ ]] \
+            || die "S3_MAX_SINGLE_PUT_BYTES must be a positive integer"
+        (( ${#S3_MAX_SINGLE_PUT_BYTES} <= 10 )) \
+            || die "S3_MAX_SINGLE_PUT_BYTES is out of range"
+        (( S3_MAX_SINGLE_PUT_BYTES <= 5000000000 )) \
+            || die "S3_MAX_SINGLE_PUT_BYTES must not exceed 5000000000 bytes (5 GB)"
     fi
 }
 

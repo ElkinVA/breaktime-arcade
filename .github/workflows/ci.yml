@@ -59,6 +59,17 @@ jobs:
         with:
           python-version: "3.14"
           enable-cache: true
+      - name: Install PostgreSQL 18 client and GnuPG
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsS -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-18 gnupg
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
       - run: uv sync --frozen
       - run: uv lock --check
       - run: uv run ruff check apps config tests devcontrol autonomy scripts
@@ -67,7 +78,16 @@ jobs:
       - run: uv run python manage.py check
       - run: uv run python manage.py makemigrations --check --dry-run
       - run: uv run python -m pytest tests/unit/test_contract_schemas.py tests/unit/test_foundation_002_contracts.py
-      - run: uv run pytest --cov=apps --cov-report=term-missing
+      - name: Run full test suite with coverage
+        run: |
+          set -o pipefail
+          uv run pytest --cov=apps --cov-report=term-missing 2>&1 | tee /tmp/pytest.log
+      - name: Publish pytest failure summary
+        if: failure()
+        run: |
+          grep -E "FAILED|ERROR|AssertionError|^E |Required test coverage|Traceback" /tmp/pytest.log \
+            | tail -40 \
+            | while IFS= read -r line; do echo "::error title=Pytest::${line:0:900}"; done
       # Separate, measurable coverage for the autonomy/control plane. This is
       # diagnostic (no product threshold) and must not be merged into the
       # domain coverage gate silently.
@@ -134,7 +154,16 @@ jobs:
       - run: make probe-seed
       - run: make undercover-seed
       - run: make undercover-live-seed
-      - run: make e2e
+      - name: Run browser E2E
+        run: |
+          set -o pipefail
+          make e2e 2>&1 | tee /tmp/e2e.log
+      - name: Publish E2E failure summary
+        if: failure()
+        run: |
+          grep -E "FAILED|ERROR|AssertionError|^E |Traceback|Timeout" /tmp/e2e.log \
+            | tail -40 \
+            | while IFS= read -r line; do echo "::error title=E2E::${line:0:900}"; done
       - name: Stop dev stack
         if: always()
         run: make down

@@ -72,9 +72,16 @@
 - [ ] Redis cache (allkeys-lru), broker (noeviction+AOF), throttle и zip broker
       раздельны; URL указывают на разные instance.
 - [ ] Backups создаются, читаются, шифруются и проверяются restore drill.
-- [ ] Production backup contract не считается выполненным только по env-флагам:
-      на commit `8f1d7aa` `run_full_backup()` делает локальный `pg_dump`, а
-      encryption/upload в коде отсутствуют (см. §7).
+- [ ] Production `/readyz` `backup_restore` остаётся degraded, пока не
+      выполнен явный remote-source restore drill; автоматический
+      `restore_check` — local-only и не является off-site evidence. Планового
+      remote drill нет: оператор выполняет его вручную не реже
+      `BACKUP_RESTORE_MAX_AGE_HOURS` (90 дней по умолчанию).
+- [ ] Production backup contract реализован в
+      `security/BA-OFFSITE-BACKUP-REWORK-001`: BAENC/GPG encryption,
+      S3 upload с checksum/read-back, remote restore и fail-closed preflight.
+      Реальный провайдер/bucket/credentials и production restore drill ещё не
+      подключены — это owner-blocker, а не «настроено».
 - [ ] `python manage.py check`, `ruff`, `mypy`, targeted tests и CI зелёные
       на точном release SHA.
 
@@ -185,27 +192,35 @@ staging включает Basic Auth на портале, а harness не име�
 
 | Переменная | Назначение | Обяз. | Безопасное создание/хранение | Staging | Owner |
 |---|---|---|---|---|---|
-| `BACKUP_ENCRYPTION_REQUIRED` | fail-closed encryption | да, `True` | plain flag; сама реализация — blocker | локально | нет |
-| `BACKUP_UPLOAD_REQUIRED` | off-site upload | да, `True` | plain flag; сама реализация — blocker | нет | да (провайдер) |
-| `BACKUP_REQUIRE_RESTORE_VERIFICATION` | restore proof | да, `True` | plain flag | нет | нет |
+| `BACKUP_ENCRYPTION_REQUIRED` | fail-closed encryption | да, `True` | production forced; реализовано | локально | нет |
+| `BACKUP_UPLOAD_REQUIRED` | off-site upload | да, `True` | production forced; реализовано | нет | да (провайдер) |
+| `BACKUP_REQUIRE_RESTORE_VERIFICATION` | restore proof | да, `True` | production forced; реализовано | нет | нет |
 | `BACKUP_TARGET_URI` | `s3://bucket/prefix` | да | credential-free URI; без query/userinfo | нет | да |
 | `BACKUP_PASSPHRASE` | inline encryption key | один из двух | 16..1024 символов, secret store, не в argv | генерируется | да (хранение) |
 | `BACKUP_PASSPHRASE_FILE` | container passphrase path | один из двух | ровно `/run/backup-secret/backup_passphrase` | нет | нет |
 | `BACKUP_PASSPHRASE_HOST_FILE` | host passphrase file | при file mode | absolute path, regular file, mode `0600`, не symlink | нет | да |
-| `BACKUP_KEY_ID` | key rotation label | нет | `v1`, `v2`, …; связывать с key store | `v1` | нет |
+| `BACKUP_KEY_ID` | key rotation label | да | `v1`, `v2`, …; не секрет; связывать с key store | `v1` | нет |
 | `BACKUP_COMMAND_TIMEOUT_SECONDS` | command timeout | нет | 3600 по умолчанию | свой | нет |
 | `BACKUP_RETENTION_DAYS` | local rotation | нет | 30 production, 14 staging | 14 | да (политика) |
+| `BACKUP_MIN_LOCAL_BACKUPS` | minimum local recovery set | нет | 3 по умолчанию; не удаляется retention | 3 | да (политика) |
+| `BACKUP_VERIFY_MAX_AGE_HOURS` | remote object freshness | нет | 48 по умолчанию | свой | нет |
+| `BACKUP_RESTORE_MAX_AGE_HOURS` | restore drill freshness | нет | 2160 (90 дней) по умолчанию | свой | да (политика) |
+| `BACKUP_RESTORE_STALE_HOURS` | stale restore RUNNING cleanup | нет | 24 по умолчанию; источник защищён | свой | нет |
 | `BA_BACKUP_STALE_HOURS` | readiness alert | нет | 48 по умолчанию | 48 | нет |
-| `S3_ENDPOINT` | S3-compatible endpoint | нет | только `https://` | нет | да |
-| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | static S3 creds | условно | оба или ни одного; secret store; least privilege | нет | да |
+| `S3_ENDPOINT` | S3-compatible endpoint | да | только `https://`, без credentials/query | нет | да |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | static S3 creds | да | secret store; least privilege; оба обязательны | нет | да |
+| `S3_CONNECT_TIMEOUT_SECONDS` / `S3_READ_TIMEOUT_SECONDS` | bounded S3 client | нет | 10/120 по умолчанию | свои | нет |
+| `S3_MAX_ATTEMPTS` | bounded retries | нет | 3 по умолчанию | свои | нет |
+| `S3_MAX_SINGLE_PUT_BYTES` | single PUT cap | нет | 5 GB (5 000 000 000 bytes); больше — fail-closed | свой | да (объём) |
 | `S3_REGION`, `S3_BUCKET` | S3 location | нет | не секрет; bucket versioning/object lock | нет | да |
 
-**Важно:** на commit `8f1d7aa` `run_full_backup()` (`apps/crm/services/backup.py`)
-делает только локальный `pg_dump`; полей `remote_uri`/encryption/upload в
-реализации нет, хотя `production_lib.sh` требует эти флаги. Это blocker для
-production backup contract, а не «настроено». Варианты: реализовать
-encryption+upload в отдельном пакете либо выполнять проверенный внешний
-wrapper; в обоих случаях нужен restore drill и owner approval.
+**Важно:** в ветке `security/BA-OFFSITE-BACKUP-REWORK-001`
+`run_full_backup()` выполняет encryption/upload/verification, а
+`restore_backup` — remote download/decrypt/restore в новую БД. Production
+preflight требует явные `BACKUP_KEY_ID`, `S3_ENDPOINT`, `S3_ACCESS_KEY`,
+`S3_SECRET_KEY`, passphrase и target. Реальные owner-значения, bucket
+lifecycle/object lock и production restore drill ещё не предоставлены,
+поэтому production backup status остаётся **BLOCKED**, а не «настроено».
 
 ## 7. Build, supply chain, browser gate
 

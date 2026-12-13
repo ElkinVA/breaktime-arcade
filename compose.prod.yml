@@ -30,6 +30,7 @@ x-prod-app: &prod-app
   env_file: !override ["${PROD_ENV_FILE:-.env.production}"]
   environment:
     DJANGO_SETTINGS_MODULE: config.settings.prod
+    BA_SETTINGS_PROFILE: "production"
     DEBUG: "False"
     RUN_MIGRATIONS: "0"
     RUN_COLLECTSTATIC: "0"

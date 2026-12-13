@@ -1,12 +1,51 @@
 # PROJECT_STATUS — Breaktime Arcade
 
-**Дата актуализации:** 2026-12-12 (owner-approved SEO index policy, owner-private
+**Дата актуализации:** 2026-12-12 (PR13 backup review fix; owner-approved SEO
+index policy, owner-private
 hidden PB visibility; earlier: legal closeout, owner input register and factual
 cookie inventory, minimum
 legal draft pages, owner launch decisions, snapshot taxonomy delete protection,
 production runtime gate integration, production stack integration fixes,
 failed release recovery, production runtime foundation, published-game draft
 isolation; not Production Ready).
+
+## 0.0zzzzzzzz. PR13 backup review fix — BA-OFFSITE-BACKUP-PR13-REVIEW-FIX-001
+
+- **Status: IMPLEMENTED — EXACT-SHA CI PENDING; PR #13 Draft/Open; OWNER
+  ACCEPTANCE PENDING; NOT PRODUCTION READY** (2026-12-12).
+- AWS decimal 5 GB (5 000 000 000 bytes) single-PUT ceiling with
+  startup/preflight validation; service `ba_restore_check` DB forbidden for
+  ordinary restore; S3 StreamingBody closed on all success/failure paths;
+  restore runbooks corrected; build-only settings profile for collectstatic;
+  CI installs PostgreSQL 18 client + GnuPG.
+- Evidence before final CI: backup-focused **121 passed**, MinIO **3 passed**,
+  production runtime **93 passed / 10 skipped**, full suite **1917 passed /
+  39 skipped / 0 failed / exit 0**, coverage **87.89%**, Ruff/format/mypy/
+  check/makemigrations clean. Prior CI run `48978375371` failed image/e2e/quality; logs required auth, reproducible local causes fixed. Independent code/security review of the review-fix diff: **accept** (no blockers/majors; minors fixed).
+
+## 0.0zzzzzzz. Off-site backup rework — BA-OFFSITE-BACKUP-REWORK-001
+
+- **Status: IMPLEMENTED — TECHNICAL VERIFICATION COMPLETE; SECOND-ROUND
+  INDEPENDENT REVIEW ACCEPT (CODE + SECURITY); OWNER ACCEPTANCE PENDING; NOT PRODUCTION
+  READY** (2026-12-12). Branch `security/BA-OFFSITE-BACKUP-REWORK-001` from
+  `635a355d977d633b1973a3ff8bdd6bf3609f178b`; PR #12 remains Draft/Open/
+  Unmerged; code commit `e05a11d5027aa3d0569e990ffd7936c91aa2c1bc`; no production deployment.
+- BAENC v1/GPG AES-256/MDC, passphrase custody, S3 conditional create,
+  checksum/read-back verification, single-PUT cap, atomic local finalize,
+  layered read-only readiness, stale `RUNNING` cleanup, retention minimum and
+  active-restore protection, full remote restore into a new DB, fail-closed
+  production settings/preflight, and runbook/env updates are implemented.
+- Restore no longer requires remote freshness; readiness uses a separate
+  `BACKUP_RESTORE_MAX_AGE_HOURS` (2160h) and `BACKUP_RESTORE_STALE_HOURS`
+  (24h), so a daily backup does not invalidate quarterly restore evidence.
+- Evidence: backup **121 passed**, MinIO S3 **3 passed**, production runtime
+  **93 passed / 10 skipped**, full suite **1917 passed / 39 skipped /
+  0 failed / exit 0**, Ruff/format/mypy/check/makemigrations clean, Compose
+  and shell syntax valid; staging 11 healthy, backups unchanged.
+- Residual: owner provider/bucket/credentials, object lock/lifecycle and
+  production restore drill; no multipart (>5 GB (5 000 000 000 bytes) fails closed); no GitHub CI
+  or Draft PR yet. Python 3.14 PEP 758 makes `except A, B:` valid; the first
+  candidate audit's syntax-error claim was false.
 
 ## 0.0zzzzzz. Production gates readiness — BA-PRODUCTION-GATES-READINESS-001
 

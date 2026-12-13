@@ -1,48 +1,81 @@
 # Резервное копирование
 
-Нормативная основа: BA-PLAT-4.2 §2.5. В dev доступен полный `pg_dump`;
-WAL/PITR и внешнее хранение относятся к staging/production и пока не
-настроены.
+Нормативная основа: BA-PLAT-4.2 §2.5. Реализация:
+`apps/crm/services/backup.py`, `backup_crypto.py`, `backup_remote.py`.
+Production не считается готовым только по наличию env-флагов; см.
+`production_backup_offsite.md`.
 
-> **Production gap (commit `8f1d7aa`).** `.env.production.example` и
-> `infra/scripts/production_lib.sh` требуют encryption/upload/restore
-> verification, но `run_full_backup()` делает только локальный dump.
-> Production backup нельзя считать готовым по env-флагам. Решение и
-> требования: `docs/runbook/production_backup_offsite.md`.
-
-## 1. Ручной бэкап
+## 1. Полный бэкап
 
 ```bash
 make backup
 ```
 
-Команда запускает профиль `backup` и `python manage.py backup_run`:
+`manage.py backup_run` выполняет:
 
-- `pg_dump --format=custom --compress=9`;
-- файл `ba-<UTC timestamp>.dump` в `BACKUP_DIR` (по умолчанию
-  `/app/var/backups`);
-- SHA-256 файла и запись `BackupRun` в БД;
-- ротация старше `BACKUP_RETENTION_DAYS` (по умолчанию 30 дней).
+1. `pg_dump --format=custom --compress=9` во временный файл;
+2. проверку архива через `pg_restore --list` (обрезанный/чужой файл
+   отвергается до публикации);
+3. при `BACKUP_ENCRYPTION_REQUIRED=True` — потоковое шифрование GnuPG
+   AES-256 с обязательным MDC и внешним заголовком `BAENC`:
+   `format=1`, `key_id`, `cipher=gpg-aes256`;
+4. при настроенном `BACKUP_TARGET_URI` — S3-compatible upload с
+   `IfNoneMatch="*"` (не перезаписывать существующий объект) и
+   `ChecksumAlgorithm="SHA256"`;
+5. проверку удалённого объекта: `ContentLength` + native `ChecksumSHA256`
+   либо потоковый read-back с пересчётом SHA-256. Composite checksum
+   multipart-объекта не принимается за SHA-256 всего файла;
+6. только после всех обязательных шагов partial-файл атомарно
+   переименовывается в `ba-<UTC timestamp>-<run UUID>.dump[.enc]`;
+7. запись `BackupRun` (`status=success`, размер, SHA-256, путь, remote URI,
+   `verified_at`, `meta`) и local retention.
 
-Не выводить содержимое `.env` или пароль БД. `pg_dump` использует
-`DATABASE_URL`/`POSTGRES_*` из окружения.
+Если обязательный шаг не подтверждён, `BackupRun` получает `status=failed`,
+а видимый final-файл не создаётся. Предыдущий подтверждённый бэкап не
+удаляется. Passphrase передаётся gpg только через pipe (`--passphrase-fd`),
+не через argv/env/лог.
 
-## 2. Проверка наличия и целостности
+## 2. Режимы
 
-Внутри `web`:
+- **dev-lite**: локальный dump; encryption/upload по явным настройкам.
+- **staging**: `BACKUP_ENCRYPTION_REQUIRED=True`, upload/restore verification
+  по env (по умолчанию local-only). Staging не является production DR.
+  Старые plaintext-бэкапы, созданные до включения encryption, readiness
+  считает incomplete; нужен новый зашифрованный бэкап.
+- **production**: `config/settings/prod.py` принудительно включает
+  encryption, upload и restore verification; конфигурация проверяется при
+  старте. Флаги не отключаются через `.env`.
 
-```bash
-docker compose -f compose.yml -f compose.dev-lite.yml exec -T web \
-  python manage.py shell -c "from apps.crm.models.backup import BackupRun; print(list(BackupRun.objects.filter(type='full').order_by('-started_at').values('status','size_bytes','sha256','file_path')[:5]))"
-```
+Readiness (`/readyz`, `apps/core/health.py`) различает слои:
+`backup_local`, `backup_remote`, `backup_restore`. `RUNNING`-запись никогда
+не считается бэкапом; зависшие `RUNNING` старше
+`BACKUP_RUNNING_STALE_HOURS` переводятся в `failed`.
 
-Ожидается успешная запись с непустыми `size_bytes`, `sha256`, `file_path`.
-Хэш файла можно пересчитать через `sha256sum`.
+## 3. Retention
 
-## 3. Ограничения
+- `BACKUP_RETENTION_DAYS` (по умолчанию 30) — срок локального хранения;
+- `BACKUP_MIN_LOCAL_BACKUPS` (по умолчанию 3) — минимальный локальный
+  recovery set, который retention не удаляет;
+- источник, на который ссылается активный `RUNNING` restore-check,
+  защищён от удаления;
+- удалённые объекты retention приложения не удаляет: для bucket нужна
+  отдельная lifecycle-политика провайдера и object lock. Неудачный upload
+  не удаляет локальную копию.
+- если процесс упал после подтверждённого upload, но до локального commit
+  point, remote-объект может остаться без `BackupRun` (orphan). Ключ
+  уникален и не перезаписывается; orphan ищется по префиксу/`ListObjects`
+  и удаляется вручную или lifecycle-политикой bucket. Приложение не
+  удаляет remote-объекты автоматически.
 
-- Полный бэкап в S3, WAL-архив, immutable storage и внешний регион не
-  реализованы; это не production DR.
-- `BackupRun` статус `missing` в `/readyz` не делает dev неготовым, но
-  production-алерты должны различать отсутствие бэкапа.
-- Восстановление проверяется отдельным runbook `restore.md`.
+## 4. Ограничения
+
+- WAL/PITR не реализованы; RPO не лучше интервала полного бэкапа.
+- Multipart upload не выполняется: объект больше
+  `S3_MAX_SINGLE_PUT_BYTES` (5 GB; 5 000 000 000 bytes) завершается fail-closed, пока не
+  согласован отдельный multipart-дизайн. Это исключает неуправляемые
+  incomplete multipart uploads.
+- Реальный провайдер/S3 bucket не подключён; проверка выполнена на
+  локальном S3-совместимом MinIO.
+- Production backup status остаётся **BLOCKED** до owner-решений:
+  провайдер/регион/bucket, credentials, retention/object lock, restore
+  drill. Подробности — `production_backup_offsite.md`.

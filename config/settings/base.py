@@ -520,6 +520,39 @@ CRM_STEP_UP_TTL_SECONDS = env_int("CRM_STEP_UP_TTL_SECONDS", 15 * 60)
 
 # --- Резервное копирование (§2.5) --------------------------------------
 BACKUP_DIR = env("BACKUP_DIR", "/app/var/backups")
+BACKUP_PASSPHRASE = env("BACKUP_PASSPHRASE", "")
+BACKUP_PASSPHRASE_FILE = env("BACKUP_PASSPHRASE_FILE", "")
+BACKUP_TARGET_URI = env("BACKUP_TARGET_URI", "")
+BACKUP_KEY_ID = env("BACKUP_KEY_ID", "v1")
+# Production overrides both to True; dev/staging keep explicit local mode
+# until the owner supplies an off-site target.
+BACKUP_ENCRYPTION_REQUIRED = env_bool("BACKUP_ENCRYPTION_REQUIRED", False)
+BACKUP_UPLOAD_REQUIRED = env_bool("BACKUP_UPLOAD_REQUIRED", False)
+# A RUNNING row left by a crash is not a backup; readiness never counts it.
+BACKUP_RUNNING_STALE_HOURS = env_int("BACKUP_RUNNING_STALE_HOURS", 2)
+# Restore drills can legitimately outlive a backup; keep their source protected.
+BACKUP_RESTORE_STALE_HOURS = env_int("BACKUP_RESTORE_STALE_HOURS", 24)
+# Readiness re-hashes local artifacts at most once per TTL.
+BACKUP_READINESS_HASH_TTL_SECONDS = env_int("BACKUP_READINESS_HASH_TTL_SECONDS", 300)
+# Verified off-site object and successful restore drill must be recent.
+BACKUP_VERIFY_MAX_AGE_HOURS = env_int("BACKUP_VERIFY_MAX_AGE_HOURS", 48)
+# Restore evidence is a drill cadence, not a daily per-backup freshness gate.
+BACKUP_RESTORE_MAX_AGE_HOURS = env_int("BACKUP_RESTORE_MAX_AGE_HOURS", 2160)
+BACKUP_REQUIRE_RESTORE_VERIFICATION = env_bool("BACKUP_REQUIRE_RESTORE_VERIFICATION", False)
+# Safety bound for a hung pg_dump/pg_restore/gpg.
+BACKUP_COMMAND_TIMEOUT_SECONDS = env_int("BACKUP_COMMAND_TIMEOUT_SECONDS", 3600)
+# Keep a small local recovery set even when retention has elapsed.
+BACKUP_MIN_LOCAL_BACKUPS = env_int("BACKUP_MIN_LOCAL_BACKUPS", 3)
+# Bounded S3 client behavior: no default legacy retries or infinite reads.
+S3_CONNECT_TIMEOUT_SECONDS = env_int("S3_CONNECT_TIMEOUT_SECONDS", 10)
+S3_READ_TIMEOUT_SECONDS = env_int("S3_READ_TIMEOUT_SECONDS", 120)
+S3_MAX_ATTEMPTS = env_int("S3_MAX_ATTEMPTS", 3)
+# AWS S3 single-PUT limit is 5 GB decimal; larger artifacts need multipart.
+S3_MAX_SINGLE_PUT_BYTES = env_int("S3_MAX_SINGLE_PUT_BYTES", 5_000_000_000)
+S3_ENDPOINT = env("S3_ENDPOINT", "")
+S3_REGION = env("S3_REGION", "")
+S3_ACCESS_KEY = env("S3_ACCESS_KEY", "")
+S3_SECRET_KEY = env("S3_SECRET_KEY", "")
 
 # --- ZIP extraction worker (BA-ZIP-WORKER-001) --------------------------
 # uploads: written by web (source ZIP + CANCEL), read-only in zip-worker.

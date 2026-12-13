@@ -180,6 +180,14 @@ def _django_env(database_url: str, redis_url: str) -> dict[str, str]:
         # with a synthetic approved pair, not the draft defaults.
         "TERMS_VERSION": "gate-terms-v1",
         "PRIVACY_VERSION": "gate-privacy-v1",
+        # Production settings fail closed without an owner DR contract. This
+        # isolated gate test supplies synthetic values; it never contacts S3.
+        "BACKUP_PASSPHRASE": "gate-integration-backup-passphrase-001",
+        "BACKUP_KEY_ID": "gate-integration",
+        "BACKUP_TARGET_URI": "s3://gate-integration/backups",
+        "S3_ENDPOINT": "https://s3.gate.invalid",
+        "S3_ACCESS_KEY": "gate-integration-access",
+        "S3_SECRET_KEY": "gate-integration-secret",
     }
 
 
