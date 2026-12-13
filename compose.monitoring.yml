@@ -1,0 +1,44 @@
+# Optional monitoring overlay. It is intentionally not part of the default
+# `make up`: combine it explicitly, e.g.
+#   docker compose -f compose.yml -f compose.monitoring.yml up -d
+# Prometheus has no published ports and is attached only to the internal
+# monitoring network. The web metrics endpoint accepts only the monitoring
+# source CIDR; nginx is not attached to that network.
+services:
+  web:
+    environment:
+      BA_METRICS_ENABLED: "1"
+      BA_METRICS_ALLOWED_CIDRS: "${MONITORING_SUBNET:-172.30.254.0/28}"
+      PROMETHEUS_MULTIPROC_DIR: /tmp/ba-prometheus
+      GUNICORN_CMD_ARGS: "--config /app/gunicorn.conf.py"
+    networks:
+      monitoring: {}
+
+  prometheus:
+    image: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.listen-address=0.0.0.0:9090"
+    volumes:
+      - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    networks: [monitoring]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+
+volumes:
+  prometheus_data:
+
+networks:
+  monitoring:
+    internal: true
+    ipam:
+      config:
+        - subnet: "${MONITORING_SUBNET:-172.30.254.0/28}"

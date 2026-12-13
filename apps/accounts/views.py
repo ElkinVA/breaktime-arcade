@@ -17,6 +17,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
@@ -86,6 +87,7 @@ from apps.core.legal import (
     is_document_draft,
     legal_path,
     legal_version,
+    registration_snapshot,
 )
 
 logger = logging.getLogger(__name__)
@@ -137,7 +139,18 @@ def _finish_2fa_login(request: HttpRequest, user: User) -> str:
 def register(request: HttpRequest) -> HttpResponse:
     if request.user.is_authenticated:
         return redirect("account:profile")
-    form = RegistrationForm(request.POST or None)
+    snapshot = registration_snapshot()
+    data = request.POST.copy()
+    stale = request.method == "POST" and not constant_time_compare(
+        data.get("legal_snapshot", ""), snapshot
+    )
+    if stale:
+        # Never carry consent across a change of document versions, even
+        # when the request is also rate limited or other fields are invalid.
+        for field in ("terms_accepted", "privacy_accepted", "marketing_consent"):
+            data.pop(field, None)
+        messages.error(request, "Проверьте актуальные документы и подтвердите согласие заново.")
+    form = RegistrationForm(data if request.method == "POST" else None)
     unavailable = False
     if request.method == "POST":
         device = registration_device(
@@ -150,7 +163,7 @@ def register(request: HttpRequest) -> HttpResponse:
             messages.error(request, "Сервис регистрации временно недоступен. Попробуйте позже.")
         elif not decision.allowed:
             messages.error(request, "Слишком много попыток регистрации. Попробуйте позже.")
-        elif form.is_valid():
+        elif not stale and form.is_valid():
             form.language_code = getattr(request, "LANGUAGE_CODE", "en")
             try:
                 user = form.save(ip=_ip(request))
@@ -181,6 +194,7 @@ def register(request: HttpRequest) -> HttpResponse:
         "accounts/register.html",
         {
             "form": form,
+            "legal_snapshot": snapshot,
             "terms_url": legal_path("terms", language),
             "privacy_url": legal_path("privacy", language),
             "terms_version": legal_version(terms_document),

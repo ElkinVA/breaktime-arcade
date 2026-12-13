@@ -18,6 +18,7 @@ from apps.core.legal import (
     legal_path,
     legal_version,
     ready_language_codes,
+    registration_snapshot,
 )
 from apps.i18n.services.language_registry import invalidate_language_cache
 
@@ -52,6 +53,7 @@ def _registration_payload() -> dict[str, object]:
         "password2": "correct horse battery staple",
         "age_confirmed": "on",
         "terms_accepted": "on",
+        "legal_snapshot": registration_snapshot(),
         "privacy_accepted": "on",
     }
 
@@ -334,3 +336,28 @@ def test_legal_path_uses_ready_locale_and_falls_back_to_english() -> None:
     assert legal_path("privacy", "de") == "/en/legal/privacy/"
     assert ready_language_codes() == ("en",)
     assert is_document_draft(LEGAL_DOCUMENTS["terms"]) is True
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+@pytest.mark.parametrize("change", ["TERMS_VERSION", "PRIVACY_VERSION", "missing", "invalid"])
+def test_registration_requires_fresh_consent(change: str) -> None:
+    client = Client()
+    url = "/en/auth/register/"
+    payload = _registration_payload()
+    payload["legal_snapshot"] = client.get(url).context["legal_snapshot"]
+    overrides = {}
+    if change == "missing":
+        del payload["legal_snapshot"]
+    elif change == "invalid":
+        payload["legal_snapshot"] = "invalid"
+    else:
+        overrides[change] = "changed-v2"
+    with override_settings(**overrides):
+        response = client.post(url, payload)
+        assert response.status_code == 200
+        assert not User.objects.filter(login=payload["login"]).exists()
+        for field in ("terms_accepted", "privacy_accepted"):
+            assert not response.context["form"][field].value()
+        payload["legal_snapshot"] = response.context["legal_snapshot"]
+        assert client.post(url, payload).status_code == 302

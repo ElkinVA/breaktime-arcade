@@ -201,3 +201,15 @@ __all__ = [
     "ready_language_codes",
     "validate_production_legal_versions",
 ]
+
+
+def registration_snapshot() -> str:
+    """Bind both displayed version labels to a single registration form."""
+    import json
+
+    from django.utils.crypto import salted_hmac
+
+    versions = [legal_version(LEGAL_DOCUMENTS[key]) for key in ("terms", "privacy")]
+    return salted_hmac(
+        "accounts.registration.legal.v1", json.dumps(versions), algorithm="sha256"
+    ).hexdigest()

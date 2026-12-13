@@ -1,0 +1,53 @@
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'ba_throttle_cache_failures_total{scope="rooms_read_ip",exception_type="RedisError",fail_closed="false"}'
+        values: '0+1x5'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: BreaktimeThrottleCacheFailures
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo_status: temporary
+              scope: rooms_read_ip
+              exception_type: RedisError
+              fail_closed: "false"
+            exp_annotations:
+              summary: "Throttle Redis backend failures detected"
+              description: "At least one throttled request could not reach the Redis throttle backend in the last 5 minutes. This is a technical signal only; external notification delivery is owner-blocked."
+      - eval_time: 2m
+        alertname: BreaktimeThrottleFailOpen
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo_status: temporary
+              scope: rooms_read_ip
+              exception_type: RedisError
+              fail_closed: "false"
+            exp_annotations:
+              summary: "Throttle backend failed open"
+              description: "A public/throttled operation continued without its Redis rate limit (fail-open). Delivery/on-call is not configured by this task."
+
+  - interval: 1m
+    input_series:
+      - series: 'ba_throttle_cache_failures_total{scope="reports_ip",exception_type="OSError",fail_closed="true"}'
+        values: '0+1x5'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: BreaktimeThrottleFailClosed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo_status: temporary
+              scope: reports_ip
+              exception_type: OSError
+              fail_closed: "true"
+            exp_annotations:
+              summary: "Throttle backend failed closed"
+              description: "An abuse-intake operation was denied because the Redis throttle backend was unavailable. This is fail-closed by design; delivery and owner SLO policy remain owner-blocked."

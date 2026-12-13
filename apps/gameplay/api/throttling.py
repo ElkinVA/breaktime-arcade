@@ -29,6 +29,7 @@ from rest_framework.throttling import (  # type: ignore[import-untyped]
 
 from apps.accounts.services.anonymous import get_anonymous_identity
 from apps.catalog.models import Game
+from apps.core.metrics import record_throttle_cache_failure
 from apps.core.net import normalize_ip
 from apps.gameplay.models import GameSession
 
@@ -42,9 +43,9 @@ THROTTLE_CACHE_FAILED_EVENT = "throttle.cache_failed"
 # Process-local, low-cardinality counter of throttle-backend failures. Labels
 # are the fixed throttle scope, the exception class name and whether the scope
 # fails closed; request identity (IP, user, session, guest) is never a label.
-# The counter is intentionally not exported or alerted on here: it is the
-# in-process signal that the rate-limited ``throttle.cache_failed`` event
-# exposes to operators.
+# The cross-worker Prometheus metric is recorded separately in
+# ``apps.core.metrics``; this counter remains the in-process signal that the
+# rate-limited ``throttle.cache_failed`` event exposes to operators.
 _throttle_failure_counts: Counter[tuple[str | None, str, bool]] = Counter()
 _throttle_failure_counts_lock = threading.Lock()
 
@@ -67,6 +68,8 @@ def _record_throttle_failure(scope: str | None, exc: BaseException, *, fail_clos
         should_log = now - _last_failure_log >= _FAILURE_LOG_INTERVAL_SECONDS
         if should_log:
             _last_failure_log = now
+
+    record_throttle_cache_failure(scope, exc, fail_closed=fail_closed)
 
     if not should_log:
         return

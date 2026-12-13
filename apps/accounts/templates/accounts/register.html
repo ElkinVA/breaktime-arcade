@@ -9,6 +9,7 @@
     </p>
     <form method="post" class="space-y-2">
         {% csrf_token %}
+        <input type="hidden" name="legal_snapshot" value="{{ legal_snapshot }}">
         {% include "accounts/_form.html" with form=form %}
         <p class="text-xs text-muted mb-2">
             By registering you accept the

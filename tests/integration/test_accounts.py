@@ -35,6 +35,7 @@ from apps.accounts.services.two_factor import (
     verify_totp,
 )
 from apps.accounts.tasks import anonymize_due_accounts
+from apps.core.legal import registration_snapshot
 
 LOCMEM_CACHES = {
     "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
@@ -76,6 +77,7 @@ def payload(**overrides: object) -> dict[str, object]:
         "email": "alice@example.com",
         "age_confirmed": "on",
         "terms_accepted": "on",
+        "legal_snapshot": registration_snapshot(),
         "privacy_accepted": "on",
     }
     data.update(overrides)

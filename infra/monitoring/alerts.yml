@@ -1,0 +1,43 @@
+groups:
+  - name: breaktime-throttle
+    rules:
+      # Temporary technical thresholds, NOT owner-approved SLOs. A zero-tolerance
+      # increase catches any throttle backend failure; tune only after the owner
+      # defines SLO/on-call policy.
+      - alert: BreaktimeThrottleCacheFailures
+        expr: increase(ba_throttle_cache_failures_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          slo_status: temporary
+        annotations:
+          summary: "Throttle Redis backend failures detected"
+          description: >-
+            At least one throttled request could not reach the Redis throttle
+            backend in the last 5 minutes. This is a technical signal only;
+            external notification delivery is owner-blocked.
+
+      - alert: BreaktimeThrottleFailOpen
+        expr: increase(ba_throttle_cache_failures_total{fail_closed="false"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          slo_status: temporary
+        annotations:
+          summary: "Throttle backend failed open"
+          description: >-
+            A public/throttled operation continued without its Redis rate limit
+            (fail-open). Delivery/on-call is not configured by this task.
+
+      - alert: BreaktimeThrottleFailClosed
+        expr: increase(ba_throttle_cache_failures_total{fail_closed="true"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          slo_status: temporary
+        annotations:
+          summary: "Throttle backend failed closed"
+          description: >-
+            An abuse-intake operation was denied because the Redis throttle
+            backend was unavailable. This is fail-closed by design; delivery
+            and owner SLO policy remain owner-blocked.
