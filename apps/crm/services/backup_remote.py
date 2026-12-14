@@ -205,6 +205,11 @@ class S3BackupTarget:
             raise BackupRemoteError(f"Не удалось создать S3-клиент: {type(exc).__name__}") from exc
         return self._client
 
+    def inspect_policy(self, minimum_days: int) -> dict[str, str]:
+        from .backup_policy import inspect_bucket
+
+        return inspect_bucket(self._get_client(), self.bucket, minimum_days)
+
     def _remote_key(self, key: str) -> str:
         key = _validate_key(key)
         if not self.prefix:
