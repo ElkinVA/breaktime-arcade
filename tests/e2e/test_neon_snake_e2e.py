@@ -16,7 +16,7 @@ if os.environ.get("BA_E2E") != "1":
 
 
 @pytest.fixture
-def page() -> Iterator[Page]:
+def page(request: pytest.FixtureRequest) -> Iterator[Page]:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             args=[
@@ -24,7 +24,7 @@ def page() -> Iterator[Page]:
                 " MAP portal.test 127.0.0.1"
             ],
         )
-        context = browser.new_context(ignore_https_errors=True)
+        context = browser.new_context(ignore_https_errors=True, **getattr(request, "param", {}))
         try:
             yield context.new_page()
         finally:
@@ -63,3 +63,30 @@ def test_guest_can_pause_finish_and_replay_in_a_fresh_session(page: Page) -> Non
     assert second.value.url != first.value.url
     expect(game.locator("#result-screen")).to_be_hidden()
     expect(game.locator("#hud")).to_be_visible()
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        {"has_touch": True, "is_mobile": True, "viewport": {"width": w, "height": h}}
+        for w, h in [(360, 740), (740, 360)]
+    ],
+    indirect=True,
+    ids=["portrait", "landscape"],
+)
+def test_touch_pad_is_outside_the_playfield(page: Page) -> None:
+    page.goto(f"{BASE_URL}/ru/games/neon-snake/play/", wait_until="domcontentloaded")
+    game = page.frame_locator("#game-frame")
+    game.locator("#start-button").tap()
+    expect(game.locator("#touch-controls")).to_be_visible()
+    assert game.locator("#game-canvas").evaluate(
+        """canvas => {
+            const board = canvas.getBoundingClientRect();
+            const pad = document.querySelector("#touch-controls").getBoundingClientRect();
+            return board.width > 0 && board.height > 0 &&
+                (board.bottom <= pad.top || board.right <= pad.left) &&
+                pad.right <= innerWidth && pad.bottom <= innerHeight;
+        }"""
+    )
+    game.locator("#pause-button").tap()
+    expect(game.locator("#pause-screen")).to_be_visible()

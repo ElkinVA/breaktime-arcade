@@ -8,7 +8,8 @@ from django.core.cache import cache
 
 from apps.i18n.models import Language, TranslationEntry
 
-CACHE_KEY = "i18n:dictionary:{code}"
+# Old workers may still serve the pre-0023 dictionary for up to an hour.
+CACHE_KEY = "i18n:dictionary:v2:{code}"
 CACHE_TTL = 3600
 
 

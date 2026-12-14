@@ -1516,6 +1516,7 @@
     function detectTouchMode() {
         const coarse = globalThis.matchMedia && globalThis.matchMedia("(pointer: coarse)").matches;
         state.touchMode = Boolean(coarse || (globalThis.navigator && globalThis.navigator.maxTouchPoints > 0));
+        dom.app.toggleAttribute("data-touch", state.touchMode);
         if (state.touchMode && state.running && state.mode !== "autotest") {
             setHidden(dom["touch-controls"], false);
         }

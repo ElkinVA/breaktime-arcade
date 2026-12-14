@@ -68,7 +68,7 @@ acceptance after merge; it is not reported as passed here.
     query disables animation/transition and the renderer disables particles.
 15. **Critical path ≤2 MiB gzip (full package ≤25 MiB).**
     **PASS (measured).** Declared and measured source critical path:
-    **25,320 bytes gzip**. The import test confirms the measured value and the
+    **27,870 bytes gzip**. The import test confirms the measured value and the
     package budget; the platform recalculates after SDK replacement.
 16. **Real cover/screenshots; catalog, alt and SEO text in every language.**
     **PASS (assets/content) / PARTIAL (capture).** 1280×720 WebP cover and two
@@ -77,7 +77,7 @@ acceptance after merge; it is not reported as passed here.
     rendered from the game's visual system rather than captured live; live
     capture is deferred to portal acceptance (documented deviation).
 17. **`id` matches the regex and is not reserved; version is semver.**
-    **PASS.** `neon_snake`, version `1.0.0`; schema and `pack.py` checks pass.
+    **PASS.** `neon_snake`, version `1.0.1`; schema and `pack.py` checks pass.
 18. **Opaque-origin mode: no localStorage/IndexedDB/cookies.**
     **PASS (static).** Forbidden-storage scan passes; all persistence goes
     through `ba.storage` with versioned keys.

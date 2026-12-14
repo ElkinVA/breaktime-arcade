@@ -196,6 +196,15 @@ canvas:focus-visible {
   transition: background 140ms ease, transform 140ms ease;
 }
 
+#pause-button::before {
+  content: "";
+  display: block;
+  margin: auto;
+  width: 14px;
+  height: 18px;
+  border-inline: 5px solid currentColor;
+}
+
 .icon-button:hover {
   background: rgba(57, 255, 136, 0.2);
 }
@@ -849,8 +858,58 @@ canvas:focus-visible {
   }
 }
 
+/* Let the menu use the full phone screen. Keep the 30×20 playfield
+   between the score and the directional pad, never underneath them. */
 @media (orientation: portrait) and (max-width: 680px) {
   .stage {
-    aspect-ratio: 4 / 5;
+    aspect-ratio: auto;
+    height: 100%;
+  }
+
+  .game-canvas {
+    top: 122px;
+    height: calc(100% - 128px);
+  }
+
+  .app[data-touch] .game-canvas {
+    height: calc(100% - 292px);
+  }
+
+  .touch-controls {
+    right: 50%;
+    transform: translateX(50%);
+  }
+
+  .start-columns { gap: 10px; margin-top: 12px; }
+  .start-panel .section-title { margin: 0; }
+  .start-panel .notice { margin-top: 10px; }
+  .start-panel .rule { margin: 8px auto 12px; }
+  .sound-column { gap: 4px; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .app[data-touch] .stage {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+  }
+
+  .app[data-touch] .game-canvas { width: calc(100% - 186px); }
+  .app[data-touch] .hud {
+    left: auto;
+    width: 162px;
+    gap: 4px;
+  }
+  .app[data-touch] .hud-center { display: none; }
+  .app[data-touch] .hud-block {
+    min-width: 0;
+    flex: 1;
+    padding: 4px;
+  }
+  .app[data-touch] .hud-label { font-size: .75rem; letter-spacing: normal; }
+  .app[data-touch] .touch-controls { width: 150px; height: 150px; }
+  .app[data-touch] .start-columns {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 8px;
   }
 }

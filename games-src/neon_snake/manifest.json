@@ -1,7 +1,7 @@
 {
   "cartridge": 1,
   "id": "neon_snake",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "sdkVersion": "^1.0",
   "protocol": 1,
   "name": "Neon Snake",
@@ -67,7 +67,7 @@
       "js/game.js",
       "locales/en.json"
     ],
-    "criticalPathBytes": 25320
+    "criticalPathBytes": 27870
   },
   "credits": [
     {

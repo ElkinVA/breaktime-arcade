@@ -1,4 +1,6 @@
-# Neon Snake — 1.0.0
+# Neon Snake — 1.0.1
+
+On phones the playfield leaves space for the directional pad below it in portrait and beside it in landscape. The pause button uses a CSS icon so it works without symbol fonts.
 
 **Genre:** arcade (single primary genre)
 **Tags:** reflex, skill, endless, neon
@@ -76,7 +78,7 @@ submitting immediately. No modal screen is opened in this mode.
 
 ## Critical path and package size
 
-* Declared and measured critical path (source tree, gzip): **25,320 bytes**.
+* Declared and measured critical path (source tree, gzip): **27,870 bytes**.
   The platform recalculates it after replacing `js/ba-sdk.js` with the
   official build; the limit is 2 MiB.
 * The full source tree is well below the 8 MiB recommendation and the 25 MiB
@@ -111,7 +113,7 @@ Build the cartridge ZIP:
 python3 pack.py
 ```
 
-The archive is written to `dist/neon_snake-1.0.0.zip`.
+The archive is written to `dist/neon_snake-1.0.1.zip`.
 
 ## Third-party materials, licences and AI provenance
 
