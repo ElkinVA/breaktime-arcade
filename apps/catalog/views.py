@@ -316,6 +316,7 @@ def game_play(request: HttpRequest, slug: str) -> TemplateResponse:
     if game is None or game.current_version is None:
         raise Http404("game is not available")
     version = game.current_version
+    translation = localized_translation(game, _language(request))
     runtime_url = (
         f"{_runtime_origin(game.host_label)}/v/{version.runtime_hash}/index.html"
         f"#p={quote(settings.PORTAL_ORIGIN, safe='')}"
@@ -324,7 +325,7 @@ def game_play(request: HttpRequest, slug: str) -> TemplateResponse:
         request,
         "gameplay/play.html",
         {
-            "title": game.technical_id,
+            "title": translation.name if translation else game.technical_id,
             "game": game,
             "game_id": game.technical_id,
             "csrf_token": get_token(request),

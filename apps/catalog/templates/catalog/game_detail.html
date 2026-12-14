@@ -3,12 +3,27 @@
 {% block title %}{{ seo.title }} — Breaktime Arcade{% endblock %}
 {% block meta %}{% include "partials/seo_meta.html" %}{% endblock %}
 {% block content %}
-<section class="max-w-4xl mx-auto px-4 py-10">
+<section class="max-w-4xl mx-auto px-4 py-5 md:py-10">
     <p class="text-sm text-muted mb-2">
         <a class="text-accent" href="{% url 'catalog:game_list' %}">{% ba_t "catalog.back_to_catalog" %}</a>
         · {{ game.primary_genre.code }}
     </p>
-    <h1 class="text-4xl font-display font-bold mb-4">{{ title }}</h1>
+    <h1 class="text-2xl md:text-4xl font-display font-bold mb-4 [overflow-wrap:anywhere]">{{ translation.name|default:title }}</h1>
+    <div class="mb-4 flex flex-wrap gap-3">
+        {% if game.current_version %}
+            <a class="btn btn-primary grow sm:grow-0 px-6" data-testid="detail-play"
+               href="{% url 'catalog:game_play' slug=game.slug %}">{% ba_t "catalog.play" %}</a>
+            {% if game.leaderboard_enabled %}
+                <a class="btn grow sm:grow-0" href="{% url 'catalog:game_leaderboard' slug=game.slug %}">
+                    {% ba_t "catalog.leaderboard" %}
+                </a>
+            {% endif %}
+        {% else %}
+            <span class="btn px-6 py-2 text-muted" title="{% ba_t 'catalog.play_unavailable' %}">
+                {% ba_t "catalog.play_unavailable" %}
+            </span>
+        {% endif %}
+    </div>
     {% if localization %}
         <p class="mb-4">
             <span class="inline-block rounded-full border border-text/10 px-3 py-1 text-sm" data-testid="game-localization">{% if localization.is_full %}{% ba_t "catalog.localization_full" %}{% else %}{% ba_t "catalog.localization_partial" covered=localization.covered total=localization.total %}{% endif %}</span>
@@ -183,16 +198,6 @@
             </p>
         {% endif %}
     </section>
-    {% if game.current_version %}
-        <a class="btn px-6 py-2" href="{% url 'catalog:game_play' slug=game.slug %}">{% ba_t "catalog.play" %}</a>
-        {% if game.leaderboard_enabled %}
-            <a class="btn px-6 py-2" href="{% url 'catalog:game_leaderboard' slug=game.slug %}">{% ba_t "catalog.leaderboard" %}</a>
-        {% endif %}
-    {% else %}
-        <span class="btn px-6 py-2 text-muted" title="{% ba_t 'catalog.play_unavailable' %}">
-            {% ba_t "catalog.play_unavailable" %}
-        </span>
-    {% endif %}
 </section>
 {% endblock %}
 {% block extra_js %}

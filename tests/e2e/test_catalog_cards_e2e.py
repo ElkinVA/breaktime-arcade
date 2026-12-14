@@ -491,3 +491,29 @@ def test_responsive_cards_have_no_overflow(
     assert len(set(metrics["lefts"])) == expected_columns
     play = _card(page, card_seed["cover_technical_id"]).locator('[data-testid="card-play"]')
     expect(play).to_be_visible()
+
+
+def test_mobile_detail_can_launch_without_scrolling(browser: Browser) -> None:
+    context = browser.new_context(
+        viewport={"width": 360, "height": 640},
+        has_touch=True,
+        is_mobile=True,
+        ignore_https_errors=True,
+    )
+    try:
+        page = context.new_page()
+        page.goto(f"{BASE_URL}/ru/games/whos-undercover/")
+        title = page.locator("h1").inner_text().strip()
+        assert title and title != "whos_undercover"
+        launch = page.get_by_test_id("detail-play")
+        expect(launch).to_be_in_viewport(ratio=1)
+        assert page.evaluate("window.scrollY") == 0
+        launch.tap()
+        frame = page.locator("#game-frame")
+        expect(frame).to_have_attribute("title", title)
+        expect(frame).to_have_attribute("data-game-id", "whos_undercover")
+        expect(page.frame_locator("#game-frame").locator("#setup-screen")).to_be_visible(
+            timeout=30000
+        )
+    finally:
+        context.close()
