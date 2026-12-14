@@ -18,6 +18,7 @@
     --ba-surface: #ffffff;
     --ba-text: #14161c;
     --ba-muted: #5a6270;
+    --ba-accent: #006b42;
   }
 }
 
@@ -26,4 +27,5 @@
   --ba-surface: #ffffff;
   --ba-text: #14161c;
   --ba-muted: #5a6270;
+  --ba-accent: #006b42;
 }

@@ -26,9 +26,6 @@ SECURE_HSTS_SECONDS = 63_072_000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
 
-STORAGES["staticfiles"]["BACKEND"] = (  # noqa: F405
-    "apps.core.storage.BAStaticFilesStorage"
-)
 
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 # §2.10.2: проверка HIBP обязательна; при недоступности сервис fails closed.

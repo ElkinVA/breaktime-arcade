@@ -20,14 +20,39 @@ export function csrfToken() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  const picker = document.querySelector("[data-language-picker]");
+  if (picker) {
+    // HTMX changes the catalog query without replacing the header.
+    const syncCatalogQuery = () => {
+      if (!document.querySelector("[data-testid='catalog-filters']")) return;
+      for (const link of picker.querySelectorAll("a[href]")) {
+        link.search = window.location.search;
+      }
+    };
+    document.addEventListener("htmx:pushedIntoHistory", syncCatalogQuery);
+    document.addEventListener("htmx:historyRestore", syncCatalogQuery);
+    const closeOutside = (event) => {
+      if (picker.open && !picker.contains(event.target)) picker.open = false;
+    };
+    document.addEventListener("click", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    picker.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && picker.open) {
+        picker.open = false;
+        picker.querySelector("summary").focus();
+      }
+    });
+  }
+
   const saved = readCookie("ba_theme");
   if (saved === "light" || saved === "dark") {
     document.documentElement.dataset.theme = saved;
   }
   document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
     button.addEventListener("click", () => {
-      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-      applyTheme(next);
+      const selected = document.documentElement.dataset.theme;
+      const dark = selected ? selected === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+      applyTheme(dark ? "light" : "dark");
     });
   });
 });

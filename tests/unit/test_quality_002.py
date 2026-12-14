@@ -301,3 +301,19 @@ def test_catalog_benchmark_candidate_smoke(capsys: pytest.CaptureFixture[str]) -
     with connection.cursor() as cursor:
         cursor.execute("SELECT count(*) FROM pg_indexes WHERE indexname LIKE 'bench_%'")
         assert cursor.fetchone()[0] == 0
+
+
+def test_collectstatic_keeps_public_assets_readable_and_uploads_private(tmp_path, settings):
+    from stat import S_IMODE
+
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import storages
+
+    settings.STATIC_ROOT = tmp_path / "public"
+    settings.MEDIA_ROOT = tmp_path / "media"
+    for alias, file_mode, dir_mode in (("staticfiles", 0o644, 0o755), ("default", 0o640, 0o750)):
+        storage = storages[alias]
+        name = storage.save("nested/test.css", ContentFile(b"body {}"))
+        path = tmp_path / ("public" if alias == "staticfiles" else "media") / name
+        assert S_IMODE(path.stat().st_mode) == file_mode
+        assert S_IMODE(path.parent.stat().st_mode) == dir_mode

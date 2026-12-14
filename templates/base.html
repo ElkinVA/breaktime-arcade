@@ -16,7 +16,7 @@
     <script nonce="{{ csp_nonce }}">
         // Тема из cookie до загрузки DOM
         const theme = document.cookie.split('; ').find(row => row.startsWith('ba_theme='));
-        if (theme) {
+        if (theme === "ba_theme=dark" || theme === "ba_theme=light") {
             document.documentElement.dataset.theme = theme.split('=')[1];
         }
     </script>

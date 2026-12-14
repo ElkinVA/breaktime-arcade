@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import os
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from playwright.sync_api import Browser, Page, sync_playwright
@@ -105,3 +106,57 @@ def test_healthz_is_available(page: Page) -> None:
     assert response is not None
     assert response.status == 200
     assert '"status": "ok"' in page.content().replace("\n", "")
+
+
+@pytest.mark.parametrize("width", [320, 360, 768, 1280])
+def test_header_catalog_and_language_navigation(page: Page, width: int) -> None:
+    page.set_viewport_size({"width": width, "height": 720})
+    page.goto(f"{BASE_URL}/en/")
+    header = page.get_by_role("banner")
+    games = header.locator('a[href="/en/games/"]')
+    assert games.is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    for target in header.locator("a:visible,button:visible,summary:visible").all():
+        box = target.bounding_box()
+        assert box and box["height"] >= 44 and box["width"] >= 44
+
+    games.click()
+    page.wait_for_url("**/en/games/")
+    page.locator("#catalog-search").press_sequentially("party")
+    page.wait_for_url("**/en/games/?*q=party*")
+    toggle = header.locator('[data-dropdown-toggle="lang-menu"]')
+    menu = header.locator("#lang-menu")
+    toggle.focus()
+    page.keyboard.press("Enter")
+    assert menu.is_visible()
+    box = menu.bounding_box()
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= width
+    page.keyboard.press("Tab")
+    assert menu.locator("a:focus").count() == 1
+    page.keyboard.press("Escape")
+    assert not menu.is_visible()
+    assert toggle.evaluate("el => el === document.activeElement")
+    toggle.click()
+    page.mouse.click(3, 3)
+    assert not menu.is_visible()
+    toggle.click()
+    menu.locator('a[hreflang="ru"]').click()
+    page.wait_for_url("**/ru/games/?*")
+    assert parse_qs(urlsplit(page.url).query)["q"] == ["party"]
+    assert page.locator("html").get_attribute("lang") == "ru"
+
+
+@pytest.mark.parametrize("system,expected", [("dark", "light"), ("light", "dark")])
+def test_theme_switches_from_system_preference(page: Page, system: str, expected: str) -> None:
+    page.emulate_media(color_scheme=system)
+    page.goto(f"{BASE_URL}/en/")
+    toggle = page.locator("[data-theme-toggle]")
+    before = page.locator("body").evaluate("el => getComputedStyle(el).backgroundColor")
+    toggle.click()
+    assert page.locator("html").get_attribute("data-theme") == expected
+    assert page.locator("body").evaluate("el => getComputedStyle(el).backgroundColor") != before
+    assert toggle.locator("svg:visible").count() == 1
+    page.reload()
+    assert page.locator("html").get_attribute("data-theme") == expected
+    toggle.click()
+    assert page.locator("body").evaluate("el => getComputedStyle(el).backgroundColor") == before
