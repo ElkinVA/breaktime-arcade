@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -644,33 +645,23 @@ def schedule_publish(
     game: Game,
     version: GameVersion,
     publish_at: datetime,
+    *,
+    actor: Any = None,
+    expected_state: ExpectedPublishState | None = None,
+    epoch_decision: str = "",
+    idempotency_key: UUID | None = None,
+    ip: str | None = None,
 ) -> PublishResult:
-    """Set a future ``publish_at``; mandatory gates are fail-closed here.
+    """Create a target-bound request. Legacy calls cannot bypass owner approval."""
+    from apps.pipeline.services.scheduling import create_schedule
 
-    Scheduling cannot ask for a first-version review or an epoch decision, so a
-    candidate that needs either is rejected until those decisions are recorded.
-    This task does not add or change the Celery scheduling implementation.
-    """
-    if version.game_id != game.id:
-        return PublishResult(ok=False, reason="V_VERSION_NOT_IN_GAME", game=game, version=version)
-    decision = ""
-    with transaction.atomic():
-        locked = Game.objects.select_for_update().get(pk=game.pk)
-        current = GameVersion.objects.select_for_update().get(pk=version.pk)
-        if current.game_id != locked.id:
-            return PublishResult(
-                ok=False, reason="V_VERSION_NOT_IN_GAME", game=locked, version=current
-            )
-        if _validation_blockers(current):
-            return PublishResult(
-                ok=False, reason="V_VALIDATION_BLOCKED", game=locked, version=current
-            )
-        if not autotest_passed(current):
-            return PublishResult(ok=False, reason="V_AUTOTEST_FAILED", game=locked, version=current)
-        blocked = _mandatory_gates(game=locked, version=current, epoch_decision=decision)
-        if blocked is not None:
-            return blocked
-        locked.publish_at = publish_at
-        locked.save(update_fields=["publish_at", "updated_at"])
-    game.refresh_from_db()
-    return PublishResult(ok=True, game=game, version=version)
+    return create_schedule(
+        game,
+        version,
+        publish_at,
+        actor=actor,
+        expected=expected_state,
+        decision=epoch_decision,
+        key=idempotency_key,
+        ip=ip,
+    )

@@ -20,6 +20,7 @@ import subprocess
 import time
 import uuid
 import zipfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
@@ -415,6 +416,7 @@ def _cleanup(seed: dict[str, str]) -> None:
         "GameVersionCandidate.objects.filter(draft_id__in=draft_ids).delete()",
         "GameImportDraft.objects.filter(id__in=draft_ids).delete()",
         "if game is not None:",
+        "    game.publication_schedules.filter(requested_by__login=login).delete()",
         "    versions = list(GameVersion.objects.filter(game=game))",
         "    paths.extend(",
         "        str(Path(settings.ZIP_PUBLIC_RUNTIME_ROOT) / game.host_label / item.runtime_hash)",
@@ -551,12 +553,31 @@ def test_real_zip_upload_publish_publish_next_rollback(
     page.wait_for_url(f"**/crm/wizard/{second_draft}/check/", wait_until="domcontentloaded")
     expect(page.locator('[data-testid="crm-wizard-manual-review-not-required"]')).to_be_visible()
 
+    # Confirm the schedule using a fresh TOTP. Scheduling v2
+    # must leave the public version unchanged, including when cancelled.
+    page.get_by_test_id("crm-wizard-next-publish").click()
+    page.wait_for_url(f"**/crm/wizard/{second_draft}/publish/")
+    due = datetime.now(UTC) + timedelta(hours=1)
+    page.locator("#publish-at").fill(due.strftime("%Y-%m-%dT%H:%M"))
+    schedule_code, schedule_counter = _totp_value(zip_flow_seed["secret"], after=publish_counter)
+    page.get_by_test_id("crm-step-up-password").fill(zip_flow_seed["password"])
+    page.get_by_test_id("crm-step-up-totp").fill(schedule_code)
+    with page.expect_navigation(wait_until="domcontentloaded", timeout=120_000):
+        page.get_by_test_id("crm-schedule-submit").click()
+    expect(page.get_by_test_id("crm-wizard-publish-error")).to_have_count(0)
+    page.wait_for_url(f"**/crm/games/{game_id}/")
+    expect(page.get_by_test_id("game-schedule")).to_contain_text("Запланирована")
+    expect(page.get_by_test_id("crm-card-current-version")).to_contain_text("1.0.0")
+    page.get_by_test_id("schedule-cancel").click()
+    expect(page.get_by_test_id("game-schedule")).to_contain_text("Отменена")
+    assert _state(second_draft)["current_version_id"] == v1_state["version_id"]
+
     # Explicit step-up, then publish v2 from the standard game card.
     step_up_counter = _step_up(
         page,
         zip_flow_seed,
         f"/crm/games/{game_id}/",
-        after=publish_counter,
+        after=schedule_counter,
     )
     page.goto(f"{BASE_URL}/crm/games/{game_id}/", wait_until="domcontentloaded")
     v2_row = page.locator('[data-testid="crm-version-row"]').filter(has_text="v1.1.0")

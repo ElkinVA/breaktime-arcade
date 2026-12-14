@@ -362,6 +362,10 @@ CELERY_TASK_ANNOTATIONS = {
     },
 }
 CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {
+    "pipeline-publish-due": {
+        "task": "apps.pipeline.tasks.publish_due_scheduled_games",
+        "schedule": 60,
+    },
     "backup-full-daily": {
         "task": "crm.backup_full",
         "schedule": 60 * 60 * 24,

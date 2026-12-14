@@ -12,9 +12,10 @@ CRM нет; неавторизованные и не-персонал напра
 from __future__ import annotations
 
 import mimetypes
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlencode
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.contrib import messages
@@ -174,7 +175,7 @@ from apps.moderation.services.ratings import (
     set_rating_visibility,
     summarize_rating_votes,
 )
-from apps.pipeline.models import GameImportDraft, GameVersionCandidate
+from apps.pipeline.models import GameImportDraft, GameScheduledPublication, GameVersionCandidate
 from apps.pipeline.services.artifacts import ArtifactError
 from apps.pipeline.services.candidate_runtime import draft_runtime_file, validate_draft_token
 from apps.pipeline.services.candidate_runtime import runtime_file as candidate_runtime_file
@@ -184,6 +185,7 @@ from apps.pipeline.services.publishing import (
     ALREADY_CURRENT,
     ExpectedPublishState,
     publish_version,
+    schedule_publish,
 )
 from apps.pipeline.services.review import (
     MANUAL_REVIEW_CHECKLIST,
@@ -191,6 +193,7 @@ from apps.pipeline.services.review import (
     record_manual_review,
 )
 from apps.pipeline.services.rollback import rollback_version
+from apps.pipeline.services.scheduling import cancel_schedule
 from apps.pipeline.services.snapshot import (
     SnapshotError,
     cancel_candidate,
@@ -380,6 +383,9 @@ def game_detail(request: HttpRequest, game_id: UUID) -> TemplateResponse:
         {
             "title": f"{card.title} · CRM",
             "card": card,
+            "schedule": GameScheduledPublication.objects.filter(game_id=game_id)
+            .order_by("-created_at")
+            .first(),
             "records": records,
             # Keep the selected archive epoch while paging; the current epoch
             # is the default and needs no extra query parameter.
@@ -461,6 +467,23 @@ def _authorize_step_up(request: HttpRequest) -> tuple[bool, str]:
 def _step_up_redirect(next_url: str) -> HttpResponseRedirect:
     query = urlencode({"next": safe_next_path(next_url)})
     return redirect(f"{reverse('crm:step_up')}?{query}")
+
+
+@role_required(GAMES_PUBLISH)
+@require_POST
+def game_cancel_schedule(
+    request: HttpRequest, game_id: UUID, schedule_id: UUID
+) -> HttpResponseRedirect:
+    destination = reverse("crm:game_detail", args=[game_id])
+    allowed, reason = _authorize_step_up(request)
+    if not allowed:
+        messages.error(request, reason)
+        return _step_up_redirect(destination)
+    if cancel_schedule(game_id, schedule_id, _staff_user(request), request.META.get("REMOTE_ADDR")):
+        messages.success(request, "Публикация по расписанию отменена.")
+    else:
+        messages.error(request, "Отмена недоступна. Проверьте текущее состояние публикации.")
+    return redirect(destination)
 
 
 @role_required(GAMES_PUBLISH)
@@ -947,6 +970,46 @@ def wizard_publish(request: HttpRequest, draft_id: UUID) -> TemplateResponse | H
                 error = _ACTION_ERRORS["VERSION_NOT_FOUND"]
             elif expected is None:
                 error = _ACTION_ERRORS["V_PUBLISH_STATE_CHANGED"]
+            elif request.POST.get("operation") == "schedule":
+                try:
+                    when = datetime.strptime(
+                        request.POST.get("publish_at", ""), "%Y-%m-%dT%H:%M"
+                    ).replace(tzinfo=UTC)
+                    key = UUID(request.POST.get("schedule_key", ""))
+                except ValueError:
+                    error = (
+                        "Укажите дату и время в UTC. Если ошибка повторяется, обновите страницу."
+                    )
+                else:
+                    scheduled = schedule_publish(
+                        draft.game,
+                        version,
+                        when,
+                        actor=_staff_user(request),
+                        expected_state=expected,
+                        epoch_decision=_epoch_decision(request),
+                        idempotency_key=key,
+                        ip=request.META.get("REMOTE_ADDR"),
+                    )
+                    if scheduled.ok:
+                        messages.success(request, "Публикация запланирована.")
+                        return redirect("crm:game_detail", game_id=draft.game.pk)
+                    error = {
+                        "V_SCHEDULE_TIME": "Укажите время в будущем (UTC).",
+                        "V_SCHEDULE_CONFLICT": "Проверьте расписание в карточке игры.",
+                        "V_SCHEDULE_HIDDEN": "Планирование недоступно для скрытых и архивных игр.",
+                        "V_SCHEDULE_UNAUTHORIZED": "Требуется владелец с включённой 2FA.",
+                    }.get(
+                        scheduled.reason,
+                        _ACTION_ERRORS.get(
+                            scheduled.reason, "Проверьте готовность версии и обновите страницу."
+                        ),
+                    )
+            elif request.POST.get("publish_at") or request.POST.get("operation") not in (
+                None,
+                "now",
+            ):
+                error = "Для немедленной публикации очистите поле времени."
             else:
                 game = draft.game
                 decision = _epoch_decision(request)
@@ -1012,6 +1075,8 @@ def wizard_publish(request: HttpRequest, draft_id: UUID) -> TemplateResponse | H
             "error": error,
             "form": StepUpForm(),
             "current_step": 5,
+            "schedule_key": uuid4(),
+            "publish_at": request.POST.get("publish_at", ""),
         },
     )
 

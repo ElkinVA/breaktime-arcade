@@ -49,7 +49,21 @@ class AdminAuditLog(models.Model):
     ACTION_TAG_UPDATED = "tag.updated"
     ACTION_TAG_DELETED = "tag.deleted"
 
+    ACTION_SCHEDULE_CREATED = "game.schedule_created"
+    ACTION_SCHEDULE_STARTED = "game.schedule_started"
+    ACTION_SCHEDULE_CANCELLED = "game.schedule_cancelled"
+    ACTION_SCHEDULE_FAILED = "game.schedule_failed"
+    ACTION_SCHEDULE_RETRIED = "game.schedule_retried"
+    ACTION_SCHEDULE_PUBLISHED = "game.schedule_published"
+    ACTION_SCHEDULE_EXPIRED = "game.schedule_expired"
     ACTION_CHOICES = [
+        (ACTION_SCHEDULE_EXPIRED, "Истечение срока публикации по расписанию"),
+        (ACTION_SCHEDULE_PUBLISHED, "Выпуск публикации по расписанию"),
+        (ACTION_SCHEDULE_RETRIED, "Повтор публикации по расписанию"),
+        (ACTION_SCHEDULE_FAILED, "Ошибка публикации по расписанию"),
+        (ACTION_SCHEDULE_CANCELLED, "Отмена публикации по расписанию"),
+        (ACTION_SCHEDULE_STARTED, "Запуск публикации по расписанию"),
+        (ACTION_SCHEDULE_CREATED, "Создание публикации по расписанию"),
         (ACTION_STAFF_ROLE_CHANGED, "Смена роли сотрудника"),
         (ACTION_STAFF_ACTIVATED, "Активация сотрудника"),
         (ACTION_STAFF_DEACTIVATED, "Деактивация сотрудника"),

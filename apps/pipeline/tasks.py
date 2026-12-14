@@ -109,3 +109,10 @@ def enqueue_extraction(job_id: str) -> str:
         args=(job_id,),
         queue="zip",
     )
+
+
+@shared_task(name="apps.pipeline.tasks.publish_due_scheduled_games")
+def publish_due_scheduled_games() -> int:
+    from apps.pipeline.services.scheduling import run_due
+
+    return run_due()

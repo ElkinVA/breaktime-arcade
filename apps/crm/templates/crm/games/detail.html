@@ -1,4 +1,5 @@
 {% extends "crm/base.html" %}
+{% load tz %}
 
 {% block title %}{{ card.title }} · CRM{% endblock %}
 
@@ -21,6 +22,21 @@
     {% endif %}
 </div>
 
+{% if schedule and 'games.publish' in crm_caps %}
+<section class="mb-6 p-4 bg-surface rounded-card border border-text/10" data-testid="game-schedule">
+    <h2 class="font-semibold">Публикация по расписанию · {{ schedule.get_status_display }}</h2>
+    <p>Версия {{ schedule.gate_snapshot.semver }} · {{ schedule.publish_at|utc|date:"d.m.Y H:i" }} UTC</p>
+    <p class="text-sm text-muted">Эпоха рекордов на момент планирования — {{ schedule.expected_leaderboard_epoch }}.
+        {% if schedule.epoch_decision %}При выпуске начнётся новая эпоха.{% endif %}</p>
+    {% if schedule.result_reason %}<p role="status">Код результата — {{ schedule.result_reason }}</p>{% endif %}
+    {% if schedule.status == 'pending' %}
+        <form method="post" action="{% url 'crm:game_cancel_schedule' card.game.id schedule.id %}">
+            {% csrf_token %}
+            <button class="mt-2 px-3 py-2 rounded border border-text/20" data-testid="schedule-cancel">Отменить публикацию</button>
+        </form>
+    {% endif %}
+</section>
+{% endif %}
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
     <div class="p-5 bg-surface rounded-card border border-text/10">
         <p class="text-sm text-muted">Статус</p>

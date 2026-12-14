@@ -101,7 +101,19 @@
         Неудачное подтверждение не меняет ни карточку, ни текущую версию.
         Подтверждение действует 15 минут для последующих действий в этой сессии.
     </p>
-    <button type="submit"
+    <input type="hidden" name="schedule_key" value="{{ schedule_key }}">
+    <fieldset class="border border-text/20 rounded p-4 space-y-2">
+        <legend class="px-2 font-semibold">Публикация по расписанию</legend>
+        <label class="block text-sm" for="publish-at">Дата и время в UTC</label>
+        <input type="datetime-local" id="publish-at" name="publish_at" value="{{ publish_at }}"
+               class="bg-bg border border-text/20 rounded px-3 py-2">
+        <button type="submit" name="operation" value="schedule" data-testid="crm-schedule-submit"
+                class="px-4 py-2 rounded border border-accent text-accent"
+                {% if not readiness.ready %}disabled{% endif %}>Запланировать</button>
+        <p class="text-xs text-muted">Проверка каждую минуту. Отменить можно в карточке игры до начала выполнения.
+            Если задержка превысит 6 часов, потребуется новое расписание.</p>
+    </fieldset>
+    <button type="submit" name="operation" value="now"
             class="px-4 py-2 rounded bg-accent text-bg font-semibold{% if not readiness.ready %} opacity-40{% endif %}"
             data-testid="crm-wizard-publish-submit"
             {% if not readiness.ready %}disabled aria-disabled="true"{% endif %}>

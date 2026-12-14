@@ -101,9 +101,12 @@ def pytest_runtest_teardown(
     item: pytest.Item,
     nextitem: pytest.Item | None,
 ) -> Generator[None]:
-    del nextitem
     yield
-    if not _is_transaction_test(item):
+    # Session teardown may already have dropped the test database.
+    # With --reuse-db the final flush must still be repaired for the next run.
+    if not _is_transaction_test(item) or (
+        nextitem is None and not item.config.getoption("reuse_db")
+    ):
         return
     from pytest_django.plugin import blocking_manager_key
 

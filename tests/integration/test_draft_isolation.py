@@ -727,3 +727,40 @@ def test_conflict_decisions_change_effective_hash(pipeline_env: Path) -> None:
     decide_conflict(candidate, key="translation:en:name", decision="accept_package")
     candidate.refresh_from_db()
     assert candidate.effective_catalog_hash != before
+
+
+@pytest.mark.django_db
+def test_scheduled_zip_update_retains_live_game_until_due(pipeline_env: Path) -> None:
+    from datetime import timedelta
+    from uuid import uuid4
+
+    from test_publish_gate_hardening import _staff_client
+
+    from apps.pipeline.models import GameScheduledPublication
+    from apps.pipeline.services.scheduling import claim_due, execute_claim
+
+    owner, _ = _staff_client()
+    initial = _run(pipeline_env, _package())
+    game = initial.game
+    assert publish_version(game, initial.version).ok
+    before = game.translations.get().name
+    update = _run(pipeline_env, _package(version="1.1.0", name="Scheduled Release"))
+    due = timezone.now() + timedelta(hours=1)
+    expected = publishing.ExpectedPublishState(
+        str(initial.version.id), game.leaderboard_epoch, str(update.version.id)
+    )
+    result = publishing.schedule_publish(
+        game, update.version, due, actor=owner, expected_state=expected, idempotency_key=uuid4()
+    )
+    assert result.ok, result.reason
+    assert not claim_due(timezone.now())
+    game.refresh_from_db()
+    assert game.current_version_id == initial.version.id
+    assert game.translations.get().name == before
+    [claim] = claim_due(due)
+    execute_claim(*claim, due)
+    row = GameScheduledPublication.objects.get()
+    assert row.status == "published", row.result_reason
+    game.refresh_from_db()
+    assert game.current_version_id == update.version.id
+    assert game.translations.get().name == "Scheduled Release"
