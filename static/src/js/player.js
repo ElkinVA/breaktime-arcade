@@ -250,6 +250,18 @@ if (frame) {
         }
     }
 
+    // All keys share one revision. Finish each read-modify-write before the
+    // next SDK operation reads storage, including simultaneous room cleanup.
+    let storageQueue = Promise.resolve();
+    function enqueueStorage(requestId, payload) {
+        const owner = sessionId;
+        storageQueue = storageQueue.then(() => {
+            if (owner === sessionId && !exitRequested) {
+                return storage(requestId, payload);
+            }
+        });
+    }
+
     async function storage(requestId, payload) {
         const requestSession = sessionId;
         try {
@@ -450,7 +462,7 @@ if (frame) {
                 } else if (type === "ba:leaderboard") {
                     void leaderboard(requestId, payload);
                 } else if (type === "ba:storage") {
-                    void storage(requestId, payload);
+                    enqueueStorage(requestId, payload);
                 } else if (type === "ba:newSession") {
                     void newSession(requestId);
                 } else if (type === "ba:exit") {

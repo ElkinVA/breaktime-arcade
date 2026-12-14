@@ -153,6 +153,40 @@ await messageHandler({
 });
 await new Promise((resolve) => setTimeout(resolve, 0));
 
+test("leaving a room removes both keys using consecutive storage revisions", async () => {
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+    const ids = [];
+    for (const key of ["room", "intent"]) {
+        const id = crypto.randomUUID();
+        ids.push(id);
+        await messageHandler({
+            source: frame.contentWindow,
+            origin: ORIGIN,
+            data: envelope("ba:storage", OLD_SESSION, id, { op: "remove", key }),
+        });
+    }
+    await tick();
+    assert.equal(oldStorages.length, 1);
+    const keep = { sound: true };
+    oldStorages.shift().resolve(response(200, {
+        data: { ...keep, room: "abc", intent: "pending" }, revision: 1,
+    }));
+    await tick();
+    assert.equal(oldStorages.length, 1);
+    assert.deepEqual(JSON.parse(fetchCalls.at(-1).body), { ...keep, intent: "pending" });
+    oldStorages.shift().resolve(response(200, { revision: 2 }));
+    await tick();
+    oldStorages.shift().resolve(response(200, {
+        data: { ...keep, intent: "pending" }, revision: 2,
+    }));
+    await tick();
+    assert.equal(fetchCalls.at(-1).headers["If-Match"], '"2"');
+    assert.deepEqual(JSON.parse(fetchCalls.at(-1).body), keep);
+    oldStorages.shift().resolve(response(200, { revision: 3 }));
+    await tick();
+    assert.deepEqual(posted.filter(m => m.type === "ba:storage:data").map(m => m.requestId), ids);
+});
+
 test("stale submit responses and retries never cross a session boundary", async () => {
     const firstRequest = crypto.randomUUID();
     const secondRequest = crypto.randomUUID();
