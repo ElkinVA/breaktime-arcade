@@ -124,3 +124,66 @@ def test_pass_and_play_round_keeps_secrets_and_reveals_winner(page: Page) -> Non
     expect(frame.locator("#winner-title")).to_have_text("Civilians win")
     expect(frame.locator("#final-roster")).to_contain_text("Undercover")
     expect(frame.locator("#play-again")).to_be_visible()
+
+
+def test_player_fits_phone_and_rotation_without_restarting(page: Page) -> None:
+    page.set_viewport_size({"width": 360, "height": 740})
+    game = _start_page(page)
+    player = page.locator("#game-frame")
+    original = player.get_attribute("src")
+    assert original
+    game.locator("#start-game").click()
+    game.locator("#reveal-open").click()
+    expect(game.locator("#reveal-card")).to_be_visible()
+
+    for width, height in [(360, 740), (740, 360), (320, 568)]:
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
+        box = player.bounding_box()
+        assert box is not None
+        assert box["width"] >= width - 56 and box["height"] >= height - 56
+        assert box["y"] + box["height"] <= height + 1
+        assert box["x"] + box["width"] <= width + 1
+        for link in (".player-back", ".player-catalog"):
+            target = page.locator(link).bounding_box()
+            assert target is not None and min(target["width"], target["height"]) >= 44
+        expect(player).to_have_attribute("src", original)
+        expect(game.locator("#reveal-card")).to_be_visible()
+
+    page.locator(".player-catalog").click()
+    page.wait_for_url("**/en/games/")
+
+
+def test_fullscreen_returns_to_same_game(page: Page) -> None:
+    game = _start_page(page)
+    player = page.locator("#game-frame")
+    original = player.get_attribute("src")
+    assert original
+    page.get_by_role("button", name="Enter fullscreen").click()
+    leave = page.get_by_role("button", name="Exit fullscreen")
+    expect(leave).to_be_visible()
+    assert page.evaluate("document.fullscreenElement.id") == "player-shell"
+    leave.click()
+    expect(page.get_by_role("button", name="Enter fullscreen")).to_be_visible()
+    assert page.evaluate("document.fullscreenElement") is None
+    expect(player).to_have_attribute("src", original)
+    expect(game.locator("#setup-screen")).to_be_visible()
+    page.locator(".player-back").click()
+    page.wait_for_url("**/en/games/whos-undercover/")
+
+
+def test_failed_start_offers_a_fresh_attempt_without_fullscreen_support(page: Page) -> None:
+    page.add_init_script("Object.defineProperty(document, 'fullscreenEnabled', {value: false})")
+    page.route(
+        "**/api/v1/sessions",
+        lambda route: route.fulfill(status=429, json={"code": "E_RATE_LIMIT", "message": ""}),
+        times=1,
+    )
+    page.goto(GAME_URL, wait_until="domcontentloaded")
+    expect(page.locator("#player-fullscreen")).to_be_hidden()
+    expect(page.locator("#player-status")).to_have_text("Could not start the game")
+    expect(page.locator("#game-frame")).to_be_hidden()
+    page.get_by_role("link", name="Try again").click()
+    expect(page.frame_locator("#game-frame").locator("#setup-screen")).to_be_visible(timeout=20000)
+    expect(page.locator(".player-retry")).to_be_hidden()

@@ -21,7 +21,7 @@
         }
     </script>
 </head>
-<body class="bg-bg text-text font-body">
+<body class="bg-bg text-text font-body{% block body_class %}{% endblock %}">
     <a href="#main-content" class="sr-only focus:not-sr-only">
         {% load ba_i18n %}{% ba_t "ui.skip_to_content" %}
     </a>

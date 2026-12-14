@@ -32,6 +32,7 @@ if (frame) {
     async function api(path, options = {}) {
         const canRetry = options.retry !== false;
         const requestOptions = { ...options };
+        delete requestOptions.fallbackMessage;
         delete requestOptions.retry;
         let lastError;
         for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -51,7 +52,7 @@ if (frame) {
                 if (response.ok) {
                     return { response, payload };
                 }
-                const error = new Error(payload?.message || "request failed");
+                const error = new Error(payload?.message || options.fallbackMessage || "request failed");
                 error.code = payload?.code || "E_INTERNAL";
                 error.status = response.status;
                 if (response.status < 500 || !canRetry || attempt === 2) {
@@ -76,6 +77,7 @@ if (frame) {
         // Creation is safely retryable: a lost response can leave a CREATED
         // orphan, not an ACTIVE session; activation remains single-shot.
         const created = await api("/api/v1/sessions", {
+            fallbackMessage: startErrorMessage,
             method: "POST",
             headers: headers(),
             body: JSON.stringify({ game_id: gameId }),
@@ -91,6 +93,7 @@ if (frame) {
                     ticket: createdPayload.ticket,
                     binding_nonce: nonce,
                 }),
+                fallbackMessage: startErrorMessage,
                 retry: false,
             },
         );
@@ -516,4 +519,32 @@ if (frame) {
     window.addEventListener("pagehide", closeOnPageHide);
 
     void start();
+}
+
+// Keep the original iframe and its session alive during fullscreen transitions.
+const shell = document.getElementById("player-shell");
+const fullscreen = document.getElementById("player-fullscreen");
+if (shell && fullscreen && document.fullscreenEnabled && shell.requestFullscreen) {
+    const syncFullscreen = () => {
+        const label = document.fullscreenElement === shell
+            ? fullscreen.dataset.exit
+            : fullscreen.dataset.enter;
+        fullscreen.setAttribute("aria-label", label);
+        fullscreen.title = label;
+    };
+    syncFullscreen();
+    fullscreen.hidden = false;
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    fullscreen.addEventListener("click", async () => {
+        try {
+            if (document.fullscreenElement === shell) {
+                await document.exitFullscreen();
+            } else {
+                await shell.requestFullscreen();
+            }
+        } catch {
+            // Embedded browsers may advertise support but deny the request.
+            fullscreen.hidden = document.fullscreenElement !== shell;
+        }
+    });
 }

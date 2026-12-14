@@ -119,3 +119,26 @@ def test_play_page_injects_localized_start_error_for_each_active_locale() -> Non
             assert match.group(1) == expected[code]
         else:
             assert match.group(1) == expected["en"]
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_player_controls_localized_for_each_portal_language() -> None:
+    _game()
+    client = Client()
+    labels = {
+        "en": ("Enter fullscreen", "Exit fullscreen", "Try again"),
+        "de": ("Vollbildmodus", "Vollbildmodus beenden", "Erneut versuchen"),
+        "nl": ("Volledig scherm", "Volledig scherm afsluiten", "Opnieuw proberen"),
+        "ru": ("На весь экран", "Выйти из полноэкранного режима", "Попробовать снова"),
+        "fr": ("Plein écran", "Quitter le plein écran", "Réessayer"),
+        "es": ("Pantalla completa", "Salir de pantalla completa", "Volver a intentarlo"),
+    }
+    for code, (enter, leave, retry) in labels.items():
+        response = client.get(f"/{code}/games/play-runtime/play/")
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert f'aria-label="{enter}"' in html
+        assert f'data-exit="{leave}"' in html
+        assert f'href="/{code}/games/play-runtime/play/">{retry}</a>' in html
+        assert f'href="/{code}/games/"' in html

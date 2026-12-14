@@ -129,3 +129,113 @@ summary:focus-visible,
     .portal-links { grid-column: 2; border-top: none; }
   }
 }
+
+
+@layer components {
+  .player-shell {
+    display: flex;
+    flex-direction: column;
+    max-width: 72rem;
+    margin-inline: auto;
+    padding: 8px 16px 24px;
+  }
+  .player-tools {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    padding-block: 4px;
+  }
+  .player-tools :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 10px;
+    font-size: .875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .player-tools [hidden] { display: none; }
+  .player-tools svg { width: 20px; height: 20px; flex: none; }
+  .player-tools .player-back {
+    margin-inline-end: auto;
+    padding-inline: 10px;
+    color: var(--ba-accent);
+  }
+  [dir="rtl"] .player-back svg { transform: scaleX(-1); }
+  .player-catalog { padding-inline: 10px; }
+  .player-tools :is(a, button):hover {
+    background: color-mix(in srgb, var(--ba-accent) 10%, transparent);
+  }
+  .player-tools button {
+    background: var(--ba-surface);
+    border: 1px solid color-mix(in srgb, var(--ba-text) 15%, transparent);
+  }
+  .player-stage {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    height: min(76dvh, calc(100dvh - 9rem));
+  }
+  #player-status {
+    margin-top: auto;
+    text-align: center;
+    padding: 12px;
+    overflow-wrap: anywhere;
+  }
+  .player-retry { margin: 0 auto auto; }
+  #player-status[hidden] + .player-retry,
+  #player-status:not([hidden]) ~ #game-frame { display: none; }
+  #game-frame {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    border: none;
+    border-radius: var(--ba-radius-card);
+    background: #080c11;
+  }
+  .player-shell:fullscreen {
+    max-width: none;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    background: var(--ba-bg);
+  }
+  .player-shell:fullscreen .player-stage { flex: 1; height: auto; }
+  .player-shell:fullscreen #game-frame { border-radius: 0; }
+  .player-shell:not(:fullscreen) .player-shrink,
+  .player-shell:fullscreen .player-expand { display: none; }
+
+  @media (max-width: 48rem), (max-height: 32rem) {
+    .player-page > :is(header, footer) { display: none; }
+    .player-shell {
+      max-width: none;
+      height: 100vh;
+      height: 100dvh;
+      padding: 0;
+    }
+    .player-tools { padding-inline: 6px; }
+    .player-stage { flex: 1; height: auto; }
+    #game-frame { border-radius: 0; }
+  }
+  @media (orientation: landscape) and (max-height: 32rem) {
+    .player-shell { flex-direction: row; }
+    .player-tools {
+      flex-direction: column;
+      width: 52px;
+      padding: 4px;
+    }
+    .player-tools .player-back { margin: 0 0 auto; }
+    .player-tools span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+}
