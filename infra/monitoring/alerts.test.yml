@@ -51,3 +51,85 @@ tests:
             exp_annotations:
               summary: "Throttle backend failed closed"
               description: "An abuse-intake operation was denied because the Redis throttle backend was unavailable. This is fail-closed by design; delivery and owner SLO policy remain owner-blocked."
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="breaktime-operations"}'
+        values: '0x6'
+      - series: 'ba_probe_success{probe="backup_remote"}'
+        values: '0x6'
+      - series: 'ba_queue_depth{queue="zip"}'
+        values: '101x6'
+      - series: 'ba_publication_last_success_timestamp_seconds'
+        values: '0x6'
+      - series: 'ba_publication_overdue_seconds'
+        values: '360x6'
+      - series: 'ba_publication_failures_last_hour'
+        values: '1x6'
+      - series: 'ba_storage_used_ratio{volume="media"}'
+        values: '0.81x6'
+      - series: 'ba_quarantine_last_15m'
+        values: '21x6'
+      - series: 'ba_http_requests_total{status_class="5xx"}'
+        values: '0+2x6'
+      - series: 'ba_http_requests_total{status_class="2xx"}'
+        values: '0+18x6'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: BreaktimeScrapeUnavailable
+        exp_alerts:
+          - exp_labels: {severity: critical, job: breaktime-operations}
+            exp_annotations: {summary: "Internal monitoring endpoint unavailable"}
+      - eval_time: 6m
+        alertname: BreaktimeDependencyFailure
+        exp_alerts:
+          - exp_labels: {severity: critical, probe: backup_remote}
+            exp_annotations: {summary: "Failed check: backup_remote"}
+      - eval_time: 6m
+        alertname: BreaktimeQueueBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning, queue: zip}
+            exp_annotations: {summary: "Worker queue backlog: zip"}
+      - eval_time: 6m
+        alertname: BreaktimeSchedulerSilent
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Scheduled publication heartbeat missing"}
+      - eval_time: 6m
+        alertname: BreaktimePublicationDelayed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Game release overdue by more than five minutes"}
+      - eval_time: 6m
+        alertname: BreaktimePublicationFailed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Failed release or expired worker lease. Check CRM audit"}
+      - eval_time: 6m
+        alertname: BreaktimeStoragePressure
+        exp_alerts:
+          - exp_labels: {severity: warning, volume: media}
+            exp_annotations: {summary: "Storage use above 80%: media"}
+      - eval_time: 6m
+        alertname: BreaktimeQuarantineGrowth
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: "More than 20 new quarantined results in 15 minutes"}
+      - eval_time: 6m
+        alertname: BreaktimeHttpErrors
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "More than 5% of Django responses are server errors"}
+
+  - interval: 1m
+    input_series:
+      - series: 'ba_publication_last_success_timestamp_seconds'
+        values: '1+60x8'
+      - series: 'ba_queue_depth{queue="default"}'
+        values: '100x8'
+      - series: 'ba_http_requests_total{status_class="5xx"}'
+        values: '0+1x8'
+    alert_rule_test:
+      - {eval_time: 8m, alertname: BreaktimeHttpErrors, exp_alerts: []}
+      - {eval_time: 8m, alertname: BreaktimeQueueBacklog, exp_alerts: []}
+      - {eval_time: 8m, alertname: BreaktimeSchedulerSilent, exp_alerts: []}

@@ -1,17 +1,29 @@
-# Throttle monitoring (technical foundation)
+# Internal Prometheus monitoring
 
-This directory contains the optional Prometheus configuration and alert rules
-for `ba_throttle_cache_failures_total`. External notification delivery,
-Alertmanager, on-call, Sentry and SLO approval are intentionally **not**
-configured here; a firing rule in Prometheus is only a local technical signal.
+The optional overlay collects two sets of metrics from Gunicorn.
 
-The metric labels are bounded to `scope`, `exception_type` and `fail_closed`.
-No IP, user, guest, session, request or URL data is used.
+- Every 15 seconds, `/internal/metrics` exports throttle failures, Django
+  responses by status class, request time and ZIP preflight, import, static test and
+  browser test durations by outcome. The timings cover web calls only.
+  Health probes, metric scrapes and streamed response bodies are excluded
+  from request timings. Labels contain no request URLs or user identifiers.
+- Every minute, `/internal/metrics?operations=1` checks readiness dependencies,
+  Redis queue depths, scheduled publication, quarantined results and storage
+  visible to web. Backup checks follow the existing readiness flags.
+  Database connections cover the current database. Pool figures sample only
+  the Gunicorn worker handling the scrape when pooling is enabled. Cache hit
+  ratio covers the cache Redis instance since its last statistics reset.
+  Memory usage and finite limits refer to the web container cgroup.
+  A failed probe reports `ba_probe_success=0`. Missing measurements must
+  never be interpreted as healthy zero values.
+
+Prometheus evaluates alerts locally. External delivery, Alertmanager, on-call,
+Sentry, public uptime and TLS certificate checks remain separate launch work.
 
 ## Run locally
 
 ```bash
-docker compose -f compose.yml -f compose.monitoring.yml up -d
+docker compose -f compose.yml -f compose.monitoring.yml --profile beat up -d
 ```
 
 Prometheus has no published ports and is attached only to the internal
@@ -26,6 +38,23 @@ the applied allowlist anyway: generated dev/staging envs and the PR #4
 production template include it for normal Django paths, and the short-circuit
 must not be relied on if middleware order changes. An existing custom env
 must be checked before enabling the overlay.
+
+## Triage
+
+1. Check both `up` series first. If either is zero, check the target error,
+   web logs, shared subnet and metrics allowlist before interpreting other data.
+2. For a failed dependency, inspect the named probe and readiness checks.
+   Queue depths count waiting tasks across Redis priority buckets. They
+   exclude tasks already reserved by workers.
+3. A silent scheduler means the default worker has not recorded a recent
+   completed publication tick in the shared cache. Check Beat, the worker,
+   broker and cache. A successful tick can have zero games due. For overdue
+   releases, failures or expired leases, inspect the CRM audit before retrying.
+4. For storage alerts, check the named mount and underlying disk. These probes
+   cannot measure unrelated host volumes. For a quarantine spike, review
+   non-test results created in the last 15 minutes in CRM.
+5. Confirm the relevant series recovered and the alert cleared. The failure
+   count for publications includes failed and expired releases for one hour.
 
 ## Validation
 

@@ -31,6 +31,7 @@ from apps.catalog.models import (
     Genre,
     Tag,
 )
+from apps.core.metrics import observe_stage
 from apps.i18n.models import Language
 from apps.pipeline.models import GameImportDraft, GameVersionCandidate, ZipExtractionJob
 from apps.pipeline.services.artifacts import (
@@ -155,6 +156,7 @@ class ImportResult:
         return self.status != "rejected"
 
 
+@observe_stage("zip_import")
 def import_package(
     data: bytes,
     *,

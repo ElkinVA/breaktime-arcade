@@ -10,9 +10,13 @@ services:
       BA_METRICS_ENABLED: "1"
       BA_METRICS_ALLOWED_CIDRS: "${MONITORING_SUBNET:-172.30.254.0/28}"
       PROMETHEUS_MULTIPROC_DIR: /tmp/ba-prometheus
-      GUNICORN_CMD_ARGS: "--config /app/gunicorn.conf.py"
+      GUNICORN_CMD_ARGS: "--config /app/gunicorn.conf.py --no-control-socket"
     networks:
       monitoring: {}
+
+  worker:
+    environment:
+      BA_METRICS_ENABLED: "1"
 
   prometheus:
     image: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996

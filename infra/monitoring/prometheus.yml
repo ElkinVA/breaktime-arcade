@@ -14,3 +14,12 @@ scrape_configs:
         labels:
           service: breaktime-arcade
           component: throttle
+
+  - job_name: breaktime-operations
+    metrics_path: /internal/metrics
+    params:
+      operations: ["1"]
+    scrape_interval: 60s
+    scrape_timeout: 15s
+    static_configs:
+      - targets: ["web:8000"]

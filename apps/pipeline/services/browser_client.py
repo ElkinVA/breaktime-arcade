@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from django.conf import settings
 
+from apps.core.metrics import observe_stage
 from apps.pipeline.services.browser_autotest import BrowserAutotestResult
 
 _MAX_RESPONSE_BYTES = 1_000_000
@@ -33,6 +34,7 @@ def _failed_report(error: str) -> dict[str, Any]:
     }
 
 
+@observe_stage("browser_test")
 def run_browser_autotest(
     *,
     host_label: str,

@@ -41,3 +41,64 @@ groups:
             An abuse-intake operation was denied because the Redis throttle
             backend was unavailable. This is fail-closed by design; delivery
             and owner SLO policy remain owner-blocked.
+
+  - name: breaktime-operations
+    rules:
+      - alert: BreaktimeScrapeUnavailable
+        expr: up{job=~"breaktime-(throttle|operations)"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Internal monitoring endpoint unavailable"
+      - alert: BreaktimeDependencyFailure
+        expr: ba_probe_success == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Failed check: {{ $labels.probe }}"
+      - alert: BreaktimeHttpErrors
+        expr: |
+          sum(rate(ba_http_requests_total{status_class="5xx"}[5m]))
+            / sum(rate(ba_http_requests_total[5m])) > 0.05
+          and sum(increase(ba_http_requests_total[5m])) >= 20
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "More than 5% of Django responses are server errors"
+      - alert: BreaktimeQueueBacklog
+        expr: ba_queue_depth > 100
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Worker queue backlog: {{ $labels.queue }}"
+      - alert: BreaktimeSchedulerSilent
+        expr: |
+          (ba_publication_last_success_timestamp_seconds == 0)
+          or (time() - ba_publication_last_success_timestamp_seconds > 180)
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Scheduled publication heartbeat missing"
+      - alert: BreaktimePublicationDelayed
+        expr: ba_publication_overdue_seconds > 300
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Game release overdue by more than five minutes"
+      - alert: BreaktimePublicationFailed
+        expr: ba_publication_failures_last_hour > 0 or ba_publication_expired_leases > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "Failed release or expired worker lease. Check CRM audit"
+      - alert: BreaktimeStoragePressure
+        expr: ba_storage_used_ratio > 0.8
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "Storage use above 80%: {{ $labels.volume }}"
+      - alert: BreaktimeQuarantineGrowth
+        expr: ba_quarantine_last_15m > 20
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "More than 20 new quarantined results in 15 minutes"

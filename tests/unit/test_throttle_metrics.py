@@ -453,3 +453,15 @@ def test_promtool_validates_config_rules_and_firing_scenarios(tmp_path: Path) ->
     )
     assert rules.returncode == 0, rules.stderr
     assert "SUCCESS" in rules.stdout
+
+
+def test_metrics_import_before_gunicorn_start(tmp_path: Path) -> None:
+    # The web entrypoint runs migrations before Gunicorn creates this directory.
+    directory = tmp_path / "before-gunicorn"
+    subprocess.run(
+        [sys.executable, "-c", "import apps.core.metrics"],
+        cwd=ROOT,
+        env={**os.environ, "BA_METRICS_ENABLED": "1", "PROMETHEUS_MULTIPROC_DIR": str(directory)},
+        check=True,
+    )
+    assert not directory.exists()

@@ -113,6 +113,19 @@ def enqueue_extraction(job_id: str) -> str:
 
 @shared_task(name="apps.pipeline.tasks.publish_due_scheduled_games")
 def publish_due_scheduled_games() -> int:
+    from apps.core.metrics import metrics_enabled
     from apps.pipeline.services.scheduling import run_due
 
-    return run_due()
+    count = run_due()
+    if metrics_enabled():
+        from contextlib import suppress
+        from time import time
+
+        from django.core.cache import cache
+
+        from apps.core.operations import HEARTBEAT_KEY
+
+        # Heartbeat loss must not cause a second publication attempt.
+        with suppress(Exception):
+            cache.set(HEARTBEAT_KEY, time(), timeout=3600)
+    return count

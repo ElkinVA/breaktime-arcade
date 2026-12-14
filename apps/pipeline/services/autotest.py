@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from apps.core.metrics import observe_stage
 from apps.pipeline.services.critical_path import CriticalPathResult
 from apps.pipeline.validation.locales import validate_locales
 from apps.pipeline.validation.security_scan import scan_root
@@ -35,6 +36,7 @@ class AutotestResult:
     checks: list[AutotestCheck] = field(default_factory=list)
 
 
+@observe_stage("static_test")
 def run_autotest(
     runtime_root: Path,
     *,

@@ -110,6 +110,11 @@ class GameResult(models.Model):
         ]
         indexes = [
             models.Index(
+                fields=["created_at"],
+                condition=models.Q(is_quarantined=True, is_test=False),
+                name="ix_quarantine_recent",
+            ),
+            models.Index(
                 fields=["game", "user", "-value", "created_at"],
                 condition=models.Q(is_public=True, is_quarantined=False, is_test=False),
                 name="ix_gameplay_result_best_desc",

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from apps.core.metrics import observe_stage
 from apps.pipeline.services.artifacts import (
     ArtifactError,
     ensure_root,
@@ -14,6 +15,8 @@ from apps.pipeline.services.artifacts import (
 from apps.pipeline.validation.codes import Diagnostic
 from apps.pipeline.validation.report import ValidationReport
 from apps.pipeline.validation.structure import preflight_zip
+
+_measured_preflight = observe_stage("zip_preflight")(preflight_zip)
 
 
 @dataclass(slots=True)
@@ -30,7 +33,7 @@ class IntakeResult:
 
 def intake_zip(data: bytes, *, storage_root: Path) -> IntakeResult:
     """Run metadata-only preflight and persist the original ZIP unchanged."""
-    report = preflight_zip(data)
+    report = _measured_preflight(data)
     result = IntakeResult(
         package_hash=report.package_hash,
         size_bytes=len(data),

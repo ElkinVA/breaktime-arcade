@@ -13,7 +13,7 @@ def healthz(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"status": "ok"})
 
 
-def readyz(request: HttpRequest) -> JsonResponse:
+def readiness_checks() -> dict[str, str]:
     checks: dict[str, str] = {}
 
     try:
@@ -73,6 +73,11 @@ def readyz(request: HttpRequest) -> JsonResponse:
         except Exception:
             checks["backup"] = "fail"
 
+    return checks
+
+
+def readyz(request: HttpRequest) -> JsonResponse:
+    checks = readiness_checks()
     # A missing or stale backup is a readiness failure when backup checking is
     # enabled: production must not claim readiness before the DR path exists.
     ready = all(v == "ok" for v in checks.values())

@@ -45,7 +45,14 @@ class GameScheduledPublication(models.Model):
     finished_at = models.DateTimeField(null=True)
 
     class Meta:
-        indexes = [models.Index(fields=["status", "publish_at"], name="ix_game_publish_due")]
+        indexes = [
+            models.Index(
+                fields=["finished_at"],
+                condition=Q(status__in=["failed", "expired"]),
+                name="ix_schedule_recent_failure",
+            ),
+            models.Index(fields=["status", "publish_at"], name="ix_game_publish_due"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=["game"],

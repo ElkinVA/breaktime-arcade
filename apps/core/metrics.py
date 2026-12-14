@@ -1,4 +1,4 @@
-"""Prometheus metrics for the throttle backend.
+"""Internal Prometheus metrics for HTTP requests, throttling and game imports.
 
 The counter is intentionally independent of the request identity: labels are
 bounded to the throttle scope, a normalized exception class and the
@@ -8,16 +8,21 @@ changes the throttle decision.
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import os
 import re
 from collections.abc import Callable, Iterable
+from functools import wraps
+from time import monotonic
+from typing import Literal, ParamSpec, TypeVar
 
 from django.http import HttpRequest, HttpResponse
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     CollectorRegistry,
     Counter,
+    Histogram,
     generate_latest,
 )
 from prometheus_client.multiprocess import MultiProcessCollector
@@ -31,6 +36,56 @@ _throttle_cache_failures = Counter(
     ("scope", "exception_type", "fail_closed"),
     registry=_THROTTLE_REGISTRY,
 )
+
+
+_requests = Counter(
+    "ba_http_requests",
+    "Django responses by status class.",
+    ["status_class"],
+    registry=_THROTTLE_REGISTRY,
+)
+_latency = Histogram(
+    "ba_http_request_seconds",
+    "Django response time excluding streamed bodies.",
+    ["status_class"],
+    registry=_THROTTLE_REGISTRY,
+)
+_pipeline = Histogram(
+    "ba_pipeline_stage_seconds",
+    "ZIP import and autotest elapsed seconds.",
+    ["stage", "outcome"],
+    buckets=(0.1, 0.5, 1, 2, 5, 10, 30, 60, 120, 300),
+    registry=_THROTTLE_REGISTRY,
+)
+
+P = ParamSpec("P")
+T = TypeVar("T")
+
+
+def observe_stage(
+    stage: Literal["zip_preflight", "zip_import", "static_test", "browser_test"],
+) -> Callable[[Callable[P, T]], Callable[P, T]]:
+    def decorate(func: Callable[P, T]) -> Callable[P, T]:
+        @wraps(func)
+        def measured(*args: P.args, **kwargs: P.kwargs) -> T:
+            if not metrics_enabled():
+                return func(*args, **kwargs)
+            start = monotonic()
+            outcome = "error"
+            try:
+                result = func(*args, **kwargs)
+                passed = getattr(
+                    result, "ok" if stage in {"zip_preflight", "zip_import"} else "passed", False
+                )
+                outcome = "success" if passed else "rejected"
+                return result
+            finally:
+                with contextlib.suppress(Exception):
+                    _pipeline.labels(stage, outcome).observe(monotonic() - start)
+
+        return measured
+
+    return decorate
 
 
 def _scope_label(scope: str | None) -> str:
@@ -132,7 +187,12 @@ def metrics_view(request: HttpRequest) -> HttpResponse:
     if not source_allowed(request.META.get("REMOTE_ADDR")):
         return HttpResponse(status=403)
     try:
-        payload = render_metrics()
+        if request.GET.get("operations") == "1":
+            from apps.core.operations import render_operations
+
+            payload = render_operations()
+        else:
+            payload = render_metrics()
     except Exception:
         return HttpResponse(status=503)
     response = HttpResponse(payload, content_type=CONTENT_TYPE_LATEST)
@@ -154,4 +214,15 @@ class MetricsMiddleware:
     def __call__(self, request: HttpRequest) -> HttpResponse:
         if request.path_info == "/internal/metrics":
             return metrics_view(request)
-        return self.get_response(request)
+        if not metrics_enabled() or request.path_info in {"/healthz", "/readyz"}:
+            return self.get_response(request)
+        start = monotonic()
+        status = "5xx"
+        try:
+            response = self.get_response(request)
+            status = f"{response.status_code // 100}xx"
+            return response
+        finally:
+            with contextlib.suppress(Exception):
+                _requests.labels(status).inc()
+                _latency.labels(status).observe(monotonic() - start)
