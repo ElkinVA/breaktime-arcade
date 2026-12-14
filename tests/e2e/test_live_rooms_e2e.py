@@ -220,6 +220,7 @@ def test_four_players_reveal_privately_and_civilians_win(browser: Browser) -> No
         reconnected.bring_to_front()
         _wait_for_frame(reconnect_frame, "#reveal-screen")
         assert reconnect_frame.locator("#reveal-role").inner_text() == roles[1]
+        expect(reconnect_frame.locator("#reveal-word")).to_have_text(words[1])
         frames[1] = reconnect_frame
         pages[1] = reconnected
 

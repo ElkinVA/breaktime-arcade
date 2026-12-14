@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, integration/BA-LAUNCH-INTEGRATION-BASELINE-001, feat/BA-LAUNCH-LEGAL-CRM-001, feat/BA-GAME-SCHEDULE-001, feat/BA-LAUNCH-MONITORING-001, feat/BA-LAUNCH-DOMAINS-001, integration/BA-LAUNCH-ACCOUNTS-001, feat/BA-LAUNCH-MOBILE-001]
+    branches: [main, integration/BA-LAUNCH-INTEGRATION-BASELINE-001, feat/BA-LAUNCH-LEGAL-CRM-001, feat/BA-GAME-SCHEDULE-001, feat/BA-LAUNCH-MONITORING-001, feat/BA-LAUNCH-DOMAINS-001, integration/BA-LAUNCH-ACCOUNTS-001, feat/BA-LAUNCH-MOBILE-001, feat/BA-LAUNCH-PLAY-001]
   pull_request:
 
 jobs:
@@ -154,6 +154,7 @@ jobs:
       - run: make up
       - run: WAIT_SECS=180 ./verify_stack.sh
       - run: make probe-seed
+      - run: make snake-seed
       - run: make undercover-seed
       - run: make undercover-live-seed
       - name: Run browser E2E

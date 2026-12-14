@@ -10,7 +10,7 @@ PYU     := $(COMPOSE) exec -T $(AS_USER) web python
 PYTHON  ?= .venv/bin/python
 
 .PHONY: help env certs staging-up staging-down staging-reset staging-status staging-logs backup restore-check assets lock build up down restart ps logs migrate makemigrations \
-        superuser shell psql test test-fresh e2e e2e-isolated-up e2e-isolated-seed e2e-isolated-run e2e-isolated-down e2e-isolated-status js-check js-test probe-seed probe-clean undercover-seed undercover-live-seed coverage lint fmt types check dump clean clean-caches precommit-install
+        superuser shell psql test test-fresh e2e e2e-isolated-up e2e-isolated-seed e2e-isolated-run e2e-isolated-down e2e-isolated-status js-check js-test probe-seed probe-clean snake-seed undercover-seed undercover-live-seed coverage lint fmt types check dump clean clean-caches precommit-install
 
 help:
 > @grep -E '^[a-z-]+:' Makefile | sed 's/:.*//' | sort
@@ -101,6 +101,10 @@ probe-seed:
 
 probe-clean:
 > $(COMPOSE) exec -T -u 10001:10001 web python tests/e2e/probe_fixture.py cleanup
+
+snake-seed:
+> $(PY) games-src/neon_snake/pack.py --output /tmp/neon_snake.zip
+> $(PY) manage.py seed_dev_game /tmp/neon_snake.zip --genre arcade --genre-name-en Arcade --genre-name-ru Аркады
 
 undercover-seed:
 > $(COMPOSE) exec -T web sh -c 'python games-src/whos_undercover/pack.py --output /tmp/whos_undercover-1.0.1.zip'

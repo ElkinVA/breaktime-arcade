@@ -54,6 +54,9 @@ case "$action" in
         compose up -d --wait --wait-timeout 240 web nginx zip-worker mailpit
         ;;
     seed)
+        compose exec -T web python games-src/neon_snake/pack.py --output /tmp/neon_snake.zip
+        compose exec -T web python manage.py seed_dev_game /tmp/neon_snake.zip \
+            --genre arcade --genre-name-en Arcade --genre-name-ru Аркады
         compose exec -T web sh -c \
             'python games-src/whos_undercover/pack.py --output /tmp/whos_undercover.zip'
         compose exec -T web python manage.py seed_dev_game /tmp/whos_undercover.zip \

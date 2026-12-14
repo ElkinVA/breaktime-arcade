@@ -1,0 +1,65 @@
+"""Exercise the published Neon Snake ZIP through the portal (make snake-seed)."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+
+import pytest
+from playwright.sync_api import Page, expect, sync_playwright
+
+BASE_URL = os.environ.get("BA_E2E_BASE_URL", "https://portal.test:8443").rstrip("/")
+pytestmark = pytest.mark.e2e
+
+if os.environ.get("BA_E2E") != "1":
+    pytest.skip("BA_E2E is disabled", allow_module_level=True)
+
+
+@pytest.fixture
+def page() -> Iterator[Page]:
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            args=[
+                "--host-resolver-rules=MAP neon-snake.games.test 127.0.0.1,"
+                " MAP portal.test 127.0.0.1"
+            ],
+        )
+        context = browser.new_context(ignore_https_errors=True)
+        try:
+            yield context.new_page()
+        finally:
+            context.close()
+            browser.close()
+
+
+def test_guest_can_pause_finish_and_replay_in_a_fresh_session(page: Page) -> None:
+    with page.expect_response("**/api/v1/sessions/*/activate") as first:
+        page.goto(f"{BASE_URL}/en/games/neon-snake/play/", wait_until="domcontentloaded")
+    assert first.value.ok
+    game = page.frame_locator("#game-frame")
+    game.locator("#start-button").click()
+    game.locator("#pause-button").click()
+    expect(game.locator("#pause-screen")).to_be_visible()
+    expect(game.locator("#pause-button")).to_have_attribute("aria-pressed", "true")
+
+    # With no turns the snake reaches the wall, even if it eats along the way.
+    with page.expect_response("**/api/v1/sessions/*/result") as result:
+        game.locator("#resume-button").click()
+    assert result.value.status == 403
+    assert result.value.json()["code"] == "E_GUEST_FORBIDDEN"
+    expect(game.locator("#your-score")).to_have_text(
+        str(result.value.request.post_data_json["value"])
+    )
+    expect(game.locator("#result-status")).to_contain_text("not saved")
+    expect(game.locator("#retry-submit-button")).to_be_hidden()
+
+    with (
+        page.expect_response(first.value.url.removesuffix("activate") + "close") as closed,
+        page.expect_response("**/api/v1/sessions/*/activate") as second,
+    ):
+        game.locator("#play-again-button").click()
+    assert closed.value.status == 204
+    assert second.value.ok
+    assert second.value.url != first.value.url
+    expect(game.locator("#result-screen")).to_be_hidden()
+    expect(game.locator("#hud")).to_be_visible()
