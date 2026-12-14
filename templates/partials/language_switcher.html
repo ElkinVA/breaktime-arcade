@@ -9,7 +9,7 @@
     </summary>
     <div id="lang-menu" class="absolute right-0 mt-2 w-40 bg-surface border border-text/10 rounded-lg shadow-lg z-50">
         {% for lang in active_languages %}
-            <a href="{% language_url lang.code %}" lang="{{ lang.code }}" hreflang="{{ lang.code }}"
+            <a href="{% language_url lang.code %}" lang="{{ lang.code }}"
                {% if lang.code == current_language_code %}aria-current="true"{% endif %}
                class="flex min-h-11 items-center px-4 hover:bg-text/5 {% if lang.code == current_language_code %}text-accent font-bold{% endif %}">
                 {{ lang.name }}

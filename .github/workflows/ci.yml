@@ -85,8 +85,10 @@ jobs:
       - name: Publish pytest failure summary
         if: failure()
         run: |
-          grep -E "FAILED|ERROR|AssertionError|^E |Required test coverage|Traceback" /tmp/pytest.log \
-            | tail -40 \
+          # Report test identifiers first. Long HTML diffs can otherwise crowd
+          # them out of GitHub's annotation limit and expose response bodies.
+          awk '/^(FAILED|ERROR) tests\// {print $1, $2} /Required test coverage/ {print}' /tmp/pytest.log \
+            | sed -n '1,10p' \
             | while IFS= read -r line; do echo "::error title=Pytest::${line:0:900}"; done
       # Separate, measurable coverage for the autonomy/control plane. This is
       # diagnostic (no product threshold) and must not be merged into the

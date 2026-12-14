@@ -140,7 +140,7 @@ def test_header_catalog_and_language_navigation(page: Page, width: int) -> None:
     page.mouse.click(3, 3)
     assert not menu.is_visible()
     toggle.click()
-    menu.locator('a[hreflang="ru"]').click()
+    menu.locator('a[lang="ru"]').click()
     page.wait_for_url("**/ru/games/?*")
     assert parse_qs(urlsplit(page.url).query)["q"] == ["party"]
     assert page.locator("html").get_attribute("lang") == "ru"
