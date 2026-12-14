@@ -205,6 +205,8 @@ LEGAL_READY_LANGUAGES = ("en",)
 # A syntactically valid non-draft label is treated as owner-declared approval;
 # this settings gate is not an external legal signature or approval registry.
 LEGAL_ENFORCE_APPROVED_VERSIONS = False
+LEGAL_CRM_ENABLED = env_bool("LEGAL_CRM_ENABLED", False)
+REGISTRATION_LEGAL_SNAPSHOT_MAX_AGE_SECONDS = 3600
 # Deprecated deployment variables retained only for environment compatibility.
 # No runtime code consumes them: registration/footer links are generated from
 # the locale-aware legal routes. Do not use these values to change legal links.

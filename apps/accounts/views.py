@@ -70,6 +70,7 @@ from apps.accounts.services.rate_limit import (
     release_registration,
     two_factor_attempt,
 )
+from apps.accounts.services.registration import RegistrationStaleFormError
 from apps.accounts.services.tokens import consume_token, invalidate_tokens
 from apps.accounts.services.two_factor import (
     disable_totp,
@@ -82,12 +83,20 @@ from apps.accounts.services.two_factor import (
     verify_recovery_code,
     verify_totp,
 )
+from apps.content.services.legal import (
+    InvalidRegistrationSnapshot,
+    LegalConfigurationError,
+    issue_registration_snapshot,
+    resolve_registration_versions,
+    verify_registration_snapshot,
+)
 from apps.core.legal import (
     LEGAL_DOCUMENTS,
     is_document_draft,
     legal_path,
     legal_version,
     registration_snapshot,
+    uses_legal_crm,
 )
 
 logger = logging.getLogger(__name__)
@@ -139,17 +148,30 @@ def _finish_2fa_login(request: HttpRequest, user: User) -> str:
 def register(request: HttpRequest) -> HttpResponse:
     if request.user.is_authenticated:
         return redirect("account:profile")
-    snapshot = registration_snapshot()
     data = request.POST.copy()
-    stale = request.method == "POST" and not constant_time_compare(
-        data.get("legal_snapshot", ""), snapshot
-    )
+    token = data.get("legal_snapshot", "")
+    stale = False
+    if uses_legal_crm():
+        try:
+            versions = resolve_registration_versions()
+            snapshot = issue_registration_snapshot(versions)
+            if request.method == "POST":
+                try:
+                    stale = not verify_registration_snapshot(token).matches(versions)
+                except InvalidRegistrationSnapshot:
+                    stale = True
+        except LegalConfigurationError:
+            return HttpResponse(
+                "Legal documents unavailable.", status=503, headers={"Cache-Control": "no-store"}
+            )
+    else:
+        snapshot = registration_snapshot()
+        stale = request.method == "POST" and not constant_time_compare(token, snapshot)
     if stale:
         # Never carry consent across a change of document versions, even
         # when the request is also rate limited or other fields are invalid.
         for field in ("terms_accepted", "privacy_accepted", "marketing_consent"):
             data.pop(field, None)
-        messages.error(request, "Проверьте актуальные документы и подтвердите согласие заново.")
     form = RegistrationForm(data if request.method == "POST" else None)
     unavailable = False
     if request.method == "POST":
@@ -163,10 +185,24 @@ def register(request: HttpRequest) -> HttpResponse:
             messages.error(request, "Сервис регистрации временно недоступен. Попробуйте позже.")
         elif not decision.allowed:
             messages.error(request, "Слишком много попыток регистрации. Попробуйте позже.")
-        elif not stale and form.is_valid():
+        elif stale:
+            release_registration(device, _ip(request))
+            form.add_error(None, "Проверьте актуальные документы и подтвердите согласие заново.")
+        elif form.is_valid():
             form.language_code = getattr(request, "LANGUAGE_CODE", "en")
             try:
                 user = form.save(ip=_ip(request))
+            except RegistrationStaleFormError as exc:
+                release_registration(device, _ip(request))
+                messages.error(request, exc.messages[0])
+                return redirect(request.path)
+            except LegalConfigurationError:
+                release_registration(device, _ip(request))
+                return HttpResponse(
+                    "Legal documents unavailable.",
+                    status=503,
+                    headers={"Cache-Control": "no-store"},
+                )
             except (ValidationError, IntegrityError) as exc:
                 release_registration(device, _ip(request))
                 error = str(exc) if isinstance(exc, ValidationError) else "Аккаунт уже существует."

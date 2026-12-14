@@ -16,10 +16,19 @@ from apps.accounts.models import (
     UserProfile,
 )
 from apps.accounts.services.nickname import nickname_skeleton, normalize_nickname
-from apps.core.legal import LEGAL_DOCUMENTS, legal_version
+from apps.content.services.legal import (
+    InvalidRegistrationSnapshot,
+    resolve_registration_versions,
+    verify_registration_snapshot,
+)
+from apps.core.legal import LEGAL_DOCUMENTS, legal_version, uses_legal_crm
 from apps.i18n.models import Language
 
 MAX_LEGAL_VERSION_LENGTH = 64
+
+
+class RegistrationStaleFormError(ValidationError):
+    """Consent must be requested again for the newly published version."""
 
 
 def _ip_hash(ip: str | None) -> str:
@@ -41,6 +50,7 @@ def register_user(
     privacy_accepted: bool,
     marketing_consent: bool = False,
     ip: str | None = None,
+    legal_snapshot: str = "",
 ) -> User:
     if not age_confirmed:
         raise ValidationError("Требуется подтверждение возраста 16+.")
@@ -57,6 +67,18 @@ def register_user(
         or len(privacy_version) > MAX_LEGAL_VERSION_LENGTH
     ):
         raise ValidationError("Версия юридического документа слишком длинная.")
+
+    if uses_legal_crm():
+        try:
+            snapshot = verify_registration_snapshot(legal_snapshot)
+        except InvalidRegistrationSnapshot as exc:
+            raise RegistrationStaleFormError(
+                "Обновите страницу и подтвердите согласие заново."
+            ) from exc
+        live = resolve_registration_versions(for_update=True)
+        if not snapshot.matches(live):
+            raise RegistrationStaleFormError("Документы изменились. Подтвердите согласие заново.")
+        terms_version, privacy_version = live.terms_version, live.privacy_version
 
     normalized = normalize_nickname(nickname)
     skeleton = nickname_skeleton(normalized)

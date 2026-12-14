@@ -91,6 +91,7 @@ class RegistrationForm(forms.Form):
             nickname=str(self.cleaned_data["nickname"]),
             email=str(self.cleaned_data.get("email") or ""),
             language_code=self.language_code,
+            legal_snapshot=str(self.data.get("legal_snapshot", "")),
             age_confirmed=bool(self.cleaned_data["age_confirmed"]),
             terms_accepted=bool(self.cleaned_data["terms_accepted"]),
             privacy_accepted=bool(self.cleaned_data["privacy_accepted"]),

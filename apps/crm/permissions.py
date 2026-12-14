@@ -24,6 +24,7 @@ GAMES_IMPORT = "games.import"
 GAMES_PUBLISH = "games.publish"
 USERS_MANAGE = "users.manage"
 CONTENT_MANAGE = "content.manage"
+LEGAL_PUBLISH = "legal.publish"
 MODERATION_MANAGE = "moderation.manage"
 ANALYTICS_VIEW = "analytics.view"
 AUDIT_VIEW = "audit.view"
@@ -35,6 +36,7 @@ ALL_CAPABILITIES = frozenset(
         GAMES_PUBLISH,
         USERS_MANAGE,
         CONTENT_MANAGE,
+        LEGAL_PUBLISH,
         MODERATION_MANAGE,
         ANALYTICS_VIEW,
         AUDIT_VIEW,
@@ -102,6 +104,7 @@ __all__ = [
     "GAMES_IMPORT",
     "GAMES_PUBLISH",
     "GAMES_VIEW",
+    "LEGAL_PUBLISH",
     "MODERATION_MANAGE",
     "ROLE_CAPABILITIES",
     "ROLE_HOME_NAMES",

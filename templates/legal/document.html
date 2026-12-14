@@ -38,7 +38,11 @@
         </div>
     </dl>
     <div class="prose prose-invert max-w-none" data-testid="legal-body">
-        {% include legal_body_template %}
+        {% if published_body is not None %}
+            {{ published_body|safe }}
+        {% else %}
+            {% include legal_body_template %}
+        {% endif %}
     </div>
 </article>
 {% endblock %}

@@ -16,7 +16,8 @@ from django.http import Http404, HttpRequest, HttpResponse
 
 from apps.catalog.models import Game, Genre
 from apps.content.models import ContentPage
-from apps.core.legal import LEGAL_DOCUMENTS, is_document_draft, ready_language_codes
+from apps.content.services.legal import approved_translation
+from apps.core.legal import LEGAL_DOCUMENTS, is_document_draft, ready_language_codes, uses_legal_crm
 from apps.i18n.services.language_registry import get_ready_language_codes
 
 FALLBACK_LANGUAGE_CODE = "en"
@@ -127,6 +128,10 @@ def sitemap_language(request: HttpRequest) -> HttpResponse:
             _absolute(f"/{language_code}/legal/{document.slug}/")
             for document in LEGAL_DOCUMENTS.values()
             if not is_document_draft(document)
+            and (
+                not uses_legal_crm()
+                or approved_translation(document.slug, language_code) is not None
+            )
         )
 
     entries = "".join(f"<url><loc>{escape(location)}</loc></url>" for location in locations)

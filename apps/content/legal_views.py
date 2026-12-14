@@ -7,6 +7,8 @@ from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
 
 from apps.catalog.services.seo import OG_LOCALES, SeoAlternate, SeoMeta
+from apps.content.services.legal import approved_translation
+from apps.content.services.sanitize import sanitize_html
 from apps.core.legal import (
     LEGAL_DOCUMENTS,
     fallback_language_code,
@@ -15,6 +17,7 @@ from apps.core.legal import (
     legal_body_template,
     legal_version,
     ready_language_codes,
+    uses_legal_crm,
 )
 from apps.i18n.services.accept_language import select_language
 
@@ -50,6 +53,17 @@ def legal_document(request: HttpRequest, document_slug: str) -> HttpResponse:
             content_type="text/plain; charset=utf-8",
         )
 
+    title = document.title
+    body = None
+    if uses_legal_crm():
+        translation = approved_translation(document.slug, language)
+        if translation is None:
+            return HttpResponse(
+                "Legal document unavailable.", status=503, headers={"Cache-Control": "no-store"}
+            )
+        title = translation.title
+        body = sanitize_html(translation.body)
+
     origin = settings.PORTAL_ORIGIN.rstrip("/")
     path = f"/{language}/legal/{document.slug}/"
     fallback = fallback_language_code()
@@ -62,8 +76,8 @@ def legal_document(request: HttpRequest, document_slug: str) -> HttpResponse:
         ),
     )
     seo = SeoMeta(
-        title=document.title,
-        description=document.description,
+        title=title,
+        description=title if body is not None else document.description,
         canonical_url=f"{origin}{path}",
         alternates=alternates,
         og_locale=OG_LOCALES.get(language, language),
@@ -75,7 +89,8 @@ def legal_document(request: HttpRequest, document_slug: str) -> HttpResponse:
         {
             "seo": seo,
             "legal_document": document.slug,
-            "legal_title": document.title,
+            "legal_title": title,
+            "published_body": body,
             "legal_version": version,
             "legal_is_draft": draft,
             "legal_body_template": legal_body_template(document, language),
@@ -83,7 +98,7 @@ def legal_document(request: HttpRequest, document_slug: str) -> HttpResponse:
             "legal_path": path,
         },
     )
-    if draft:
+    if draft or body is not None:
         response["Cache-Control"] = "no-store"
     return response
 

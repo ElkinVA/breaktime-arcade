@@ -90,6 +90,11 @@ def _configured_language_codes() -> tuple[str, ...]:
     return tuple(codes)
 
 
+def uses_legal_crm() -> bool:
+    """Production always requires the owner's published documents."""
+    return bool(settings.LEGAL_ENFORCE_APPROVED_VERSIONS or settings.LEGAL_CRM_ENABLED)
+
+
 def ready_language_codes() -> tuple[str, ...]:
     """Languages with complete legal templates and an active portal locale.
 
@@ -104,6 +109,8 @@ def ready_language_codes() -> tuple[str, ...]:
 
     configured = _configured_language_codes()
     active = set(get_active_language_codes_safely())
+    if uses_legal_crm():
+        return tuple(code for code in configured if code in active) or (FALLBACK_LANGUAGE_CODE,)
     ready = tuple(
         code
         for code in configured
