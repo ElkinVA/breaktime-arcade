@@ -27,7 +27,7 @@ PRODUCT_SHA = "0123456789abcdef0123456789abcdef01234567"
 SECOND_SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 THIRD_SHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 PROD_DOMAIN = "portal.breaktime-prod.net"
-GAMES_DOMAIN = "games.breaktime-prod.net"
+GAMES_DOMAIN = "breaktime-runtime.net"
 HTTPS_PORT = "18443"
 HTTP_PORT = "18080"
 
@@ -323,7 +323,7 @@ fi
 case "$*" in
   *unknown.invalid*) printf '000' ;;
   *healthz*|*readyz*|*/en/*|*/static/*) printf '200' ;;
-  *games.breaktime-prod.net*) printf '404' ;;
+  *breaktime-runtime.net*) printf '404' ;;
   *http://*) printf '308' ;;
   *) printf '200' ;;
 esac
@@ -3276,3 +3276,48 @@ def test_scripts_do_not_contain_destructive_database_or_volume_commands() -> Non
         "restore.sh",
     ):
         assert forbidden not in code, forbidden
+
+
+@pytest.mark.parametrize(
+    ("portal", "games"),
+    [
+        ("skipster.games", "skipster.games"),
+        ("skipster.games", "games.skipster.games"),
+        ("www.skipster.games", "skipster.games"),
+        ("portal.example.co.uk", "games.example.co.uk"),
+        ("skipster.games", "co.uk"),
+        ("skipster.games", "sub.runtime.net"),
+        ("skipster.games", "127.0.0.1"),
+        ("skipster.games", "games.net."),
+        ("skipster.games", "a" * 64 + ".net"),
+    ],
+)
+def test_renderer_rejects_unsuitable_game_domains(portal: str, games: str) -> None:
+    with pytest.raises(SystemExit, match="DOMAIN"):
+        _renderer().render(
+            "${PROD_DOMAIN}", {**RENDER_ENV, "PROD_DOMAIN": portal, "GAMES_DOMAIN": games}
+        )
+
+
+def test_site_separation_uses_public_suffix_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    renderer = _renderer()
+    renderer.validate_domains("portal.example.co.uk", "runtime.co.uk")
+    renderer.validate_domains("skipster.games", "skipster-runtime.test")
+
+    def unavailable(name: str) -> None:
+        raise OSError
+
+    monkeypatch.setattr(renderer.ctypes, "CDLL", unavailable)
+    with pytest.raises(SystemExit, match="libpsl"):
+        renderer.validate_domains("skipster.games", "runtime.net")
+
+
+def test_release_rejects_shared_site_before_deployment(tmp_path: Path) -> None:
+    tools = _fake_tools(tmp_path)
+    certs = _certs(tmp_path)
+    env_file = _write_env(tmp_path, certs, GAMES_DOMAIN="games.breaktime-prod.net")
+    result = _run_script("release.sh", ["--check"], _script_env(tmp_path, certs, env_file, tools))
+    assert result.returncode != 0
+    assert "separate registrable domains" in result.stderr
+    assert not (tmp_path / "prod.conf").exists()
+    assert "docker " not in _calls(tmp_path)

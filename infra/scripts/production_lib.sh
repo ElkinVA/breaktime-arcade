@@ -296,7 +296,8 @@ validate_release_env() {
 
     validate_domain PROD_DOMAIN
     validate_domain GAMES_DOMAIN
-    [[ "$GAMES_DOMAIN" != "$PROD_DOMAIN" ]] || die "GAMES_DOMAIN must differ from PROD_DOMAIN"
+    "$PYTHON_BIN" "$REPO_ROOT/infra/scripts/render_prod_nginx.py" \
+        --check-domains "$PROD_DOMAIN" "$GAMES_DOMAIN" || die "invalid portal/game domain pair"
     [[ "$PROD_HTTP_PORT" =~ ^[0-9]+$ && "$PROD_HTTPS_PORT" =~ ^[0-9]+$ ]] \
         || die "PROD_HTTP_PORT and PROD_HTTPS_PORT must be numeric"
     (( PROD_HTTP_PORT >= 1 && PROD_HTTP_PORT <= 65535 )) || die "invalid PROD_HTTP_PORT"

@@ -23,7 +23,7 @@ NGINX_IMAGE = (
     "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
 )
 APP_IMAGE = os.environ.get("BA_RUNTIME_GATE_APP_IMAGE", "ba/app:dev")
-PROD_DOMAIN = "portal.gate.test"
+PROD_DOMAIN = "portal-gate.test"
 GAMES_DOMAIN = "gate.test"
 HTTPS_PORT = 8443
 HASH_A = "a" * 64
