@@ -54,3 +54,27 @@ make down
   секретов/разрешения; в фундаментной задаче staging не затрагивается.
 - Production-конфигурация (`compose.prod.yml`, production Nginx) пока не
   заполнена; этот runbook не является production-инструкцией.
+
+## 6. Проверка игровых партий и кабинета в Chromium
+
+Для чистого прогона используйте отдельный проект Docker Compose `ba-e2e`.
+Команды `up` и `down` этого сценария удаляют тестовые тома проекта `ba-e2e`.
+Перед запуском убедитесь, что в нём нет нужных данных. Потребуются собранные
+ресурсы и сертификаты из раздела 2, локальная запись `portal.test` для
+127.0.0.1 и свободные порты 8543, 8001, 8026.
+
+```bash
+uv sync --frozen
+.venv/bin/python -m playwright install chromium
+make e2e-isolated-up
+make e2e-isolated-seed
+make e2e-isolated-run ARGS='-k "neon_snake or whos_undercover or live_rooms or accounts"'
+make e2e-isolated-down
+```
+
+Команда `seed` собирает и публикует в тестовом каталоге Neon Snake и обе
+версии Who’s Undercover. Запускайте её один раз на чистой базе.
+Проверка смены ведущего включает реальное ожидание 125 секунд.
+Письма тестовых пользователей остаются в Mailpit. Не направляйте браузерный
+набор на staging или production, поскольку фикстуры создают пользователей,
+меняют записи и очищают кеш ограничения запросов.

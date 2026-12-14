@@ -28,7 +28,7 @@ usage() {
 usage: scripts/e2e_isolated.sh <up|seed|run|down|status> [pytest args...]
 
   up      recreate only the ba-e2e project volumes and start web+nginx
-  seed    pack and import/publish the two current-source games in ba-e2e
+  seed    pack and import/publish Neon Snake and both Undercover games in ba-e2e
   run     run the full browser E2E suite against https://portal.test:8543
   down    remove only the ba-e2e project containers and volumes
   status  show ba-e2e project status
