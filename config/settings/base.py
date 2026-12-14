@@ -220,6 +220,7 @@ LOGIN_EVENT_RETENTION_DAYS = env_int("LOGIN_EVENT_RETENTION_DAYS", 365)
 NICKNAME_RESERVATION_DAYS = env_int("NICKNAME_RESERVATION_DAYS", 730)
 HIBP_ENABLED = env_bool("HIBP_ENABLED", False)
 HIBP_TIMEOUT_SECONDS = env_int("HIBP_TIMEOUT_SECONDS", 3)
+EMAIL_TIMEOUT = 10  # Bound individual SMTP socket waits on synchronous account requests.
 EMAIL_VERIFICATION_TIMEOUT = 24 * 60 * 60
 
 # --- Безопасность -------------------------------------------------------

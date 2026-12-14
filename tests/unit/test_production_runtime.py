@@ -1625,7 +1625,9 @@ def test_nginx_renderer_allowlist_and_routing() -> None:
     assert "server_tokens off;" in rendered
     # HSTS for game subdomains is nginx-only; portal HSTS remains in prod.py.
     assert rendered.count("Strict-Transport-Security") >= 2
-    assert '"uri":"$uri"' in rendered
+    assert '"uri":"$ba_log_uri"' in rendered
+    assert '"uri":"$uri"' not in rendered
+    assert '~*/auth/ "[redacted]";' in rendered
     code = "\n".join(line for line in rendered.splitlines() if not line.lstrip().startswith("#"))
     assert "$args" not in code
     assert "portal.test" not in rendered and "games.test" not in rendered

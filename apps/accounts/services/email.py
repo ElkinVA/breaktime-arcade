@@ -31,7 +31,8 @@ def send_verification_email(user: User, request: HttpRequest) -> None:
         email=email.email,
     )
     path = reverse("accounts:verify_email", args=[raw])
-    url = request.build_absolute_uri(path)
+    # Mail links must always lead to the configured portal, including behind a proxy.
+    url = settings.PORTAL_ORIGIN.rstrip("/") + path
     send_mail(
         subject="Confirm your Breaktime Arcade email",
         message=f"Confirm your email: {url}",
@@ -97,7 +98,8 @@ def prepare_password_reset_email(
 def send_password_reset_email(delivery: PasswordResetDelivery, request: HttpRequest) -> None:
     """Deliver an already-created reset token; never touches the User lock."""
     path = reverse("accounts:password_reset_confirm", args=[delivery.raw_token])
-    url = request.build_absolute_uri(path)
+    # Mail links must always lead to the configured portal, including behind a proxy.
+    url = settings.PORTAL_ORIGIN.rstrip("/") + path
     send_mail(
         subject="Reset your Breaktime Arcade password",
         message=f"Reset your password: {url}",

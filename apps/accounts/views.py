@@ -19,6 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from apps.accounts.forms import (
@@ -212,7 +213,7 @@ def register(request: HttpRequest) -> HttpResponse:
                     try:
                         send_verification_email(user, request)
                     except Exception:
-                        logger.warning("account.email.verification_send_failed", exc_info=True)
+                        logger.warning("account.email.verification_send_failed")
                         messages.warning(
                             request,
                             "Аккаунт создан, но письмо подтверждения не отправлено.",
@@ -527,6 +528,7 @@ def two_factor_disable(request: HttpRequest) -> HttpResponse:
     return render(request, "accounts/two_factor_disable.html", {"form": form})
 
 
+@never_cache
 def verify_email(request: HttpRequest, token: str) -> HttpResponse:
     with transaction.atomic():
         # ``verify_email_token`` takes the shared User row lock and re-checks
@@ -546,6 +548,7 @@ def resend_verification(request: HttpRequest) -> HttpResponse:
     try:
         send_verification_email(_user(request), request)
     except Exception:
+        logger.warning("account.email.resend_failed")
         messages.error(request, "Не удалось отправить письмо. Попробуйте позже.")
     else:
         messages.info(request, "Если email указан и не подтверждён, письмо отправлено.")
@@ -593,7 +596,7 @@ def password_reset_request(request: HttpRequest) -> HttpResponse:
                     # The transaction is already committed and the token is
                     # valid; do not turn an SMTP outage into a 500 or claim
                     # successful delivery.
-                    logger.warning("account.email.password_reset_send_failed", exc_info=True)
+                    logger.warning("account.email.password_reset_send_failed")
         messages.success(
             request,
             "Если для этого email есть подтверждённый аккаунт, запрос на восстановление принят.",
@@ -602,6 +605,7 @@ def password_reset_request(request: HttpRequest) -> HttpResponse:
     return render(request, "accounts/password_reset.html", {"form": form})
 
 
+@never_cache
 def password_reset_confirm(request: HttpRequest, token: str) -> HttpResponse:
     token_user = password_reset_token_user(token)
     if token_user is None:
@@ -785,11 +789,11 @@ def _update_email(request: HttpRequest, user: User, value: str) -> None:
         try:
             send_email_change_notice(old_verified_email, request)
         except Exception:
-            logger.warning("account.email.change_notice_failed", exc_info=True)
+            logger.warning("account.email.change_notice_failed")
     try:
         send_verification_email(user, request)
     except Exception:
-        logger.warning("account.email.change_verification_send_failed", exc_info=True)
+        logger.warning("account.email.change_verification_send_failed")
         messages.warning(request, "Email изменён, но письмо подтверждения не отправлено.")
 
 

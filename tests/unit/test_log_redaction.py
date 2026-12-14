@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from apps.core.logging import RedactCapabilityFilter, redact_capability
+from apps.core.logging import JsonFormatter, RedactCapabilityFilter, redact_capability
 
 TOKEN = "signed-secret-token"
 
@@ -56,3 +56,22 @@ def test_log_filter_redacts_message_and_arguments() -> None:
     )
     assert RedactCapabilityFilter().filter(list_record) is True
     assert TOKEN not in list_record.getMessage()
+
+
+def test_account_links_redacted_in_formatted_messages_and_exceptions() -> None:
+    error = ValueError(f"/en/auth/verify-email/{TOKEN}/")
+    record = logging.LogRecord(
+        name="django.request",
+        level=logging.ERROR,
+        pathname=__file__,
+        lineno=1,
+        msg="Failed: /ru/auth/password-reset/confirm/%s/",
+        args=(TOKEN,),
+        exc_info=(type(error), error, None),
+    )
+    assert RedactCapabilityFilter().filter(record)
+    assert TOKEN not in record.getMessage()
+    rendered = JsonFormatter().format(record)
+    assert TOKEN not in rendered
+    assert "auth/password-reset/confirm/REDACTED/" in rendered
+    assert "auth/verify-email/REDACTED/" in rendered

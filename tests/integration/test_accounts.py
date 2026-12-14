@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 from datetime import timedelta
 
@@ -667,3 +668,51 @@ def test_anonymize_due_accounts_processes_expired_window() -> None:
     assert not UserProfile.objects.filter(pk=profile.pk).exists()
     user.refresh_from_db()
     assert user.is_active is False
+
+
+@pytest.mark.django_db
+@override_settings(
+    CACHES=LOCMEM_CACHES,
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    PORTAL_ORIGIN="https://portal.example.test:8543/",
+)
+def test_account_links_use_portal_and_are_not_cached() -> None:
+    client = Client()
+    client.post("/en/auth/register/", payload())
+    origin = "https://portal.example.test:8543"
+    verify = mail.outbox[0].body.split()[-1]
+    assert verify.startswith(origin + "/en/auth/verify-email/")
+    response = client.get(verify.removeprefix(origin))
+    assert "no-store" in response["Cache-Control"]
+    client.post("/en/auth/password-reset/", {"email": "alice@example.com"})
+    reset = mail.outbox[1].body.split()[-1]
+    assert reset.startswith(origin + "/en/auth/password-reset/confirm/")
+    response = client.get(reset.removeprefix(origin))
+    assert response.status_code == 200
+    assert "no-store" in response["Cache-Control"]
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_smtp_timeout_keeps_account_and_neutral_response(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(logging.getLogger("apps"), "propagate", True)
+
+    def unavailable(**kwargs: object) -> None:
+        raise TimeoutError("private SMTP response")
+
+    monkeypatch.setattr("apps.accounts.services.email.send_mail", unavailable)
+    client = Client()
+    assert client.post("/en/auth/register/", payload()).status_code == 302
+    email = EmailAddress.objects.get(user__login="alice")
+    assert email.verified_at is None
+    email.verified_at = timezone.now()
+    email.save(update_fields=["verified_at"])
+    known = client.post("/en/auth/password-reset/", {"email": email.email})
+    unknown = client.post("/en/auth/password-reset/", {"email": "missing@example.com"})
+    assert known.status_code == unknown.status_code == 302
+    assert known["Location"] == unknown["Location"] == "/en/auth/login/"
+    assert "account.email.verification_send_failed" in caplog.text
+    assert "account.email.password_reset_send_failed" in caplog.text
+    assert "private SMTP response" not in caplog.text

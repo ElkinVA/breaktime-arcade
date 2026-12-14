@@ -11,7 +11,8 @@ from typing import Any
 
 _request_id: ContextVar[str] = ContextVar("request_id", default="-")
 _CAPABILITY_PATH_RE = re.compile(
-    r"(/(?:candidate-runtime/[0-9a-fA-F-]{36}/|draft-runtime/))[^/?#\s]+",
+    r"(/(?:candidate-runtime/[0-9a-fA-F-]{36}/|draft-runtime/"
+    r"|auth/verify-email/|auth/password-reset/confirm/))[^/?#\s]+",
     re.IGNORECASE,
 )
 _CAPABILITY_QUERY_RE = re.compile(r"(?:[?&;]token=)[^&\s;]+", re.IGNORECASE)
@@ -23,11 +24,15 @@ def redact_capability(value: str) -> str:
 
 
 class RedactCapabilityFilter(logging.Filter):
-    """Strip short-lived runtime capability segments from every log record."""
+    """Strip short-lived runtime and account tokens from every log record."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(record.msg, str):
-            record.msg = redact_capability(record.msg)
+        if isinstance(record.msg, str) and (
+            _CAPABILITY_PATH_RE.search(record.msg) or _CAPABILITY_QUERY_RE.search(record.msg)
+        ):
+            # Format first so a placeholder in the sensitive segment is not lost.
+            record.msg = redact_capability(record.getMessage())
+            record.args = ()
         if isinstance(record.args, tuple):
             record.args = tuple(self._value(item) for item in record.args)
         elif isinstance(record.args, list):
@@ -57,11 +62,11 @@ class JsonFormatter(logging.Formatter):
             "ts": datetime.fromtimestamp(record.created, UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": redact_capability(record.getMessage()),
             "request_id": get_request_id(),
         }
         if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
+            payload["exception"] = redact_capability(self.formatException(record.exc_info))
         # Whitelisted fields are emitted verbatim. Callers must pass ``error``
         # as an exception class name (``type(exc).__name__``), never raw
         # exception text or ``str(exc)``: messages can carry secrets, client

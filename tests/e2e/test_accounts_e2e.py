@@ -371,3 +371,66 @@ def test_staff_two_factor_enrollment_and_disable(page: Page) -> None:
     page.locator("form button[type=submit]").click()
     page.wait_for_url("**/en/auth/2fa/setup/", wait_until="domcontentloaded")
     assert "/en/auth/2fa/verify/" not in page.url
+
+
+def _sandbox_link(email: str, path: str) -> str:
+    """Read only a fresh test identity's matching message on the internal network."""
+    code = """
+import json, sys, time
+from http.client import HTTPConnection
+from urllib.parse import quote
+
+def read(path):
+    client = HTTPConnection("mailpit", 8025, timeout=4)
+    try:
+        client.request("GET", "/api/v1/" + path)
+        response = client.getresponse()
+        if response.status != 200:
+            raise RuntimeError("Mailpit unavailable")
+        return json.load(response)
+    finally:
+        client.close()
+
+recipient, prefix = sys.argv[1:]
+for _ in range(15):
+    matches = read("search?query=" + quote("to:" + recipient))
+    for message in matches["messages"]:
+        if [item["Address"] for item in message["To"]] != [recipient]:
+            continue
+        body = read("message/" + message["ID"])["Text"]
+        for word in body.split():
+            if word.startswith(prefix):
+                print(word)
+                sys.exit(0)
+    time.sleep(1)
+sys.exit("Expected account link missing in Mailpit")
+"""
+    prefix = BASE_URL + path
+    result = compose_exec(["python", "-c", code, email, prefix], timeout=45)
+    link = result.stdout.strip()
+    if not link.startswith(prefix):
+        pytest.fail("Unexpected sandbox link origin")
+    return link
+
+
+def test_verify_and_recover_via_mailpit(page: Page) -> None:
+    login, nickname, email = _identity()
+    _register(page, login, nickname, email)
+    page.goto(_sandbox_link(email, "/en/auth/verify-email/"))
+    expect(page.get_by_text("verified", exact=True)).to_be_visible()
+    page.get_by_role("banner").get_by_role("button", name="Log out").click()
+    page.goto(f"{BASE_URL}/en/auth/login/")
+    page.get_by_role("link", name="Forgot password?").click()
+    page.locator("[name=email]").fill(email)
+    page.get_by_role("button", name="Send link").click()
+    page.wait_for_url("**/en/auth/login/")
+    reset = _sandbox_link(email, "/en/auth/password-reset/confirm/")
+    page.goto(reset)
+    page.locator("[name=password1]").fill(NEW_PASSWORD)
+    page.locator("[name=password2]").fill(NEW_PASSWORD)
+    page.get_by_role("button", name="Save password").click()
+    page.wait_for_url("**/en/auth/login/")
+    page.goto(reset)
+    page.wait_for_url("**/en/auth/password-reset/")
+    _login(page, login, NEW_PASSWORD)
+    expect(page.get_by_text("verified", exact=True)).to_be_visible()
