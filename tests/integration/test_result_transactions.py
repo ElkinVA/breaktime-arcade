@@ -174,3 +174,25 @@ def test_three_application_queries_without_deferred_model_reads():
     assert "gameplay_session" in statements[1] and "FOR UPDATE" in statements[1]
     assert "gameplay_write_result" in statements[2]
     assert _submit(user, session) == response
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "direction,worse,better", [("higher_is_better", 40, 60), ("lower_is_better", 60, 40)]
+)
+def test_hidden_best_has_no_public_rank_on_non_improving_attempt(direction, worse, better):
+    game = _game(direction=direction)
+    user = User.objects.create(login="hidden")
+    assert _submit(user, _run_for(game, user))["rank"] == 1
+    LeaderboardEntry.objects.filter(user=user).update(is_public=False)
+    hidden = LeaderboardEntry.objects.get(user=user)
+    for score in (worse, hidden.value):
+        run = _run_for(game, user)
+        reply = _submit(user, run, score)
+        assert reply["rank"] is None
+        assert not reply["is_personal_best"] and not reply["is_record"]
+        assert _submit(user, run, score) == reply
+        assert not LeaderboardEntry.objects.filter(user=user, is_public=True).exists()
+    improved = _submit(user, _run_for(game, user), better)
+    assert improved["rank"] == 1 and improved["is_personal_best"]
+    assert LeaderboardEntry.objects.get(user=user, is_public=True).value == better

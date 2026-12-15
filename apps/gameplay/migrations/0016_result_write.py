@@ -47,6 +47,7 @@ DECLARE
     best_value bigint := p_value;
     best_time timestamptz := achieved;
     personal boolean := false;
+    visible boolean := true;
     place bigint;
     answer jsonb;
 BEGIN
@@ -82,16 +83,19 @@ BEGIN
 
         -- Rank the user's existing best when this attempt did not improve it.
         IF NOT personal THEN
-            SELECT value, achieved_at INTO STRICT best_value, best_time
+            SELECT value, achieved_at, is_public INTO STRICT best_value, best_time, visible
             FROM gameplay_leaderboard_entry
             WHERE game_id=run.game_id AND epoch=p_epoch AND user_id=p_user;
         END IF;
-        SELECT count(*) + 1 INTO place
-        FROM gameplay_leaderboard_entry
-        WHERE game_id=run.game_id AND epoch=p_epoch AND is_public
-          AND ((p_lower AND value < best_value)
-            OR (NOT p_lower AND value > best_value)
-            OR (value=best_value AND (achieved_at,user_id) < (best_time,p_user)));
+        -- A private best has no position on the public leaderboard.
+        IF visible THEN
+            SELECT count(*) + 1 INTO place
+            FROM gameplay_leaderboard_entry
+            WHERE game_id=run.game_id AND epoch=p_epoch AND is_public
+              AND ((p_lower AND value < best_value)
+                OR (NOT p_lower AND value > best_value)
+                OR (value=best_value AND (achieved_at,user_id) < (best_time,p_user)));
+        END IF;
     END IF;
 
     answer := jsonb_build_object(
@@ -113,6 +117,12 @@ $$;
 class Migration(migrations.Migration):
     dependencies = [("gameplay", "0015_session_score_rules")]
     operations = [
-        migrations.RunSQL(CREDIT, "DROP FUNCTION gameplay_credit_play(uuid,text,uuid,timestamptz,bigint,boolean)"),
-        migrations.RunSQL(WRITE, "DROP FUNCTION gameplay_write_result(uuid,uuid,timestamptz,text,bigint,bigint,text,integer,boolean,text,jsonb,boolean,bigint,bigint)"),
+        migrations.RunSQL(
+            CREDIT, "DROP FUNCTION gameplay_credit_play(uuid,text,uuid,timestamptz,bigint,boolean)"
+        ),
+        migrations.RunSQL(
+            WRITE,
+            "DROP FUNCTION gameplay_write_result(uuid,uuid,timestamptz,text,bigint,bigint,"
+            "text,integer,boolean,text,jsonb,boolean,bigint,bigint)",
+        ),
     ]
