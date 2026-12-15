@@ -67,16 +67,22 @@ def update_settings(
     user: User,
     *,
     language_code: str | None = None,
-    theme: str = "dark",
-    marketing_consent: bool = False,
+    theme: str | None = None,
+    marketing_consent: bool | None = None,
 ) -> UserProfile:
     profile = UserProfile.objects.select_for_update().get(user=user)
-    if language_code:
+    if language_code == "":
+        profile.language = None
+    elif language_code:
         language = Language.objects.filter(code=language_code, is_active=True).first()
         if language is not None:
             profile.language = language
-    profile.theme = theme
-    profile.marketing_consent_at = timezone.now() if marketing_consent else None
+    if theme is not None:
+        profile.theme = theme
+    if marketing_consent is False:
+        profile.marketing_consent_at = None
+    elif marketing_consent and profile.marketing_consent_at is None:
+        profile.marketing_consent_at = timezone.now()
     profile.save(update_fields=["language", "theme", "marketing_consent_at", "updated_at"])
     return profile
 

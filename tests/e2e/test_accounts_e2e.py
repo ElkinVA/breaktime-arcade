@@ -291,6 +291,25 @@ def test_export_download_and_password_change(page: Page) -> None:
     login, nickname, email = _identity()
     _register(page, login, nickname, email)
 
+    page.get_by_role("link", name="Edit profile").click()
+    page.locator("[name=theme]").select_option("light")
+    page.locator("[name=language_code]").select_option("ru")
+    page.get_by_role("button", name="Save", exact=True).click()
+    page.wait_for_url("**/ru/account/")
+    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+    page.locator("[data-theme-toggle]").first.click()
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    page.context.clear_cookies(name="ba_theme")
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+    page.get_by_role("link", name="Изменить профиль").click()
+    expect(page.get_by_role("heading", name="Изменить профиль")).to_be_visible()
+    expect(page.locator("[name=theme]")).to_have_value("light")
+    page.locator("[name=language_code]").select_option("en")
+    page.get_by_role("button", name="Сохранить", exact=True).click()
+    page.wait_for_url("**/en/account/")
+
     with page.expect_download() as download_info:
         page.get_by_role("link", name="Export data").click()
     download = download_info.value
@@ -298,6 +317,8 @@ def test_export_download_and_password_change(page: Page) -> None:
     assert path is not None
     exported = json.loads(Path(path).read_text(encoding="utf-8"))
     assert exported["login"] == login
+    assert exported["profile"]["theme"] == "light"
+    assert exported["profile"]["language"] == "en"
 
     page.get_by_role("link", name="Change password").click()
     page.locator("[name=old_password]").fill(PASSWORD)

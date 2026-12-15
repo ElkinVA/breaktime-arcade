@@ -31,8 +31,8 @@
                 <span class="text-muted">{% if current_language_code == 'ru' %}не указана{% else %}not set{% endif %}</span>
             {% endif %}
         </div>
-        <p><span class="text-muted">{% if current_language_code == 'ru' %}Язык{% else %}Language:{% endif %}</span> {{ profile.language.code|default:"—" }}</p>
-        <p><span class="text-muted">{% if current_language_code == 'ru' %}Тема{% else %}Theme:{% endif %}</span> {{ profile.theme }}</p>
+        <p><span class="text-muted">{% if current_language_code == 'ru' %}Язык{% else %}Language:{% endif %}</span> {% firstof profile.language.native_name profile.language.name "—" %}</p>
+        <p><span class="text-muted">{% if current_language_code == 'ru' %}Тема{% else %}Theme:{% endif %}</span> {% if current_language_code == 'ru' %}{% if profile.theme == 'light' %}Светлая{% else %}Тёмная{% endif %}{% else %}{{ profile.theme|capfirst }}{% endif %}</p>
         {% if legal_acceptances %}
             <div>
                 <p class="text-muted">{% if current_language_code == 'ru' %}Принятые документы{% else %}Accepted documents:{% endif %}</p>

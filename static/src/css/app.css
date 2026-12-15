@@ -241,6 +241,7 @@ summary:focus-visible,
 }
 
 /* Keep account inputs visible against either portal theme. */
+.auth-page select,
 .auth-page input:not([type="checkbox"], [type="hidden"]) {
   width: 100%;
   min-height: 44px;

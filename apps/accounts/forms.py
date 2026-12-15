@@ -33,6 +33,9 @@ def _translate_auth_labels(form: forms.BaseForm) -> None:
         "terms_accepted": "I accept the terms",
         "privacy_accepted": "I accept the privacy notice",
         "marketing_consent": "Send me news",
+        "current_password": "Current password (to change email)",
+        "language_code": "Language",
+        "theme": "Theme",
     }
     for name, field in form.fields.items():
         if name in labels:
@@ -149,17 +152,23 @@ class ProfileForm(forms.Form):
         label="Текущий пароль (для смены email)",
     )
     language_code = forms.ChoiceField(required=False, label="Язык")
-    theme = forms.ChoiceField(choices=[("dark", "Dark"), ("light", "Light")], required=False)
+    theme = forms.ChoiceField(label="Тема", required=False)
     marketing_consent = forms.BooleanField(required=False, label="Получать новости")
 
     def __init__(self, *args: Any, user: User, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.user = user
         self.current_email = ""
+        _translate_auth_labels(self)
+        ru = get_language() == "ru"
+        cast(forms.ChoiceField, self.fields["theme"]).choices = [
+            ("dark", "Тёмная" if ru else "Dark"),
+            ("light", "Светлая" if ru else "Light"),
+        ]
         language_field = cast(forms.ChoiceField, self.fields["language_code"])
-        language_field.choices = [("", "—")] + [
-            (code, code)
-            for code in Language.objects.filter(is_active=True).values_list("code", flat=True)
+        language_field.choices = [("", "Без предпочтений" if ru else "No preference")] + [
+            (language.code, language.native_name or language.name)
+            for language in Language.objects.filter(is_active=True)
         ]
         profile = UserProfile.objects.filter(user=user).first()
         if profile is not None:

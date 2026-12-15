@@ -16,7 +16,7 @@ from django.db import IntegrityError, transaction
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.utils.crypto import constant_time_compare
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
@@ -707,10 +707,13 @@ def profile_edit(request: HttpRequest) -> HttpResponse:
             if nickname and nickname.casefold() != profile_obj.nickname.casefold():
                 update_nickname(user, nickname)
             _update_email(request, user, str(form.cleaned_data.get("email") or ""))
-            update_settings(
+            theme = form.cleaned_data.get("theme")
+            saved = update_settings(
                 user,
-                language_code=str(form.cleaned_data.get("language_code") or ""),
-                theme=str(form.cleaned_data.get("theme") or "dark"),
+                language_code=form.cleaned_data["language_code"]
+                if "language_code" in request.POST
+                else None,
+                theme=theme or None,
                 marketing_consent=bool(form.cleaned_data.get("marketing_consent")),
             )
         except (ValidationError, IntegrityError) as exc:
@@ -719,8 +722,23 @@ def profile_edit(request: HttpRequest) -> HttpResponse:
             )
             form.add_error(None, error)
         else:
-            messages.success(request, "Профиль обновлён.")
-            return redirect("account:profile")
+            language = translation.get_language()
+            if form.cleaned_data.get("language_code") and saved.language:
+                language = saved.language.code
+            with translation.override(language):
+                messages.success(
+                    request, "Профиль обновлён." if language == "ru" else "Profile updated."
+                )
+                response = redirect("account:profile")
+            if theme:
+                response.set_cookie(
+                    "ba_theme",
+                    saved.theme,
+                    max_age=31536000,
+                    secure=request.is_secure(),
+                    samesite="Lax",
+                )
+            return response
     return render(request, "accounts/profile_edit.html", {"form": form, "profile": profile_obj})
 
 

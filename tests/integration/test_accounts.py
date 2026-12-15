@@ -782,3 +782,39 @@ def test_russian_recovery_keeps_language_and_neutral_response() -> None:
     expired = client.get(link.group(), follow=True).content.decode()
     assert "Ссылка недействительна или истекла" in expired
     assert 'role="alert"' in expired
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_profile_preferences_and_consent_history() -> None:
+    client = Client()
+    client.post("/en/auth/register/", payload())
+    profile = UserProfile.objects.get(user__login="alice")
+    fields = {
+        "email": "alice@example.com",
+        "language_code": "ru",
+        "theme": "light",
+        "marketing_consent": "on",
+    }
+    saved = client.post("/en/account/edit/", fields)
+    assert saved.status_code == 302
+    assert saved["Location"] == "/ru/account/"
+    assert saved.cookies["ba_theme"].value == "light"
+    profile.refresh_from_db()
+    assert profile.language and profile.language.code == "ru"
+    assert profile.marketing_consent_at is not None
+    granted = timezone.now() - timedelta(days=5)
+    UserProfile.objects.filter(pk=profile.pk).update(marketing_consent_at=granted)
+    invalid = client.post("/ru/account/edit/", {**fields, "theme": "invalid"})
+    assert invalid.status_code == 200 and "ba_theme" not in invalid.cookies
+    fields.update(language_code="", theme="dark")
+    assert client.post("/ru/account/edit/", fields).status_code == 302
+    profile.refresh_from_db()
+    assert profile.language is None and profile.theme == "dark"
+    assert profile.marketing_consent_at == granted
+    fields.pop("marketing_consent")
+    fields.pop("theme")
+    assert client.post("/ru/account/edit/", fields).status_code == 302
+    profile.refresh_from_db()
+    assert profile.marketing_consent_at is None
+    assert profile.theme == "dark"
