@@ -21,6 +21,7 @@ from apps.catalog.constants import FALLBACK_LANGUAGE_CODE
 from apps.catalog.models import Game, GameTranslation, Genre, GenreTranslation
 from apps.i18n.models import Language
 from apps.i18n.services import translate
+from apps.i18n.services.dictionary import RequestDictionaries
 
 SITE_NAME = "Breaktime Arcade"
 OG_LOCALES = {
@@ -88,14 +89,22 @@ def _x_default(codes: tuple[str, ...]) -> str:
     return FALLBACK_LANGUAGE_CODE if FALLBACK_LANGUAGE_CODE in codes else codes[0]
 
 
-def _ui_string(language_code: str, key: str, namespace: str = "catalog") -> str:
-    language = Language.objects.filter(code=language_code).first()
-    fallback = Language.objects.filter(code=FALLBACK_LANGUAGE_CODE).first()
-    if language is None:
-        language = fallback
-    if language is None:
-        return ""
-    return translate(namespace, key, language, fallback=fallback)
+def _ui_strings(language_code: str, namespace: str = "catalog") -> Callable[[str], str]:
+    """Share languages and dictionary reads only within this metadata render."""
+    languages = {
+        row.code: row
+        for row in Language.objects.filter(code__in=(language_code, FALLBACK_LANGUAGE_CODE))
+    }
+    fallback = languages.get(FALLBACK_LANGUAGE_CODE)
+    language = languages.get(language_code) or fallback
+    dictionaries = RequestDictionaries()
+
+    def lookup(key: str) -> str:
+        if language is None:
+            return ""
+        return translate(namespace, key, language, fallback=fallback, dictionaries=dictionaries)
+
+    return lookup
 
 
 def _translation_slugs(game: Game) -> dict[str, str]:
@@ -219,13 +228,13 @@ def _genre_title(translation: GenreTranslation | None, genre: Genre) -> str:
     return genre.code
 
 
-def _genre_description(translation: GenreTranslation | None, language_code: str) -> str:
+def _genre_description(translation: GenreTranslation | None, lookup: Callable[[str], str]) -> str:
     if translation is not None:
         if translation.seo_description.strip():
             return translation.seo_description.strip()
         if translation.description.strip():
             return translation.description.strip()
-    return _ui_string(language_code, "meta_description") or _ui_string(language_code, "title")
+    return lookup("meta_description") or lookup("title")
 
 
 def _genre_translation_slugs(genre: Genre) -> dict[str, str]:
@@ -248,16 +257,9 @@ def home_seo(
     codes = _normalize_codes(active_language_codes)
     if not codes:
         codes = (FALLBACK_LANGUAGE_CODE,)
-    title = (
-        _ui_string(language_code, "meta_title", "home")
-        or _ui_string(language_code, "hero_title", "home")
-        or SITE_NAME
-    )
-    description = (
-        _ui_string(language_code, "meta_description", "home")
-        or _ui_string(language_code, "hero_subtitle", "home")
-        or title
-    )
+    lookup = _ui_strings(language_code, "home")
+    title = lookup("meta_title") or lookup("hero_title") or SITE_NAME
+    description = lookup("meta_description") or lookup("hero_subtitle") or title
 
     def path_for(code: str) -> str:
         return f"/{code}/"
@@ -294,7 +296,8 @@ def genre_seo(
     if not codes:
         codes = (FALLBACK_LANGUAGE_CODE,)
     title = _genre_title(translation, genre)
-    description = _genre_description(translation, language_code)
+    lookup = _ui_strings(language_code)
+    description = _genre_description(translation, lookup)
     slugs = _genre_translation_slugs(genre)
 
     def path_for(code: str) -> str:
@@ -306,7 +309,7 @@ def genre_seo(
         (
             (SITE_NAME, _absolute(f"/{language_code}/")),
             (
-                _ui_string(language_code, "title") or "Game catalog",
+                lookup("title") or "Game catalog",
                 _absolute(f"/{language_code}/games/"),
             ),
             (title, canonical_url),
@@ -359,7 +362,8 @@ def game_seo(
     canonical_url = _absolute(f"/{canonical_language}/games/{current_slug}/")
     title = _game_title(translation, game)
     description = _game_description(translation)
-    catalog_title = _ui_string(language_code, "title") or "Game catalog"
+    lookup = _ui_strings(language_code)
+    catalog_title = lookup("title") or "Game catalog"
 
     video_game = _video_game_payload(
         name=title,
@@ -413,8 +417,9 @@ def catalog_seo(
     if not codes:
         codes = (FALLBACK_LANGUAGE_CODE,)
 
-    title = _ui_string(language_code, "title") or "Game catalog"
-    description = _ui_string(language_code, "meta_description") or title
+    lookup = _ui_strings(language_code)
+    title = lookup("title") or "Game catalog"
+    description = lookup("meta_description") or title
     catalog_url = _absolute(f"/{language_code}/games/")
 
     def path_for(code: str) -> str:

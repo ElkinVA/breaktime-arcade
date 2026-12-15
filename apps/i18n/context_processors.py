@@ -9,7 +9,10 @@ from apps.i18n.middleware import get_active_languages
 
 def i18n(request: HttpRequest) -> dict[str, object]:
     current_code = getattr(request, "LANGUAGE_CODE", "en")
-    languages = get_active_languages()
+    languages = getattr(request, "_ba_active_languages", None)
+    if languages is None:
+        languages = get_active_languages()
+        request._ba_active_languages = languages  # type: ignore[attr-defined]
     current = next((lang for lang in languages if lang.code == current_code), None)
 
     return {

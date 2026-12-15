@@ -19,6 +19,7 @@ from django.db.models import (
     FloatField,
     IntegerField,
     OuterRef,
+    Prefetch,
     Q,
     QuerySet,
     Subquery,
@@ -142,7 +143,13 @@ def published_games() -> QuerySet[Game]:
     return (
         Game.objects.filter(status=Game.STATUS_PUBLISHED)
         .select_related("primary_genre", "current_version")
-        .prefetch_related("translations__language", "primary_genre__translations__language")
+        .prefetch_related(
+            Prefetch("translations", queryset=GameTranslation.objects.select_related("language")),
+            Prefetch(
+                "primary_genre__translations",
+                queryset=GenreTranslation.objects.select_related("language"),
+            ),
+        )
     )
 
 
@@ -444,22 +451,18 @@ def game_taxonomy(game: Game, language_code: str) -> dict[str, Any]:
 
 
 def tag_options(language_code: str) -> list[dict[str, str]]:
-    rows = TagTranslation.objects.filter(language__code=language_code).select_related("tag")
-    if not rows.exists():
-        rows = TagTranslation.objects.filter(language__code="en").select_related("tag")
-    return [{"code": row.tag.code, "name": row.name} for row in rows.order_by("tag__code")]
+    options = TagTranslation.objects.order_by("tag__code").values_list("tag__code", "name")
+    rows = list(options.filter(language__code=language_code))
+    if not rows and language_code != "en":
+        rows = list(options.filter(language__code="en"))
+    return [{"code": code, "name": name} for code, name in rows]
 
 
 def genre_options(language_code: str) -> list[dict[str, str]]:
-    rows = (
-        GenreTranslation.objects.filter(language__code=language_code)
-        .select_related("genre")
-        .order_by("genre__sort_order", "genre__code")
+    options = GenreTranslation.objects.order_by("genre__sort_order", "genre__code").values_list(
+        "genre__code", "name", "slug"
     )
-    if not rows.exists():
-        rows = (
-            GenreTranslation.objects.filter(language__code="en")
-            .select_related("genre")
-            .order_by("genre__sort_order", "genre__code")
-        )
-    return [{"code": row.genre.code, "name": row.name, "slug": row.slug} for row in rows]
+    rows = list(options.filter(language__code=language_code))
+    if not rows and language_code != "en":
+        rows = list(options.filter(language__code="en"))
+    return [{"code": code, "name": name, "slug": slug} for code, name, slug in rows]
