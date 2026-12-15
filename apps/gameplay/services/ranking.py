@@ -25,4 +25,5 @@ def entry_rank(game, epoch: int, value: int, achieved_at: datetime, user_id: UUI
         better = entries.filter(value__gt=value) | entries.filter(
             value=value, achieved_at__lt=achieved_at
         )
-    return better.count() + tie_break.count() + 1
+    # Count both groups in the same database snapshot.
+    return (better | tie_break).count() + 1

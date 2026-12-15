@@ -230,7 +230,13 @@ def submit_result(
         is_personal_best = False
         if leaderboard_allowed:
             _lock_leaderboard(game.id, epoch, user.id)
-            previous = LeaderboardEntry.objects.filter(game=game, epoch=epoch, user=user).first()
+            # The advisory lock serializes first inserts. Reuse the locked
+            # row below instead of looking it up again on a personal best.
+            previous = (
+                LeaderboardEntry.objects.select_for_update()
+                .filter(game=game, epoch=epoch, user=user)
+                .first()
+            )
             is_personal_best = previous is None or _is_better(
                 game.score_direction,
                 value,
@@ -239,18 +245,13 @@ def submit_result(
                 previous.achieved_at,
             )
             if is_personal_best:
-                LeaderboardEntry.objects.update_or_create(
-                    game=game,
-                    epoch=epoch,
-                    user=user,
-                    defaults={
-                        "best_result": result,
-                        "value": value,
-                        "achieved_at": achieved_at,
-                        "is_public": True,
-                        "trust_level": verdict.level,
-                    },
-                )
+                entry = previous or LeaderboardEntry(game=game, epoch=epoch, user=user)
+                entry.best_result = result
+                entry.value = value
+                entry.achieved_at = achieved_at
+                entry.is_public = True
+                entry.trust_level = verdict.level
+                entry.save()
             response["is_personal_best"] = is_personal_best
             # §2.11: a user occupies one leaderboard row — their best. If this
             # run is not a personal best, ``rank`` is that row's position, not

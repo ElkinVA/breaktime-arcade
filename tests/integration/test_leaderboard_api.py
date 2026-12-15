@@ -236,3 +236,25 @@ def test_entry_rank_covers_full_tie_break_and_matches_annotation() -> None:
         for entry in annotate_rank(LeaderboardEntry.objects.filter(game=game))
     }
     assert annotated == {ordered[0].user_id: 1, ordered[1].user_id: 2}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("direction", "better"), [("higher_is_better", 51), ("lower_is_better", 49)]
+)
+def test_rank_uses_one_snapshot_for_score_time_and_user(
+    direction, better, django_assert_num_queries
+):
+    game = _game(direction=direction)
+    now = timezone.now()
+    users = sorted([_user(f"rank{i}", f"Player{i}") for i in range(6)], key=lambda user: user.id)
+    _entry(game, users[0], 50, achieved_at=now)
+    _entry(game, users[1], 50, achieved_at=now)
+    _entry(game, users[2], better, achieved_at=now)
+    _entry(game, users[3], 50, achieved_at=now - timedelta(seconds=1))
+    _entry(game, users[4], 50, achieved_at=now + timedelta(seconds=1))
+    hidden = _entry(game, users[5], better, achieved_at=now)
+    hidden.is_public = False
+    hidden.save(update_fields=["is_public"])
+    with django_assert_num_queries(1):
+        assert entry_rank(game, game.leaderboard_epoch, 50, now, users[1].id) == 4
