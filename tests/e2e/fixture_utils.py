@@ -5,9 +5,12 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
+
+import pyotp
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE_COMPOSE_FILES = ("compose.yml", "compose.dev-lite.yml")
@@ -76,3 +79,18 @@ def compose_exec(
             f"stdout: {stdout}\nstderr: {stderr}"
         )
     return completed
+
+
+def fresh_totp(secret: str, *, after: int | None = None) -> tuple[str, int]:
+    """Use the current interval even after a long wait for a scheduled release."""
+    totp = pyotp.TOTP(secret)
+    deadline = time.monotonic() + totp.interval + 5
+    while True:
+        current = int(time.time()) // totp.interval
+        # Never select the previous interval. It may expire during submission.
+        counter = current if after is None else max(current, after + 1)
+        if counter <= current + 1:
+            return totp.at(counter * totp.interval), counter
+        if time.monotonic() >= deadline:
+            raise AssertionError("Could not obtain a fresh TOTP window")
+        time.sleep(1)

@@ -18,17 +18,15 @@ from __future__ import annotations
 
 import json
 import os
-import time
 import uuid
 
 import pyotp
 import pytest
 from playwright.sync_api import Browser, Page, expect, sync_playwright
-from tests.e2e.fixture_utils import compose_exec
+from tests.e2e.fixture_utils import compose_exec, fresh_totp
 
 BASE_URL = os.environ.get("BA_E2E_BASE_URL", "https://portal.test:8443").rstrip("/")
 PASSWORD = "publish gate correct horse battery"
-TOTP_INTERVAL_SECONDS = 30
 SEED_MARKER = "PUBLISH_E2E_SEED="
 
 pytestmark = pytest.mark.e2e
@@ -59,34 +57,13 @@ def page(browser: Browser) -> Page:
     context.close()
 
 
-def _totp_value(secret: str, *, after: int | None = None) -> tuple[str, int]:
-    deadline = time.monotonic() + TOTP_INTERVAL_SECONDS + 5
-    while True:
-        now_counter = int(time.time()) // TOTP_INTERVAL_SECONDS
-        if after is None:
-            counter = now_counter
-        else:
-            candidates = [
-                candidate
-                for candidate in (now_counter - 1, now_counter, now_counter + 1)
-                if candidate > after
-            ]
-            if not candidates:
-                if time.monotonic() >= deadline:
-                    raise AssertionError("Could not obtain a fresh TOTP window")
-                time.sleep(1)
-                continue
-            counter = min(candidates)
-        return pyotp.TOTP(secret).at(counter * TOTP_INTERVAL_SECONDS), counter
-
-
 def _login_with_2fa(page: Page, seed: dict[str, str]) -> int:
     page.goto(f"{BASE_URL}/en/auth/login/?next=/crm/", wait_until="domcontentloaded")
     page.locator("[name=username]").fill(seed["login"])
     page.locator("[name=password]").fill(seed["password"])
     page.locator("form button[type=submit]").click()
     page.wait_for_url("**/en/auth/2fa/", wait_until="domcontentloaded")
-    code, counter = _totp_value(seed["secret"])
+    code, counter = fresh_totp(seed["secret"])
     page.locator("[name=code]").fill(code)
     page.get_by_role("button", name="Verify").click()
     page.wait_for_url("**/crm/", wait_until="domcontentloaded")
@@ -328,7 +305,7 @@ def test_first_version_manual_review_then_publish(
         "обязательную ручную проверку"
     )
 
-    code, review_counter = _totp_value(seeded_publication["secret"], after=login_counter)
+    code, review_counter = fresh_totp(seeded_publication["secret"], after=login_counter)
     for key in ("visual", "controls", "security", "localization", "score"):
         page.locator(f'[name="{key}"]').check()
     page.locator('[data-testid="crm-wizard-manual-review-form"] [name="password"]').fill(
@@ -349,7 +326,7 @@ def test_first_version_manual_review_then_publish(
     expect(page.locator('[name="expected_target_version_id"]')).to_have_value(
         seeded_publication["candidate_version_id"]
     )
-    publish_code, _counter = _totp_value(seeded_publication["secret"], after=review_counter)
+    publish_code, _counter = fresh_totp(seeded_publication["secret"], after=review_counter)
     page.locator('[name="password"]').fill(seeded_publication["password"])
     page.locator('[name="totp_code"]').fill(publish_code)
     page.locator('[data-testid="crm-wizard-publish-submit"]').click()
@@ -391,7 +368,7 @@ def test_epoch_decision_new_epoch_publishes(page: Page, seeded_epoch: dict[str, 
     )
 
     selector.select_option("new_epoch")
-    code, _counter = _totp_value(seeded_epoch["secret"], after=login_counter)
+    code, _counter = fresh_totp(seeded_epoch["secret"], after=login_counter)
     page.locator('[name="password"]').fill(seeded_epoch["password"])
     page.locator('[name="totp_code"]').fill(code)
     page.locator('[data-testid="crm-wizard-publish-submit"]').click()
@@ -410,7 +387,7 @@ def test_epoch_decision_cancel_changes_nothing(page: Page, seeded_epoch: dict[st
 
     page.goto(f"{BASE_URL}/crm/wizard/{draft}/publish/", wait_until="domcontentloaded")
     page.locator('[data-testid="crm-wizard-epoch-decision"] select').select_option("cancel")
-    code, _counter = _totp_value(seeded_epoch["secret"], after=login_counter)
+    code, _counter = fresh_totp(seeded_epoch["secret"], after=login_counter)
     page.locator('[name="password"]').fill(seeded_epoch["password"])
     page.locator('[name="totp_code"]').fill(code)
     page.locator('[data-testid="crm-wizard-publish-submit"]').click()
@@ -457,7 +434,7 @@ def test_stale_publish_form_is_rejected_then_refreshed_form_works(
     assert after_internal["epoch"] == "2"
 
     page.locator('[data-testid="crm-wizard-epoch-decision"] select').select_option("new_epoch")
-    code, stale_counter = _totp_value(seeded_stale["secret"], after=login_counter)
+    code, stale_counter = fresh_totp(seeded_stale["secret"], after=login_counter)
     page.locator('[name="password"]').fill(seeded_stale["password"])
     page.locator('[name="totp_code"]').fill(code)
     page.locator('[data-testid="crm-wizard-publish-submit"]').click()
@@ -472,7 +449,7 @@ def test_stale_publish_form_is_rejected_then_refreshed_form_works(
 
     # The re-rendered form carries the fresh expected state.
     page.locator('[data-testid="crm-wizard-epoch-decision"] select').select_option("new_epoch")
-    fresh_code, _counter = _totp_value(seeded_stale["secret"], after=stale_counter)
+    fresh_code, _counter = fresh_totp(seeded_stale["secret"], after=stale_counter)
     page.locator('[name="password"]').fill(seeded_stale["password"])
     page.locator('[name="totp_code"]').fill(fresh_code)
     page.locator('[data-testid="crm-wizard-publish-submit"]').click()

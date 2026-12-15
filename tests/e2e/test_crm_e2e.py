@@ -21,7 +21,6 @@ import json
 import os
 import shutil
 import subprocess
-import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -29,10 +28,10 @@ from pathlib import Path
 import pyotp
 import pytest
 from playwright.sync_api import Browser, Download, Page, Response, expect, sync_playwright
+from tests.e2e.fixture_utils import fresh_totp
 
 BASE_URL = os.environ.get("BA_E2E_BASE_URL", "https://portal.test:8443").rstrip("/")
 PASSWORD = "crm correct horse battery"
-TOTP_INTERVAL_SECONDS = 30
 ROOT = Path(__file__).resolve().parents[2]
 SEED_MARKER = "CRM_E2E_SEED="
 
@@ -62,33 +61,6 @@ def page(browser: Browser) -> Page:
     instance = context.new_page()
     yield instance
     context.close()
-
-
-def _totp_value(secret: str, *, after: int | None = None) -> tuple[str, int]:
-    """Return a TOTP code and its counter, optionally strictly newer than ``after``.
-
-    The staff 2FA verifier rejects a TOTP counter that was already consumed, so
-    login and step-up need distinct windows. Waiting is only needed if both
-    actions happen more than one window apart.
-    """
-    deadline = time.monotonic() + TOTP_INTERVAL_SECONDS + 5
-    while True:
-        now_counter = int(time.time()) // TOTP_INTERVAL_SECONDS
-        if after is None:
-            counter = now_counter
-        else:
-            candidates = [
-                candidate
-                for candidate in (now_counter - 1, now_counter, now_counter + 1)
-                if candidate > after
-            ]
-            if not candidates:
-                if time.monotonic() >= deadline:
-                    raise AssertionError("Could not obtain a fresh TOTP window")
-                time.sleep(1)
-                continue
-            counter = min(candidates)
-        return pyotp.TOTP(secret).at(counter * TOTP_INTERVAL_SECONDS), counter
 
 
 def _seed_crm_fixture() -> dict[str, str]:
@@ -415,7 +387,7 @@ def _login_with_2fa(page: Page, seed: dict[str, str]) -> int:
     page.locator("form button[type=submit]").click()
     page.wait_for_url("**/en/auth/2fa/", wait_until="domcontentloaded")
 
-    code, counter = _totp_value(seed["secret"])
+    code, counter = fresh_totp(seed["secret"])
     page.locator("[name=code]").fill(code)
     page.get_by_role("button", name="Verify").click()
     page.wait_for_url("**/crm/", wait_until="domcontentloaded")
@@ -473,7 +445,7 @@ def test_crm_staff_journey(page: Page, seeded_crm: dict[str, str]) -> None:
     assert response is not None
     assert response.status == 200
     expect(page.locator('[data-testid="crm-step-up-form"]')).to_be_visible()
-    step_up_code = _totp_value(seeded_crm["secret"], after=login_counter)[0]
+    step_up_code = fresh_totp(seeded_crm["secret"], after=login_counter)[0]
     page.locator('[data-testid="crm-step-up-password"]').fill(seeded_crm["password"])
     page.locator('[data-testid="crm-step-up-totp"]').fill(step_up_code)
     with page.expect_navigation(wait_until="domcontentloaded") as navigation:
@@ -579,7 +551,7 @@ def test_crm_artifact_downloads(page: Page, seeded_crm: dict[str, str]) -> None:
     page.wait_for_url("**/crm/step-up/**", wait_until="domcontentloaded")
     expect(page.locator('[data-testid="crm-step-up-form"]')).to_be_visible()
 
-    step_up_code = _totp_value(seeded_crm["secret"], after=login_counter)[0]
+    step_up_code = fresh_totp(seeded_crm["secret"], after=login_counter)[0]
     page.locator('[data-testid="crm-step-up-password"]').fill(seeded_crm["password"])
     page.locator('[data-testid="crm-step-up-totp"]').fill(step_up_code)
     with page.expect_download() as download_info:

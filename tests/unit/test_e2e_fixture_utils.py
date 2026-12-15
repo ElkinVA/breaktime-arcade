@@ -124,3 +124,17 @@ def test_isolated_project_loads_e2e_compose_file(monkeypatch: pytest.MonkeyPatch
         "-c",
         "print('ok')",
     ]
+
+
+def test_crm_step_up_after_scheduled_release_crosses_interval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import pyotp
+    from tests.e2e.fixture_utils import fresh_totp
+
+    secret = pyotp.random_base32()
+    monkeypatch.setattr("tests.e2e.fixture_utils.time.time", lambda: 3029.9)
+    code, counter = fresh_totp(secret, after=95)
+    assert counter == 100
+    assert pyotp.TOTP(secret).verify(code, for_time=3030, valid_window=1)
+    assert fresh_totp(secret, after=counter)[1] == 101

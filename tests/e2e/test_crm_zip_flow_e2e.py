@@ -28,7 +28,7 @@ import pyotp
 import pytest
 from PIL import Image
 from playwright.sync_api import Browser, Page, expect, sync_playwright
-from tests.e2e.fixture_utils import compose_args, compose_exec
+from tests.e2e.fixture_utils import compose_args, compose_exec, fresh_totp
 
 BASE_URL = os.environ.get("BA_E2E_BASE_URL", "https://portal.test:8443").rstrip("/")
 PASSWORD = "zip flow correct horse battery"
@@ -37,7 +37,6 @@ SUFFIX = uuid.uuid4().hex[:8]
 TECHNICAL_ID = f"e2ezip{SUFFIX}"
 SLUG = TECHNICAL_ID
 GAME_NAME = f"E2E ZIP Flow {SUFFIX}"
-TOTP_INTERVAL_SECONDS = 30
 SEED_MARKER = "ZIP_FLOW_E2E_SEED="
 STATE_MARKER = "ZIP_FLOW_E2E_STATE="
 CLEANUP_MARKER = "ZIP_FLOW_E2E_CLEANUP="
@@ -77,27 +76,6 @@ def page(browser: Browser) -> Page:
     instance.set_default_navigation_timeout(120_000)
     yield instance
     context.close()
-
-
-def _totp_value(secret: str, *, after: int | None = None) -> tuple[str, int]:
-    deadline = time.monotonic() + TOTP_INTERVAL_SECONDS + 5
-    while True:
-        now_counter = int(time.time()) // TOTP_INTERVAL_SECONDS
-        if after is None:
-            counter = now_counter
-        else:
-            candidates = [
-                candidate
-                for candidate in (now_counter - 1, now_counter, now_counter + 1)
-                if candidate > after
-            ]
-            if not candidates:
-                if time.monotonic() >= deadline:
-                    raise AssertionError("Could not obtain a fresh TOTP window")
-                time.sleep(1)
-                continue
-            counter = min(candidates)
-        return pyotp.TOTP(secret).at(counter * TOTP_INTERVAL_SECONDS), counter
 
 
 def _seed_staff() -> dict[str, str]:
@@ -259,7 +237,7 @@ def _login_with_2fa(page: Page, seed: dict[str, str]) -> int:
     page.locator("[name=password]").fill(seed["password"])
     page.locator("form button[type=submit]").click()
     page.wait_for_url("**/en/auth/2fa/", wait_until="domcontentloaded")
-    code, counter = _totp_value(seed["secret"])
+    code, counter = fresh_totp(seed["secret"])
     page.locator("[name=code]").fill(code)
     page.get_by_role("button", name="Verify").click()
     page.wait_for_url("**/crm/", wait_until="domcontentloaded")
@@ -271,7 +249,7 @@ def _step_up(page: Page, seed: dict[str, str], next_path: str, after: int) -> in
         f"{BASE_URL}/crm/step-up/?next={quote(next_path, safe='')}",
         wait_until="domcontentloaded",
     )
-    code, counter = _totp_value(seed["secret"], after=after)
+    code, counter = fresh_totp(seed["secret"], after=after)
     page.locator('[data-testid="crm-step-up-password"]').fill(seed["password"])
     page.locator('[data-testid="crm-step-up-totp"]').fill(code)
     with page.expect_navigation(wait_until="domcontentloaded", timeout=120_000):
@@ -492,7 +470,7 @@ def test_real_zip_upload_publish_publish_next_rollback(
     expect(page.locator('[data-testid="crm-wizard-next-publish"]')).to_have_count(0)
     expect(page.locator('[data-testid="crm-wizard-manual-review-form"]')).to_be_visible()
 
-    review_code, review_counter = _totp_value(zip_flow_seed["secret"], after=login_counter)
+    review_code, review_counter = fresh_totp(zip_flow_seed["secret"], after=login_counter)
     for key in ("visual", "controls", "security", "localization", "score"):
         page.locator(f'[name="{key}"]').check()
     page.locator('[name="password"]').fill(zip_flow_seed["password"])
@@ -508,7 +486,7 @@ def test_real_zip_upload_publish_publish_next_rollback(
     # Real wizard publish form with a fresh TOTP; the product gate decides.
     page.locator('[data-testid="crm-wizard-next-publish"]').click()
     page.wait_for_url(f"**/crm/wizard/{first_draft}/publish/", wait_until="domcontentloaded")
-    publish_code, publish_counter = _totp_value(zip_flow_seed["secret"], after=review_counter)
+    publish_code, publish_counter = fresh_totp(zip_flow_seed["secret"], after=review_counter)
     page.locator('[data-testid="crm-wizard-publish-form"] [name="password"]').fill(
         zip_flow_seed["password"]
     )
@@ -559,7 +537,7 @@ def test_real_zip_upload_publish_publish_next_rollback(
     page.wait_for_url(f"**/crm/wizard/{second_draft}/publish/")
     due = datetime.now(UTC) + timedelta(hours=1)
     page.locator("#publish-at").fill(due.strftime("%Y-%m-%dT%H:%M"))
-    schedule_code, schedule_counter = _totp_value(zip_flow_seed["secret"], after=publish_counter)
+    schedule_code, schedule_counter = fresh_totp(zip_flow_seed["secret"], after=publish_counter)
     page.get_by_test_id("crm-step-up-password").fill(zip_flow_seed["password"])
     page.get_by_test_id("crm-step-up-totp").fill(schedule_code)
     with page.expect_navigation(wait_until="domcontentloaded", timeout=120_000):
@@ -576,7 +554,7 @@ def test_real_zip_upload_publish_publish_next_rollback(
         # Require a real Beat tick and default worker. Never fast-forward the
         # database, call the task inline or substitute a manual publication.
         page.goto(f"{BASE_URL}/crm/wizard/{second_draft}/publish/")
-        code, step_up_counter = _totp_value(zip_flow_seed["secret"], after=schedule_counter)
+        code, step_up_counter = fresh_totp(zip_flow_seed["secret"], after=schedule_counter)
         due = (datetime.now(UTC) + timedelta(minutes=2)).replace(second=0, microsecond=0)
         page.locator("#publish-at").fill(due.strftime("%Y-%m-%dT%H:%M"))
         page.get_by_test_id("crm-step-up-password").fill(zip_flow_seed["password"])
