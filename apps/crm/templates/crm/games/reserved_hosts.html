@@ -1,0 +1,46 @@
+{% extends "crm/base.html" %}
+{% block title %}Имена игровых хостов · CRM{% endblock %}
+{% block crm_content %}
+<a class="text-accent hover:underline" href="{% url 'crm:games' %}">Все игры</a>
+<h1 class="mt-4 text-3xl font-display font-bold">Имена игровых хостов</h1>
+<p class="mt-2 text-muted">Игры не смогут занять эти имена при загрузке ZIP. Например, для игры с id <code>city_run</code> проверяется имя <code>city-run</code> в домене {{ domain }}.</p>
+<section class="mt-6 p-5 rounded-card bg-surface">
+    <h2 class="font-semibold text-xl">Дополнительные имена</h2>
+    {% if elevated %}
+        <form method="post" class="mt-4 flex flex-wrap items-end gap-3">
+            {% csrf_token %}
+            <input type="hidden" name="operation" value="add">
+            <label class="min-w-0">Имя без домена
+                <input class="block max-w-full border rounded bg-bg p-2" type="text" name="label" maxlength="63" required autocomplete="off" autocapitalize="none">
+            </label>
+            <button class="rounded px-4 py-2 bg-accent text-bg" type="submit">Зарезервировать</button>
+        </form>
+    {% else %}
+        <p class="mt-3"><a class="text-accent hover:underline" href="{% url 'crm:step_up' %}?next={{ request.path|urlencode }}">Подтвердить доступ для изменения списка</a></p>
+    {% endif %}
+    <ul class="mt-4 space-y-2">
+        {% for label in additional %}
+        <li class="flex flex-wrap gap-3 items-center justify-between">
+            <code class="min-w-0 break-all">{{ label }}</code>
+            {% if elevated %}
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="operation" value="remove">
+                <input type="hidden" name="label" value="{{ label }}">
+                <button type="submit" class="text-accent hover:underline" aria-label="Освободить {{ label }}">Освободить</button>
+            </form>
+            {% endif %}
+        </li>
+        {% empty %}
+        <li class="text-muted">Дополнительных имён пока нет.</li>
+        {% endfor %}
+    </ul>
+</section>
+<section class="mt-6">
+    <h2 class="font-semibold text-xl">Служебные имена</h2>
+    <p class="mt-2 text-muted">Эти имена зарезервированы постоянно.</p>
+    <ul class="mt-3 flex flex-wrap gap-3">
+        {% for label in fixed %}<li><code>{{ label }}</code></li>{% endfor %}
+    </ul>
+</section>
+{% endblock %}

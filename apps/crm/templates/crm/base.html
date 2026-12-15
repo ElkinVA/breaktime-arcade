@@ -5,7 +5,7 @@
 {% block content %}
 <div class="border-b border-text/10 bg-surface/50">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
-        <nav class="flex items-center gap-4" aria-label="CRM">
+        <nav class="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="CRM">
             <span class="font-display font-bold text-accent">CRM</span>
             {% if 'analytics.view' in crm_caps %}
                 <a href="{% url 'crm:dashboard' %}" class="text-sm hover:text-accent" data-testid="crm-nav-dashboard">Дашборд</a>
@@ -29,8 +29,8 @@
                 <a href="{% url 'crm:audit' %}" class="text-sm hover:text-accent" data-testid="crm-nav-audit">Журнал</a>
             {% endif %}
         </nav>
-        <div class="flex items-center gap-3">
-            <span class="text-sm text-muted" data-testid="crm-current-user">{{ user.login }}{% if crm_role %} · {{ crm_role }}{% endif %}</span>
+        <div class="flex flex-wrap items-center gap-3">
+            <span class="text-sm text-muted break-all" data-testid="crm-current-user">{{ user.login }}{% if crm_role %} · {{ crm_role }}{% endif %}</span>
             <form method="post" action="{% url 'crm:logout' %}">
                 {% csrf_token %}
                 <button type="submit" class="text-sm text-muted hover:text-accent" data-testid="crm-logout">Выйти</button>

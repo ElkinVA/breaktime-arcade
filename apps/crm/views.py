@@ -112,6 +112,7 @@ from apps.crm.services.games import (
     load_game_card,
     parse_filters,
 )
+from apps.crm.services.host_labels import change_reservation
 from apps.crm.services.imports import (
     build_diff,
     get_draft,
@@ -181,6 +182,7 @@ from apps.pipeline.services.candidate_runtime import draft_runtime_file, validat
 from apps.pipeline.services.candidate_runtime import runtime_file as candidate_runtime_file
 from apps.pipeline.services.candidate_runtime import runtime_url as candidate_runtime_url
 from apps.pipeline.services.candidate_runtime import validate_token as candidate_token_valid
+from apps.pipeline.services.host_labels import additional_hosts, system_hosts
 from apps.pipeline.services.publishing import (
     ALREADY_CURRENT,
     ExpectedPublishState,
@@ -329,6 +331,42 @@ def analytics_export(request: HttpRequest) -> HttpResponse:
     response["X-Content-Type-Options"] = "nosniff"
     response["Cache-Control"] = "private, no-store"
     return response
+
+
+@role_required(GAMES_PUBLISH)
+@require_http_methods(["GET", "POST"])
+def reserved_hosts(request: HttpRequest) -> HttpResponse:
+    if request.method == "POST":
+        allowed, reason = _authorize_step_up(request)
+        if not allowed:
+            messages.error(request, reason)
+            return _step_up_redirect(reverse("crm:reserved_hosts"))
+        actor = _staff_user(request)
+        if actor is None:
+            return HttpResponse(status=403)
+        try:
+            change_reservation(
+                actor=actor,
+                label=request.POST.get("label", ""),
+                operation=request.POST.get("operation", ""),
+                ip=request.META.get("REMOTE_ADDR"),
+            )
+        except ValidationError as exc:
+            messages.error(request, exc.messages[0])
+        else:
+            messages.success(request, "Список зарезервированных имён обновлён.")
+        return redirect("crm:reserved_hosts")
+    fixed = system_hosts()
+    return TemplateResponse(
+        request,
+        "crm/games/reserved_hosts.html",
+        {
+            "fixed": sorted(fixed),
+            "additional": sorted(additional_hosts() - fixed),
+            "domain": settings.GAMES_DOMAIN,
+            "elevated": is_step_up_valid(request.session),
+        },
+    )
 
 
 @role_required(GAMES_VIEW)

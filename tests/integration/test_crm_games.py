@@ -345,3 +345,42 @@ def test_game_card_uses_bounded_queries(django_assert_num_queries) -> None:
     assert card.current_version.semver == "2.0.0"
     assert {row.version.semver for row in card.versions} == {"1.0.0", "2.0.0"}
     assert old.game_id == game.id
+
+
+@pytest.mark.django_db
+def test_reserved_hosts_require_owner():
+    client = _staff_client(role=StaffRole.EDITOR)
+    _elevate_step_up(client)
+    url = reverse("crm:reserved_hosts")
+    assert client.get(url).status_code == 403
+    assert client.post(url, {"operation": "add", "label": "editor"}).status_code == 403
+
+
+@pytest.mark.django_db
+def test_owner_host_reservations_require_step_up_and_audit():
+    from apps.crm.models import AdminAuditLog
+    from apps.theme.models import SiteSettings
+
+    row = SiteSettings.objects.create(reserved_host_labels=["keep"])
+    _game(technical_id="taken_name")
+    client = _staff_client()
+    url = reverse("crm:reserved_hosts")
+    assert client.get(url).status_code == 200
+    add = {"operation": "add", "label": "Staff-Portal"}
+    assert client.post(url, add).url.startswith(reverse("crm:step_up"))
+    row.refresh_from_db()
+    assert row.reserved_host_labels == ["keep"]
+    _elevate_step_up(client)
+    assert client.post(url, add).url == url
+    assert b"staff-portal" in client.get(url).content
+    for label in ("staff-portal", "taken-name", "admin", "bad.", "-dash", "x" * 64):
+        client.post(url, {"operation": "add", "label": label})
+    row.refresh_from_db()
+    assert row.reserved_host_labels == ["keep", "staff-portal"]
+    client.post(url, {"operation": "remove", "label": "staff-portal"})
+    row.refresh_from_db()
+    assert row.reserved_host_labels == ["keep"]
+    assert (
+        AdminAuditLog.objects.filter(action=AdminAuditLog.ACTION_GAME_HOST_RESERVED_CHANGED).count()
+        == 2
+    )

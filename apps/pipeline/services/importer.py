@@ -8,7 +8,6 @@ its own hash.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
 from contextlib import suppress
@@ -18,7 +17,7 @@ from typing import Any
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.db import IntegrityError, connection, transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -61,6 +60,8 @@ from apps.pipeline.services.extraction import (
     materialize_result,
     remove_source,
 )
+from apps.pipeline.services.host_labels import is_reserved
+from apps.pipeline.services.host_labels import lock_game_id as _lock_import
 from apps.pipeline.services.injection import available_sdks, resolve_sdk
 from apps.pipeline.services.intake import intake_zip
 from apps.pipeline.services.quota import StorageQuota, StorageQuotaError
@@ -85,9 +86,9 @@ from apps.pipeline.validation.codes import (
     SEVERITY_WARNING,
     V_ENCODING,
     V_GENRE_UNKNOWN,
+    V_HOST_RESERVED,
     V_ID_CONFLICT,
     V_ID_MISMATCH,
-    V_ID_RESERVED,
     V_LANG_UNKNOWN,
     V_PUBLISHED_UPDATE_BLOCKED,
     V_SCORE_SCHEMA_VERSION,
@@ -372,15 +373,8 @@ def _import_package(
                 "manifest.id не совпадает с technical_id карточки",
                 meta={"manifest_id": manifest.get("id"), "technical_id": target_game.technical_id},
             )
-        if (
-            _host_label(str(manifest.get("id", "")))
-            == settings.CANDIDATE_PREVIEW_HOST.split(".", 1)[0].lower()
-        ):
-            report.add(
-                V_ID_RESERVED,
-                "technical_id зарезервирован для служебного preview-хоста",
-                file="manifest.json",
-            )
+        if is_reserved(_host_label(str(manifest.get("id", "")))):
+            _report_reserved_host(report)
         if existing_game is not None:
             same_semver = existing_game.versions.filter(semver=str(manifest.get("version"))).first()
             if same_semver is not None and same_semver.package_hash != intake.package_hash:
@@ -555,6 +549,9 @@ def _import_package(
             )
         except DuplicatePackage as exc:
             return _finish_duplicate(draft, exc.version, report, intake.stored_path)
+        except ReservedHost:
+            _report_reserved_host(report)
+            return _reject(draft, report)
         except PublishedUpdateBlocked:
             report.add(
                 V_PUBLISHED_UPDATE_BLOCKED,
@@ -747,17 +744,6 @@ def _finish_duplicate(
     )
 
 
-def _advisory_key(namespace: str, value: str) -> int:
-    raw = f"{namespace}:{value}".encode()
-    return int.from_bytes(hashlib.blake2b(raw, digest_size=8).digest(), "big", signed=True)
-
-
-def _lock_import(technical_id: str) -> None:
-    """Serialize card creation for one technical_id (held until commit)."""
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [_advisory_key("import", technical_id)])
-
-
 def _locked_existing_game(
     manifest: dict[str, Any],
     existing_game: Game | None,
@@ -798,6 +784,8 @@ def _persist(
     tags_created: list[str] = []
     with transaction.atomic():
         _lock_import(str(manifest["id"]).lower())
+        if is_reserved(_host_label(str(manifest["id"]))):
+            raise ReservedHost
         existing_game = _locked_existing_game(manifest, existing_game, target_game)
         created = existing_game is None and target_game is None
         if existing_game is not None:
@@ -1273,6 +1261,19 @@ def _claimed_verification(manifest: dict[str, Any]) -> str:
 
 def _int_or(value: object, default: int) -> int:
     return int(value) if isinstance(value, (int, float)) else default
+
+
+class ReservedHost(Exception):
+    """An owner reserved this label while a ZIP was being validated."""
+
+
+def _report_reserved_host(report: ValidationReport) -> None:
+    report.add(
+        V_HOST_RESERVED,
+        "Метка игрового хоста зарезервирована",
+        file="manifest.json",
+        hint="Выберите другой id игры. Изменение названия или адреса карточки не изменит хост.",
+    )
 
 
 def _host_label(technical_id: str) -> str:

@@ -88,6 +88,7 @@ urlpatterns = [
         name="complaint_reject",
     ),
     path("audit/", views.audit_log, name="audit"),
+    path("games/reserved-hosts/", views.reserved_hosts, name="reserved_hosts"),
     path("games/", views.games_list, name="games"),
     path("seo/", views.seo_diagnostics, name="seo_diagnostics"),
     path("games/add/", views.wizard_upload, name="game_add"),

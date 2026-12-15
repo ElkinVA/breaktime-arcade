@@ -1196,3 +1196,47 @@ def test_publish_blocks_static_only_autotest_when_browser_required(
     first.game.refresh_from_db()
     assert first.game.status != Game.STATUS_PUBLISHED
     assert first.game.current_version_id is None
+
+
+@pytest.mark.parametrize(
+    ("key", "code"),
+    [
+        ("admin", "V_HOST_RESERVED"),
+        ("staff_portal", "V_HOST_RESERVED"),
+        ("qa_preview", "V_HOST_RESERVED"),
+        ("custom_game_", "V_ID_FORMAT"),
+        ("valid_game", None),
+    ],
+)
+@override_settings(CANDIDATE_PREVIEW_HOST="qa-preview.games.test")
+def test_import_respects_reserved_hosts(pipeline_env, key, code):
+    from apps.theme.models import SiteSettings
+
+    SiteSettings.objects.create(reserved_host_labels=["Staff-Portal"])
+    manifest = _manifest()
+    manifest["id"] = key
+    result = _run(
+        pipeline_env,
+        _package(extra={"manifest.json": json.dumps(manifest).encode()}),
+        reviewed=False,
+    )
+    if code:
+        assert not result.ok and code in {item.code for item in result.report.diagnostics}
+        assert not Game.objects.filter(technical_id=key).exists()
+    else:
+        assert result.game.host_label == "valid-game"
+
+
+def test_import_rechecks_reservation_under_lock(pipeline_env, monkeypatch):
+    from apps.theme.models import SiteSettings
+
+    lock = importer._lock_import
+
+    def reserve_before_lock(key):
+        SiteSettings.objects.create(reserved_host_labels=[key.replace("_", "-")])
+        lock(key)
+
+    monkeypatch.setattr(importer, "_lock_import", reserve_before_lock)
+    result = _run(pipeline_env, _package(), reviewed=False)
+    assert not result.ok and "V_HOST_RESERVED" in {item.code for item in result.report.diagnostics}
+    assert not Game.objects.filter(technical_id=_manifest()["id"]).exists()

@@ -21,6 +21,7 @@ class AdminAuditLog(models.Model):
     ACTION_STAFF_ROLE_CHANGED = "staff.role_changed"
     ACTION_STAFF_ACTIVATED = "staff.activated"
     ACTION_STAFF_DEACTIVATED = "staff.deactivated"
+    ACTION_GAME_HOST_RESERVED_CHANGED = "game.host_reservation_changed"
     ACTION_GAME_PUBLISHED = "game.published"
     ACTION_GAME_ROLLED_BACK = "game.rolled_back"
     ACTION_GAME_MANUAL_REVIEWED = "game.manual_reviewed"
@@ -57,6 +58,7 @@ class AdminAuditLog(models.Model):
     ACTION_SCHEDULE_PUBLISHED = "game.schedule_published"
     ACTION_SCHEDULE_EXPIRED = "game.schedule_expired"
     ACTION_CHOICES = [
+        (ACTION_GAME_HOST_RESERVED_CHANGED, "Изменение резерва имени игрового хоста"),
         (ACTION_SCHEDULE_EXPIRED, "Истечение срока публикации по расписанию"),
         (ACTION_SCHEDULE_PUBLISHED, "Выпуск публикации по расписанию"),
         (ACTION_SCHEDULE_RETRIED, "Повтор публикации по расписанию"),
