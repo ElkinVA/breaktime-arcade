@@ -87,7 +87,16 @@ def report(rows: list[Sample], minutes: int, scenario: str = "s4"):
     for batch in windows:
         if Counter(r.kind for r in batch) != expected:
             raise ValueError("Incomplete load profile")
+    per_second = {}
+    if scenario in {"s2", "s3"}:
+        for kind in expected:
+            rate = {"create": 30, "activate": 30, "heartbeat": 10, "result": 60}[kind]
+            ordered = sorted((r for r in rows if r.kind == kind), key=lambda r: r.tick)
+            if [r.tick for r in ordered] != list(range(300)):
+                raise ValueError("Duplicated or missing visitor in fixed schedule")
+            per_second[kind] = [summary(ordered[i : i + rate]) for i in range(0, 300, rate)]
     return {
+        "scheduled_seconds": per_second,
         "scenario": scenario,
         "quantiles": ["p50", "p95", "p99", "max"],
         "overall": summary(rows),

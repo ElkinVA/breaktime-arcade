@@ -42,7 +42,9 @@ class Tunnel(HTTPSConnection):
             raise
 
 
-def exercise(config, path, minutes, scenario="s4", trigger=None):
+def exercise(config, path, minutes, scenario="s4", trigger=None, *, preconnect=False):
+    if preconnect and scenario not in {"s2", "s3"}:
+        raise ValueError("Only S2 and S3 have a preconnected diagnostic run")
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     tls.load_verify_locations(cadata=base64.b64decode(config["cert"]).decode())
     clients = [Tunnel(path, tls) for _ in range(300)]
@@ -53,6 +55,13 @@ def exercise(config, path, minutes, scenario="s4", trigger=None):
     rows = []
     pings = []
     api = "/api/v1/sessions"
+
+    def prepare(client):
+        client.request("GET", "/ping")
+        response = client.getresponse()
+        response.read()
+        if response.status != 204 or client.sock is None or client.opens != 1:
+            raise RuntimeError("Expected one reusable TLS connection per visitor")
 
     def ping():
         now = clock()
@@ -140,6 +149,16 @@ def exercise(config, path, minutes, scenario="s4", trigger=None):
 
     try:
         ping()
+        setup_start = clock()
+        if preconnect:
+            with ThreadPoolExecutor(max_workers=16) as warmers:
+                pending = []
+                for index, client in enumerate(clients):
+                    time.sleep(max(0, setup_start + index / 60 - clock()))
+                    pending.append(warmers.submit(prepare, client))
+                for future in pending:
+                    future.result()
+        setup_seconds = clock() - setup_start if preconnect else 0
         cpu = time.process_time()
         begin = clock()
         started = [begin - 60 + i / 5 for i in range(300)]
@@ -189,9 +208,13 @@ def exercise(config, path, minutes, scenario="s4", trigger=None):
                 job.result()
         elapsed = clock() - begin
         used = time.process_time() - cpu
+        if preconnect and any(c.opens != 1 for c in clients):
+            raise RuntimeError("Connection reopened during preconnected run")
         result = report(rows, minutes, scenario)
         result.update(
             elapsed_s=elapsed,
+            connection_mode="preconnected" if preconnect else "fresh",
+            connection_setup_s=setup_seconds,
             client_cpu_s=used,
             connections=sum(c.opens for c in clients),
             ping_ms=pings,
@@ -212,7 +235,14 @@ def main():
     parser.add_argument("host")
     parser.add_argument("--minutes", type=int, choices=range(1, 31), default=1)
     parser.add_argument("--scenario", choices=("s1", "s2", "s3", "s4"), default="s4")
+    parser.add_argument(
+        "--preconnect",
+        action="store_true",
+        help="Diagnostic S2/S3 run using existing TLS connections",
+    )
     args = parser.parse_args()
+    if args.preconnect and args.scenario not in {"s2", "s3"}:
+        parser.error("--preconnect requires --scenario s2 or --scenario s3")
     if args.scenario in {"s2", "s3"} and args.minutes != 1:
         parser.error("S2 and S3 use fixed schedules. Omit --minutes.")
     folder = Path(__file__).parent
@@ -260,7 +290,14 @@ def main():
                 proc.stdin.write("BURST\n")
                 proc.stdin.flush()
 
-            result = exercise(json.loads(line), path, args.minutes, args.scenario, trigger)
+            result = exercise(
+                json.loads(line),
+                path,
+                args.minutes,
+                args.scenario,
+                trigger,
+                preconnect=args.preconnect,
+            )
             proc.stdin.write("DONE\n")
             proc.stdin.flush()
             checks = [json.loads(line) for line in proc.stdout]

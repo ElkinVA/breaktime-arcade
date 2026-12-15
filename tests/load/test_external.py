@@ -20,6 +20,8 @@ class Immediate:
 
 class Connection:
     opens = 1
+    sock = True
+    connect_ms = 0.0
     status = 200
     path = ""
     closed = False
@@ -127,3 +129,36 @@ def test_individual_schedules(inputs, scenario, counts, seconds):
     assert all(c.closed for c in clients)
     if scenario == "s3":
         assert len(result["http_samples"]) == 300
+
+
+@pytest.mark.parametrize("scenario", ["s2", "s3"])
+def test_reused_connections_have_separate_setup_and_unchanged_schedule(inputs, scenario):
+    config, clients = inputs
+    result = external.exercise(config, clients, 1, scenario, Mock(), preconnect=True)
+    assert result["connection_mode"] == "preconnected"
+    assert result["connection_setup_s"] == pytest.approx(299 / 60)
+    assert result["elapsed_s"] == pytest.approx(
+        299 / 60 if scenario == "s3" else 299 / 30 + 299 / 10
+    )
+    assert result["connections"] == 300
+    assert all(client.closed for client in clients)
+    sizes = {"create": 30, "activate": 30, "heartbeat": 10} if scenario == "s2" else {"result": 60}
+    for kind, count in sizes.items():
+        seconds = result["scheduled_seconds"][kind]
+        assert len(seconds) == 300 // count
+        assert all(s["count"] == count for s in seconds)
+
+
+def test_reopened_connection_fails_preconnected_measurement(inputs, monkeypatch):
+    config, clients = inputs
+    original = Connection.request
+
+    def reopen(self, method, path, *args):
+        original(self, method, path, *args)
+        if path.endswith("/result"):
+            self.opens += 1
+
+    monkeypatch.setattr(Connection, "request", reopen)
+    with pytest.raises(RuntimeError, match="reopened"):
+        external.exercise(config, clients, 1, "s3", Mock(), preconnect=True)
+    assert all(client.closed for client in clients)

@@ -124,3 +124,10 @@ def test_connection_time_stays_in_total_and_is_zero_for_reused_connection():
     assert summary([sample()])["connect_ms"][1] == 0
     with pytest.raises(ValueError):
         replace(row, connect_ms=15)
+
+
+def test_duplicate_visitor_invalidates_fixed_schedule():
+    rows = [sample("result", tick) for tick in range(300)]
+    rows[-1] = rows[0]
+    with pytest.raises(ValueError, match="Duplicated"):
+        report(rows, 1, "s3")
