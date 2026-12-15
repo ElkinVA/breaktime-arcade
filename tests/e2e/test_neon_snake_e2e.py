@@ -6,7 +6,7 @@ import os
 from collections.abc import Iterator
 
 import pytest
-from playwright.sync_api import Page, expect, sync_playwright
+from playwright.sync_api import Page, Route, expect, sync_playwright
 
 BASE_URL = os.environ.get("BA_E2E_BASE_URL", "https://portal.test:8443").rstrip("/")
 pytestmark = pytest.mark.e2e
@@ -142,3 +142,17 @@ def test_exit_from_result_screen_returns_to_game(page: Page) -> None:
     game.locator("#result-exit-button").click()
     expect(page).to_have_url(f"{BASE_URL}/en/games/neon-snake/")
     expect(page.get_by_test_id("detail-play")).to_be_visible()
+
+
+def test_catalog_accepts_search_before_scripts_load(page: Page) -> None:
+    delayed: list[Route] = []
+    page.route("**/static/dist/vendor/htmx.min.js", lambda route: delayed.append(route))
+    page.goto(f"{BASE_URL}/ru/games/", wait_until="commit")
+    search = page.locator("#catalog-search")
+    search.fill("Neon Snake")
+    assert page.evaluate("typeof window.htmx") == "undefined"
+    with page.expect_response("**/ru/games/?q=Neon*") as response:
+        delayed.pop().continue_()
+    assert response.value.ok
+    expect(page.locator('[data-technical-id="neon_snake"]')).to_be_visible()
+    expect(search).to_have_value("Neon Snake")

@@ -20,6 +20,12 @@ export function csrfToken() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  // The search field can receive input before HTMX attaches its listeners.
+  const search = document.getElementById("catalog-search");
+  if (search && search.value !== search.defaultValue) {
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
   const picker = document.querySelector("[data-language-picker]");
   if (picker) {
     // HTMX changes the catalog query without replacing the header.
