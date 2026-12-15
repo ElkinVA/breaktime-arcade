@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 from django.core.wsgi import get_wsgi_application
+from django.urls import resolve
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.prod")
 
@@ -18,3 +19,7 @@ application = get_wsgi_application()
 from apps.core.legal import validate_production_legal_versions  # noqa: E402
 
 validate_production_legal_versions()
+
+# Each Gunicorn worker has its own resolver. A readiness probe may reach
+# just one of them, leaving other workers to import routes under traffic.
+resolve("/healthz")
