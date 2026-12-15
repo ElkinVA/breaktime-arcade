@@ -290,3 +290,17 @@ test("toolbar waits for close, preserves modified clicks and ignores a second ta
         globalThis.fetch = original;
     }
 });
+
+test("only a persisted pageshow reloads a player closed on pagehide", () => {
+    const saved = window.location;
+    let reloads = 0;
+    try {
+        window.location = { reload: () => { reloads += 1; } };
+        listeners.get("pageshow")({ persisted: false });
+        assert.equal(reloads, 0);
+        listeners.get("pageshow")({ persisted: true });
+        assert.equal(reloads, 1);
+    } finally {
+        window.location = saved;
+    }
+});

@@ -6,7 +6,7 @@ const API_TIMEOUT_MS = 10_000;
 const GAME_HELLO_TIMEOUT_MS = 20_000;
 const STORAGE_EXIT_TIMEOUT_MS = 3_000;
 
-const frame = document.getElementById("game-frame");
+let frame = document.getElementById("game-frame");
 if (frame) {
     const gameId = frame.dataset.gameId;
     const csrf = frame.dataset.csrf || "";
@@ -555,6 +555,14 @@ if (frame) {
     async function start() {
         try {
             const created = await createSession();
+            // History traversal can load the previous child document before
+            // activation. Changing only #s would leave its SDK on the old ID.
+            if (window.performance?.getEntriesByType?.("navigation")[0]?.type === "back_forward") {
+                const fresh = frame.cloneNode(false);
+                fresh.removeAttribute("src");
+                frame.replaceWith(fresh);
+                frame = fresh;
+            }
             bridge = createBridge();
             startHeartbeat();
             // A publish can retire the iframe's files after activation. A
@@ -632,6 +640,12 @@ if (frame) {
         void exitSession(link.classList.contains("player-catalog") ? ".player-catalog" : ".player-back");
     });
     window.addEventListener("pagehide", closeOnPageHide);
+    window.addEventListener("pageshow", (event) => {
+        // pagehide may already have closed the session of a frozen document.
+        if (event.persisted) {
+            window.location.reload();
+        }
+    });
 
     void start();
 }

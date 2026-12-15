@@ -227,3 +227,25 @@ def test_missing_runtime_after_activation_closes_session_and_offers_retry(page: 
     page.locator(".player-retry").click()
     game = page.frame_locator("#game-frame")
     expect(game.locator("#start-button")).to_be_visible(timeout=15000)
+
+
+def test_back_to_player_starts_sdk_with_the_new_session(page: Page) -> None:
+    """The previous child frame may be restored before host activation."""
+    url = f"{BASE_URL}/en/games/neon-snake/play/"
+    with page.expect_response("**/api/v1/sessions/*/activate") as first:
+        page.goto(url, wait_until="domcontentloaded")
+    assert first.value.ok
+    start = page.frame_locator("#game-frame").locator("#start-button")
+    expect(start).to_be_visible()
+    # The portal's own exit deliberately replaces the history entry. Use a
+    # regular navigation to exercise the browser's Back button instead.
+    page.goto(f"{BASE_URL}/en/games/", wait_until="domcontentloaded")
+    with page.expect_response("**/api/v1/sessions/*/activate") as second:
+        page.go_back(wait_until="commit")
+    assert second.value.ok and second.value.url != first.value.url
+    expect(start).to_be_visible(timeout=12_000)
+    start.click()
+    expect(page.frame_locator("#game-frame").locator("#pause-button")).to_be_visible()
+    with page.expect_response(second.value.url.removesuffix("activate") + "close") as closed:
+        page.locator(".player-catalog").click()
+    assert closed.value.status == 204
