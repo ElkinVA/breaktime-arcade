@@ -337,10 +337,15 @@ def two_factor_verify(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
         decision = two_factor_attempt(str(user.pk), _ip(request))
         if decision.unavailable:
-            form.add_error(None, "Сервис проверки кода временно недоступен. Попробуйте позже.")
+            form.add_error(
+                None,
+                pgettext(
+                    "two_factor", "Code verification is temporarily unavailable. Try again later."
+                ),
+            )
             return render(request, "accounts/two_factor_verify.html", {"form": form}, status=503)
         if not decision.allowed:
-            form.add_error(None, "Слишком много попыток. Попробуйте позже.")
+            form.add_error(None, pgettext("two_factor", "Too many attempts. Try again later."))
         elif form.is_valid():
             if verify_totp(user, str(form.cleaned_data["code"])):
                 record_login_event(
@@ -356,7 +361,7 @@ def two_factor_verify(request: HttpRequest) -> HttpResponse:
                 user=user,
                 ip=_ip(request),
             )
-            form.add_error(None, "Неверный код.")
+            form.add_error(None, pgettext("two_factor", "Incorrect code."))
     return render(request, "accounts/two_factor_verify.html", {"form": form})
 
 
@@ -368,10 +373,15 @@ def two_factor_recovery(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
         decision = two_factor_attempt(str(user.pk), _ip(request))
         if decision.unavailable:
-            form.add_error(None, "Сервис проверки кода временно недоступен. Попробуйте позже.")
+            form.add_error(
+                None,
+                pgettext(
+                    "two_factor", "Code verification is temporarily unavailable. Try again later."
+                ),
+            )
             return render(request, "accounts/two_factor_recovery.html", {"form": form}, status=503)
         if not decision.allowed:
-            form.add_error(None, "Слишком много попыток. Попробуйте позже.")
+            form.add_error(None, pgettext("two_factor", "Too many attempts. Try again later."))
         elif form.is_valid():
             if verify_recovery_code(user, str(form.cleaned_data["code"])):
                 logger.warning("account.2fa.recovery_used", extra={"user_id": str(user.pk)})
@@ -381,7 +391,9 @@ def two_factor_recovery(request: HttpRequest) -> HttpResponse:
                     ip=_ip(request),
                 )
                 clear_two_factor_attempts(str(user.pk))
-                messages.warning(request, "Использован резервный код. Сгенерируйте новый набор.")
+                messages.warning(
+                    request, pgettext("two_factor", "You used a recovery code. Generate a new set.")
+                )
                 return redirect(_finish_2fa_login(request, user))
             record_two_factor_ip_failure(_ip(request))
             record_login_event(
@@ -389,7 +401,7 @@ def two_factor_recovery(request: HttpRequest) -> HttpResponse:
                 user=user,
                 ip=_ip(request),
             )
-            form.add_error(None, "Неверный резервный код.")
+            form.add_error(None, pgettext("two_factor", "Incorrect recovery code."))
     return render(request, "accounts/two_factor_recovery.html", {"form": form})
 
 
@@ -403,12 +415,17 @@ def two_factor_owner_recovery(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
         decision = two_factor_attempt(str(user.pk), _ip(request))
         if decision.unavailable:
-            form.add_error(None, "Сервис проверки кода временно недоступен. Попробуйте позже.")
+            form.add_error(
+                None,
+                pgettext(
+                    "two_factor", "Code verification is temporarily unavailable. Try again later."
+                ),
+            )
             return render(
                 request, "accounts/two_factor_owner_recovery.html", {"form": form}, status=503
             )
         if not decision.allowed:
-            form.add_error(None, "Слишком много попыток. Попробуйте позже.")
+            form.add_error(None, pgettext("two_factor", "Too many attempts. Try again later."))
         elif form.is_valid():
             if verify_owner_recovery_code(user, str(form.cleaned_data["code"])):
                 record_login_event(
@@ -421,7 +438,7 @@ def two_factor_owner_recovery(request: HttpRequest) -> HttpResponse:
                 disable_totp(user)
                 messages.warning(
                     request,
-                    "Использован офлайн-код владельца. Настройте 2FA заново.",
+                    pgettext("two_factor", "You used the offline owner code. Set up 2FA again."),
                 )
                 return redirect("accounts:two_factor_setup")
             record_two_factor_ip_failure(_ip(request))
@@ -430,7 +447,7 @@ def two_factor_owner_recovery(request: HttpRequest) -> HttpResponse:
                 user=user,
                 ip=_ip(request),
             )
-            form.add_error(None, "Неверный код владельца.")
+            form.add_error(None, pgettext("two_factor", "Incorrect owner code."))
     return render(request, "accounts/two_factor_owner_recovery.html", {"form": form})
 
 
@@ -455,7 +472,7 @@ def two_factor_setup(request: HttpRequest) -> HttpResponse:
         try:
             recovery_codes = enable_totp(user, secret, str(form.cleaned_data["code"]))
         except ValueError:
-            form.add_error(None, "Неверный код.")
+            form.add_error(None, pgettext("two_factor", "Incorrect code."))
         else:
             request.session.pop("2fa_setup_secret", None)
             owner_code = generate_owner_recovery_code(user) if user.is_superuser else None
@@ -512,9 +529,9 @@ def two_factor_regenerate(request: HttpRequest) -> HttpResponse:
     form = DisableTwoFactorForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         if not user.check_password(str(form.cleaned_data["password"])):
-            form.add_error("password", "Неверный пароль.")
+            form.add_error("password", pgettext("two_factor", "Incorrect password."))
         elif not verify_totp(user, str(form.cleaned_data["code"])):
-            form.add_error("code", "Неверный код.")
+            form.add_error("code", pgettext("two_factor", "Incorrect code."))
         else:
             codes = generate_recovery_codes(user)
             owner_code = generate_owner_recovery_code(user) if user.is_superuser else None
@@ -534,9 +551,9 @@ def two_factor_disable(request: HttpRequest) -> HttpResponse:
     form = DisableTwoFactorForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         if not user.check_password(str(form.cleaned_data["password"])):
-            form.add_error("password", "Неверный пароль.")
+            form.add_error("password", pgettext("two_factor", "Incorrect password."))
         elif not verify_totp(user, str(form.cleaned_data["code"])):
-            form.add_error("code", "Неверный код.")
+            form.add_error("code", pgettext("two_factor", "Incorrect code."))
         else:
             _invalidate_other_sessions(request, user)
             disable_totp(user)
@@ -551,7 +568,9 @@ def two_factor_disable(request: HttpRequest) -> HttpResponse:
             except Exception:
                 logger.warning("account.2fa.notice_failed", exc_info=True)
             auth_logout(request)
-            messages.success(request, "2FA отключена. Войдите снова для настройки.")
+            messages.success(
+                request, pgettext("two_factor", "2FA is off. Log in again to set it up.")
+            )
             return redirect("accounts:login")
     return render(request, "accounts/two_factor_disable.html", {"form": form})
 

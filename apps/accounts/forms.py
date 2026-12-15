@@ -295,26 +295,28 @@ class TwoFactorCodeForm(forms.Form):
     code = forms.CharField(
         max_length=6,
         min_length=6,
-        label="Код из приложения",
+        label=pgettext_lazy("two_factor", "Authenticator code"),
         widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "one-time-code"}),
     )
 
     def clean_code(self) -> str:
         value = str(self.cleaned_data["code"]).strip().replace(" ", "")
         if not value.isdigit():
-            raise ValidationError("Код должен состоять из шести цифр.")
+            raise ValidationError(pgettext_lazy("two_factor", "Enter a six-digit code."))
         return value
 
 
 class RecoveryCodeForm(forms.Form):
-    code = forms.CharField(max_length=32, label="Резервный код")
+    code = forms.CharField(max_length=32, label=pgettext_lazy("two_factor", "Recovery code"))
 
 
 class DisableTwoFactorForm(forms.Form):
-    password = forms.CharField(widget=forms.PasswordInput, label="Текущий пароль")
+    password = forms.CharField(
+        widget=forms.PasswordInput, label=pgettext_lazy("two_factor", "Current password")
+    )
     code = forms.CharField(
         max_length=6,
         min_length=6,
-        label="Код из приложения",
+        label=pgettext_lazy("two_factor", "Authenticator code"),
         widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "one-time-code"}),
     )

@@ -1,36 +1,36 @@
 {% extends "base.html" %}
-{% block title %}Set up two-factor authentication — {% portal_name %}{% endblock %}
+{% load i18n %}
+{% block title %}{% translate "Set up two-factor authentication" context "two_factor" %} — {% portal_name %}{% endblock %}
 {% block content %}
-<section class="max-w-lg mx-auto px-4 py-10">
-    <h1 class="text-3xl font-display font-bold mb-2">Set up two-factor authentication</h1>
+<section class="[overflow-wrap:anywhere] max-w-lg mx-auto px-4 py-10">
+    <h1 class="text-3xl font-display font-bold mb-2">{% translate "Set up two-factor authentication" context "two_factor" %}</h1>
     {% if recovery_codes %}
         <p class="text-muted mb-4">
-            Two-factor authentication is enabled. Save these one-time recovery
-            codes now; they will not be shown again.
+            {% translate "Two-factor authentication is enabled. Save these one-time recovery codes now; they will not be shown again." context "two_factor" %}
         </p>
         <ul class="font-mono text-sm rounded-xl border border-text/10 bg-surface p-4 grid grid-cols-2 gap-2">
             {% for code in recovery_codes %}<li>{{ code }}</li>{% endfor %}
         </ul>
         {% if owner_recovery_code %}
             <div class="mt-4 rounded-xl border border-yellow-500/40 bg-yellow-500/10 p-4 text-sm">
-                <p class="font-medium mb-1">Owner offline recovery code</p>
-                <p class="text-muted mb-2">Store it offline; using it requires setting up 2FA again.</p>
-                <code class="font-mono">{{ owner_recovery_code }}</code>
+                <p class="font-medium mb-1">{% translate "Owner offline recovery code" context "two_factor" %}</p>
+                <p class="text-muted mb-2">{% translate "Store it offline; using it requires setting up 2FA again." context "two_factor" %}</p>
+                <code class="font-mono break-all">{{ owner_recovery_code }}</code>
             </div>
         {% endif %}
         <p class="mt-6">
-            <a class="btn btn-primary px-6 py-2" href="{% if next_url %}{{ next_url }}{% else %}{% url 'account:profile' %}{% endif %}">Continue</a>
+            <a class="btn btn-primary px-6 py-2" href="{% if next_url %}{{ next_url }}{% else %}{% url 'account:profile' %}{% endif %}">{% translate "Continue" context "two_factor" %}</a>
         </p>
     {% else %}
         <p class="text-muted mb-4">
-            Add this secret to an authenticator app, then enter the six-digit code.
+            {% translate "Add this secret to an authenticator app, then enter the six-digit code." context "two_factor" %}
         </p>
-        <p class="mb-2"><span class="text-muted">Secret:</span> <code class="font-mono">{{ secret }}</code></p>
-        <p class="text-xs text-muted break-all mb-6">otpauth URI: {{ provisioning_uri }}</p>
+        <p class="mb-2"><span class="text-muted">{% translate "Secret:" context "two_factor" %}</span> <code class="font-mono break-all">{{ secret }}</code></p>
+        <p class="text-xs text-muted break-all mb-6">{% translate "otpauth URI:" context "two_factor" %} {{ provisioning_uri }}</p>
         <form method="post">
             {% csrf_token %}
             {% include "accounts/_form.html" with form=form %}
-            <button type="submit" class="btn btn-primary px-6 py-2">Enable 2FA</button>
+            <button type="submit" class="btn btn-primary px-6 py-2">{% translate "Enable 2FA" context "two_factor" %}</button>
         </form>
     {% endif %}
 </section>

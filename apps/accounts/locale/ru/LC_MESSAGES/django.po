@@ -522,3 +522,171 @@ msgstr "Подтверждённое игровое время"
 msgctxt "navigation"
 msgid "Rank"
 msgstr "Место"
+
+msgctxt "two_factor"
+msgid "Disable two-factor authentication"
+msgstr "Отключить двухфакторную аутентификацию"
+
+msgctxt "two_factor"
+msgid "Confirm with your password and current authenticator code."
+msgstr "Введите пароль и текущий код из приложения."
+
+msgctxt "two_factor"
+msgid "Disable 2FA"
+msgstr "Отключить 2FA"
+
+msgctxt "two_factor"
+msgid "Cancel"
+msgstr "Отмена"
+
+msgctxt "two_factor"
+msgid "Owner recovery code"
+msgstr "Код восстановления владельца"
+
+msgctxt "two_factor"
+msgid "Use the offline owner code. After a successful recovery you must set up 2FA again."
+msgstr "Введите офлайн-код владельца. После восстановления потребуется заново настроить 2FA."
+
+msgctxt "two_factor"
+msgid "Recover"
+msgstr "Восстановить"
+
+msgctxt "two_factor"
+msgid "Back to authenticator code"
+msgstr "Вернуться к коду из аутентификатора"
+
+msgctxt "two_factor"
+msgid "Recovery code"
+msgstr "Код восстановления"
+
+msgctxt "two_factor"
+msgid "Each recovery code can be used once."
+msgstr "Каждый код восстановления можно использовать только один раз."
+
+msgctxt "two_factor"
+msgid "Use recovery code"
+msgstr "Использовать код восстановления"
+
+msgctxt "two_factor"
+msgid "New recovery codes"
+msgstr "Новые коды восстановления"
+
+msgctxt "two_factor"
+msgid "Save these codes now; they will not be shown again."
+msgstr "Сохраните коды сейчас. Посмотреть их повторно будет нельзя."
+
+msgctxt "two_factor"
+msgid "New owner offline recovery code"
+msgstr "Новый офлайн-код восстановления владельца"
+
+msgctxt "two_factor"
+msgid "Continue"
+msgstr "Продолжить"
+
+msgctxt "two_factor"
+msgid "Regenerate recovery codes"
+msgstr "Создать новый набор кодов восстановления"
+
+msgctxt "two_factor"
+msgid "Regenerate codes"
+msgstr "Создать новые коды"
+
+msgctxt "two_factor"
+msgid "Set up two-factor authentication"
+msgstr "Настроить двухфакторную аутентификацию"
+
+msgctxt "two_factor"
+msgid "Two-factor authentication is enabled. Save these one-time recovery codes now; they will not be shown again."
+msgstr "Двухфакторная аутентификация включена. Сохраните одноразовые коды восстановления сейчас. Посмотреть их повторно будет нельзя."
+
+msgctxt "two_factor"
+msgid "Owner offline recovery code"
+msgstr "Офлайн-код восстановления владельца"
+
+msgctxt "two_factor"
+msgid "Store it offline; using it requires setting up 2FA again."
+msgstr "Храните код офлайн. После его использования потребуется заново настроить 2FA."
+
+msgctxt "two_factor"
+msgid "Add this secret to an authenticator app, then enter the six-digit code."
+msgstr "Добавьте этот ключ в приложение-аутентификатор и введите шестизначный код."
+
+msgctxt "two_factor"
+msgid "Secret:"
+msgstr "Ключ"
+
+msgctxt "two_factor"
+msgid "otpauth URI:"
+msgstr "URI otpauth:"
+
+msgctxt "two_factor"
+msgid "Enable 2FA"
+msgstr "Включить 2FA"
+
+msgctxt "two_factor"
+msgid "Two-factor authentication"
+msgstr "Двухфакторная аутентификация"
+
+msgctxt "two_factor"
+msgid "Enter the six-digit code from your authenticator app."
+msgstr "Введите шестизначный код из приложения-аутентификатора."
+
+msgctxt "two_factor"
+msgid "Verify"
+msgstr "Проверить"
+
+msgctxt "two_factor"
+msgid "Use a recovery code"
+msgstr "Использовать код восстановления"
+
+msgctxt "two_factor"
+msgid "Back to login"
+msgstr "Назад ко входу"
+
+msgctxt "two_factor"
+msgid "Authenticator code"
+msgstr "Код из приложения"
+
+msgctxt "two_factor"
+msgid "Enter a six-digit code."
+msgstr "Введите шестизначный код."
+
+msgctxt "two_factor"
+msgid "Current password"
+msgstr "Текущий пароль"
+
+msgctxt "two_factor"
+msgid "Code verification is temporarily unavailable. Try again later."
+msgstr "Проверка кода временно недоступна. Попробуйте позже."
+
+msgctxt "two_factor"
+msgid "Too many attempts. Try again later."
+msgstr "Слишком много попыток. Попробуйте позже."
+
+msgctxt "two_factor"
+msgid "Incorrect code."
+msgstr "Неверный код."
+
+msgctxt "two_factor"
+msgid "You used a recovery code. Generate a new set."
+msgstr "Использован код восстановления. Создайте новый набор."
+
+msgctxt "two_factor"
+msgid "Incorrect recovery code."
+msgstr "Неверный код восстановления."
+
+msgctxt "two_factor"
+msgid "You used the offline owner code. Set up 2FA again."
+msgstr "Использован офлайн-код владельца. Настройте 2FA заново."
+
+msgctxt "two_factor"
+msgid "Incorrect owner code."
+msgstr "Неверный код владельца."
+
+msgctxt "two_factor"
+msgid "Incorrect password."
+msgstr "Неверный пароль."
+
+msgctxt "two_factor"
+msgid "2FA is off. Log in again to set it up."
+msgstr "2FA отключена. Войдите снова для настройки."

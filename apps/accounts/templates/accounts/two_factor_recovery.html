@@ -1,16 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Recovery code — {% portal_name %}{% endblock %}
+{% load i18n %}
+{% block title %}{% translate "Recovery code" context "two_factor" %} — {% portal_name %}{% endblock %}
 {% block content %}
-<section class="max-w-md mx-auto px-4 py-10">
-    <h1 class="text-3xl font-display font-bold mb-2">Recovery code</h1>
-    <p class="text-muted mb-6">Each recovery code can be used once.</p>
+<section class="[overflow-wrap:anywhere] max-w-md mx-auto px-4 py-10">
+    <h1 class="text-3xl font-display font-bold mb-2">{% translate "Recovery code" context "two_factor" %}</h1>
+    <p class="text-muted mb-6">{% translate "Each recovery code can be used once." context "two_factor" %}</p>
     <form method="post">
         {% csrf_token %}
         {% include "accounts/_form.html" with form=form %}
-        <button type="submit" class="btn btn-primary px-6 py-2">Use recovery code</button>
+        <button type="submit" class="btn btn-primary px-6 py-2">{% translate "Use recovery code" context "two_factor" %}</button>
     </form>
     <p class="mt-4 text-sm">
-        <a class="text-accent" href="{% url 'accounts:two_factor_verify' %}">Back to authenticator code</a>
+        <a class="text-accent" href="{% url 'accounts:two_factor_verify' %}">{% translate "Back to authenticator code" context "two_factor" %}</a>
     </p>
 </section>
 {% endblock %}

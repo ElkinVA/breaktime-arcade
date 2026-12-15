@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from unittest.mock import patch
 
 import pyotp
 import pytest
@@ -244,3 +245,33 @@ def test_non_staff_login_does_not_require_2fa() -> None:
 
     assert response.status_code == 302
     assert client.get("/en/account/").status_code == 200
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+@pytest.mark.parametrize(
+    ("lang", "title", "error"),
+    [
+        ("en", "Two-factor authentication", "Incorrect code."),
+        ("ru", "Двухфакторная аутентификация", "Неверный код."),
+        ("de", "Zwei-Faktor-Authentifizierung", "Falscher Code."),
+        ("es", "Autenticación de dos factores", "Código incorrecto."),
+        ("fr", "Authentification à deux facteurs", "Code incorrect."),
+        ("nl", "Tweefactorauthenticatie", "Onjuiste code."),
+    ],
+)
+def test_staff_code_errors_follow_page_language(lang: str, title: str, error: str) -> None:
+    _staff()
+    client = Client()
+    _begin_login(client)
+    setup = client.get(f"/{lang}/auth/2fa/setup/")
+    code = pyotp.TOTP(setup.context["secret"]).now()
+    enabled = client.post(f"/{lang}/auth/2fa/setup/", {"code": code})
+    assert len(enabled.context["recovery_codes"]) == 10
+    client.post(f"/{lang}/auth/logout/")
+    _begin_login(client)
+    with patch("apps.accounts.views.verify_totp", return_value=False):
+        response = client.post(f"/{lang}/auth/2fa/", {"code": "123456"})
+    assert response.status_code == 200
+    assert title in response.content.decode()
+    assert error in response.content.decode()

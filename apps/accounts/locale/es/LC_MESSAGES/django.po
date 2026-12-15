@@ -522,3 +522,171 @@ msgstr "Tiempo de juego verificado"
 msgctxt "navigation"
 msgid "Rank"
 msgstr "Puesto"
+
+msgctxt "two_factor"
+msgid "Disable two-factor authentication"
+msgstr "Desactiva la autenticación de dos factores"
+
+msgctxt "two_factor"
+msgid "Confirm with your password and current authenticator code."
+msgstr "Confirma con tu contraseña y el código actual de tu autenticador."
+
+msgctxt "two_factor"
+msgid "Disable 2FA"
+msgstr "Desactiva 2FA"
+
+msgctxt "two_factor"
+msgid "Cancel"
+msgstr "Cancela"
+
+msgctxt "two_factor"
+msgid "Owner recovery code"
+msgstr "Código de recuperación del propietario"
+
+msgctxt "two_factor"
+msgid "Use the offline owner code. After a successful recovery you must set up 2FA again."
+msgstr "Usa el código sin conexión del propietario. Después de una recuperación correcta, debes configurar 2FA de nuevo."
+
+msgctxt "two_factor"
+msgid "Recover"
+msgstr "Recupera"
+
+msgctxt "two_factor"
+msgid "Back to authenticator code"
+msgstr "Vuelve al código del autenticador"
+
+msgctxt "two_factor"
+msgid "Recovery code"
+msgstr "Código de recuperación"
+
+msgctxt "two_factor"
+msgid "Each recovery code can be used once."
+msgstr "Cada código de recuperación se puede usar una sola vez."
+
+msgctxt "two_factor"
+msgid "Use recovery code"
+msgstr "Usa el código de recuperación"
+
+msgctxt "two_factor"
+msgid "New recovery codes"
+msgstr "Nuevos códigos de recuperación"
+
+msgctxt "two_factor"
+msgid "Save these codes now; they will not be shown again."
+msgstr "Guarda estos códigos ahora. No se volverán a mostrar."
+
+msgctxt "two_factor"
+msgid "New owner offline recovery code"
+msgstr "Nuevo código de recuperación sin conexión del propietario"
+
+msgctxt "two_factor"
+msgid "Continue"
+msgstr "Continúa"
+
+msgctxt "two_factor"
+msgid "Regenerate recovery codes"
+msgstr "Regenera los códigos de recuperación"
+
+msgctxt "two_factor"
+msgid "Regenerate codes"
+msgstr "Regenera los códigos"
+
+msgctxt "two_factor"
+msgid "Set up two-factor authentication"
+msgstr "Configurar la autenticación de dos factores"
+
+msgctxt "two_factor"
+msgid "Two-factor authentication is enabled. Save these one-time recovery codes now; they will not be shown again."
+msgstr "La autenticación de dos factores está activada. Guarda ahora estos códigos de recuperación de un solo uso. No se volverán a mostrar."
+
+msgctxt "two_factor"
+msgid "Owner offline recovery code"
+msgstr "Código de recuperación sin conexión del propietario"
+
+msgctxt "two_factor"
+msgid "Store it offline; using it requires setting up 2FA again."
+msgstr "Guárdalo sin conexión. Usarlo requiere configurar 2FA de nuevo."
+
+msgctxt "two_factor"
+msgid "Add this secret to an authenticator app, then enter the six-digit code."
+msgstr "Añade este secreto a una aplicación de autenticación y luego introduce el código de seis dígitos."
+
+msgctxt "two_factor"
+msgid "Secret:"
+msgstr "Secreto:"
+
+msgctxt "two_factor"
+msgid "otpauth URI:"
+msgstr "URI otpauth:"
+
+msgctxt "two_factor"
+msgid "Enable 2FA"
+msgstr "Activar 2FA"
+
+msgctxt "two_factor"
+msgid "Two-factor authentication"
+msgstr "Autenticación de dos factores"
+
+msgctxt "two_factor"
+msgid "Enter the six-digit code from your authenticator app."
+msgstr "Introduce el código de seis dígitos de tu aplicación de autenticación."
+
+msgctxt "two_factor"
+msgid "Verify"
+msgstr "Verificar"
+
+msgctxt "two_factor"
+msgid "Use a recovery code"
+msgstr "Usar un código de recuperación"
+
+msgctxt "two_factor"
+msgid "Back to login"
+msgstr "Volver al inicio de sesión"
+
+msgctxt "two_factor"
+msgid "Authenticator code"
+msgstr "Código de autenticación"
+
+msgctxt "two_factor"
+msgid "Enter a six-digit code."
+msgstr "Introduce un código de seis dígitos."
+
+msgctxt "two_factor"
+msgid "Current password"
+msgstr "Contraseña actual"
+
+msgctxt "two_factor"
+msgid "Code verification is temporarily unavailable. Try again later."
+msgstr "La verificación del código no está disponible temporalmente. Inténtalo de nuevo más tarde."
+
+msgctxt "two_factor"
+msgid "Too many attempts. Try again later."
+msgstr "Demasiados intentos. Inténtalo de nuevo más tarde."
+
+msgctxt "two_factor"
+msgid "Incorrect code."
+msgstr "Código incorrecto."
+
+msgctxt "two_factor"
+msgid "You used a recovery code. Generate a new set."
+msgstr "Has usado un código de recuperación. Genera un nuevo conjunto."
+
+msgctxt "two_factor"
+msgid "Incorrect recovery code."
+msgstr "Código de recuperación incorrecto."
+
+msgctxt "two_factor"
+msgid "You used the offline owner code. Set up 2FA again."
+msgstr "Has usado el código de propietario sin conexión. Configura 2FA de nuevo."
+
+msgctxt "two_factor"
+msgid "Incorrect owner code."
+msgstr "Código de propietario incorrecto."
+
+msgctxt "two_factor"
+msgid "Incorrect password."
+msgstr "Contraseña incorrecta."
+
+msgctxt "two_factor"
+msgid "2FA is off. Log in again to set it up."
+msgstr "2FA está desactivada. Vuelve a iniciar sesión para configurarla."

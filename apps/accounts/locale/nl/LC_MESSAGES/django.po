@@ -522,3 +522,171 @@ msgstr "Geverifieerde speeltijd"
 msgctxt "navigation"
 msgid "Rank"
 msgstr "Rang"
+
+msgctxt "two_factor"
+msgid "Disable two-factor authentication"
+msgstr "Tweefactorauthenticatie uitschakelen"
+
+msgctxt "two_factor"
+msgid "Confirm with your password and current authenticator code."
+msgstr "Bevestig met je wachtwoord en huidige authenticatorcode."
+
+msgctxt "two_factor"
+msgid "Disable 2FA"
+msgstr "2FA uitschakelen"
+
+msgctxt "two_factor"
+msgid "Cancel"
+msgstr "Annuleren"
+
+msgctxt "two_factor"
+msgid "Owner recovery code"
+msgstr "Herstelcode van eigenaar"
+
+msgctxt "two_factor"
+msgid "Use the offline owner code. After a successful recovery you must set up 2FA again."
+msgstr "Gebruik de offline eigenaarscode. Na een geslaagde herstelactie moet je 2FA opnieuw instellen."
+
+msgctxt "two_factor"
+msgid "Recover"
+msgstr "Herstellen"
+
+msgctxt "two_factor"
+msgid "Back to authenticator code"
+msgstr "Terug naar authenticatorcode"
+
+msgctxt "two_factor"
+msgid "Recovery code"
+msgstr "Herstelcode"
+
+msgctxt "two_factor"
+msgid "Each recovery code can be used once."
+msgstr "Elke herstelcode kan één keer worden gebruikt."
+
+msgctxt "two_factor"
+msgid "Use recovery code"
+msgstr "Herstelcode gebruiken"
+
+msgctxt "two_factor"
+msgid "New recovery codes"
+msgstr "Nieuwe herstelcodes"
+
+msgctxt "two_factor"
+msgid "Save these codes now; they will not be shown again."
+msgstr "Sla deze codes nu op. Ze worden niet opnieuw weergegeven."
+
+msgctxt "two_factor"
+msgid "New owner offline recovery code"
+msgstr "Nieuwe offline herstelcode voor eigenaar"
+
+msgctxt "two_factor"
+msgid "Continue"
+msgstr "Doorgaan"
+
+msgctxt "two_factor"
+msgid "Regenerate recovery codes"
+msgstr "Herstelcodes opnieuw genereren"
+
+msgctxt "two_factor"
+msgid "Regenerate codes"
+msgstr "Codes opnieuw genereren"
+
+msgctxt "two_factor"
+msgid "Set up two-factor authentication"
+msgstr "Tweefactorauthenticatie instellen"
+
+msgctxt "two_factor"
+msgid "Two-factor authentication is enabled. Save these one-time recovery codes now; they will not be shown again."
+msgstr "Tweefactorauthenticatie is ingeschakeld. Sla deze eenmalige herstelcodes nu op. Ze worden niet opnieuw weergegeven."
+
+msgctxt "two_factor"
+msgid "Owner offline recovery code"
+msgstr "Offline herstelcode voor eigenaar"
+
+msgctxt "two_factor"
+msgid "Store it offline; using it requires setting up 2FA again."
+msgstr "Bewaar hem offline. Als je hem gebruikt, moet je 2FA opnieuw instellen."
+
+msgctxt "two_factor"
+msgid "Add this secret to an authenticator app, then enter the six-digit code."
+msgstr "Voeg dit geheim toe aan een authenticator-app en voer dan de zescijferige code in."
+
+msgctxt "two_factor"
+msgid "Secret:"
+msgstr "Geheim:"
+
+msgctxt "two_factor"
+msgid "otpauth URI:"
+msgstr "otpauth-URI:"
+
+msgctxt "two_factor"
+msgid "Enable 2FA"
+msgstr "2FA inschakelen"
+
+msgctxt "two_factor"
+msgid "Two-factor authentication"
+msgstr "Tweefactorauthenticatie"
+
+msgctxt "two_factor"
+msgid "Enter the six-digit code from your authenticator app."
+msgstr "Voer de zescijferige code uit je authenticator-app in."
+
+msgctxt "two_factor"
+msgid "Verify"
+msgstr "Verifiëren"
+
+msgctxt "two_factor"
+msgid "Use a recovery code"
+msgstr "Gebruik een herstelcode"
+
+msgctxt "two_factor"
+msgid "Back to login"
+msgstr "Terug naar inloggen"
+
+msgctxt "two_factor"
+msgid "Authenticator code"
+msgstr "Authenticatorcode"
+
+msgctxt "two_factor"
+msgid "Enter a six-digit code."
+msgstr "Voer een zescijferige code in."
+
+msgctxt "two_factor"
+msgid "Current password"
+msgstr "Huidig wachtwoord"
+
+msgctxt "two_factor"
+msgid "Code verification is temporarily unavailable. Try again later."
+msgstr "Codeverificatie is tijdelijk niet beschikbaar. Probeer het later opnieuw."
+
+msgctxt "two_factor"
+msgid "Too many attempts. Try again later."
+msgstr "Te veel pogingen. Probeer het later opnieuw."
+
+msgctxt "two_factor"
+msgid "Incorrect code."
+msgstr "Onjuiste code."
+
+msgctxt "two_factor"
+msgid "You used a recovery code. Generate a new set."
+msgstr "Je hebt een herstelcode gebruikt. Genereer een nieuwe set."
+
+msgctxt "two_factor"
+msgid "Incorrect recovery code."
+msgstr "Onjuiste herstelcode."
+
+msgctxt "two_factor"
+msgid "You used the offline owner code. Set up 2FA again."
+msgstr "Je hebt de offline eigenaarscode gebruikt. Stel 2FA opnieuw in."
+
+msgctxt "two_factor"
+msgid "Incorrect owner code."
+msgstr "Onjuiste eigenaarscode."
+
+msgctxt "two_factor"
+msgid "Incorrect password."
+msgstr "Onjuist wachtwoord."
+
+msgctxt "two_factor"
+msgid "2FA is off. Log in again to set it up."
+msgstr "2FA staat uit. Log opnieuw in om het in te stellen."
