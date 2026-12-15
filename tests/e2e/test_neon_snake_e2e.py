@@ -90,3 +90,55 @@ def test_touch_pad_is_outside_the_playfield(page: Page) -> None:
     )
     game.locator("#pause-button").tap()
     expect(game.locator("#pause-screen")).to_be_visible()
+
+
+@pytest.mark.parametrize(
+    "page",
+    [{"has_touch": True, "is_mobile": True, "viewport": {"width": 360, "height": 740}}],
+    indirect=True,
+)
+def test_mobile_guest_search_replay_and_exit_to_detail(page: Page) -> None:
+    detail = f"{BASE_URL}/ru/games/neon-snake/"
+    closes: list[str] = []
+    page.on("request", lambda req: closes.append(req.url) if req.url.endswith("/close") else None)
+    page.goto(f"{BASE_URL}/ru/", wait_until="domcontentloaded")
+    page.get_by_test_id("home-catalog-cta").tap()
+    # Pasting or using a mobile input method does not require a keyup.
+    with page.expect_response("**/ru/games/?q=Neon*") as search:
+        page.locator("#catalog-search").fill("Neon Snake")
+    assert search.value.ok
+    card = page.locator('[data-technical-id="neon_snake"]')
+    card.get_by_test_id("card-cover-link").tap()
+    expect(page).to_have_url(detail)
+    expect(page.get_by_test_id("detail-genre")).to_have_text("Аркады")
+    with page.expect_response("**/api/v1/sessions/*/activate") as first:
+        page.get_by_test_id("detail-play").tap()
+    assert first.value.ok
+    game = page.frame_locator("#game-frame")
+    with page.expect_response("**/api/v1/sessions/*/result") as result:
+        game.locator("#start-button").tap()
+    assert result.value.json()["code"] == "E_GUEST_FORBIDDEN"
+    expect(game.locator("#your-score")).to_have_text(
+        str(result.value.request.post_data_json["value"])
+    )
+    expect(game.locator("#result-status")).to_contain_text("не сохраняется")
+    with page.expect_response("**/api/v1/sessions/*/activate") as second:
+        game.locator("#play-again-button").tap()
+    assert second.value.ok and second.value.url != first.value.url
+    game.locator("#pause-button").tap()
+    with page.expect_response("**/api/v1/sessions/*/close") as closed:
+        game.locator("#pause-exit-button").tap()
+    assert closed.value.status == 204
+    expect(page).to_have_url(detail)
+    expect(page.get_by_test_id("detail-play")).to_be_visible()
+    assert closes == [r.value.url.removesuffix("activate") + "close" for r in (first, second)]
+
+
+def test_exit_from_result_screen_returns_to_game(page: Page) -> None:
+    page.goto(f"{BASE_URL}/en/games/neon-snake/play/", wait_until="domcontentloaded")
+    game = page.frame_locator("#game-frame")
+    game.locator("#start-button").click()
+    expect(game.locator("#result-status")).to_contain_text("not saved", timeout=20000)
+    game.locator("#result-exit-button").click()
+    expect(page).to_have_url(f"{BASE_URL}/en/games/neon-snake/")
+    expect(page.get_by_test_id("detail-play")).to_be_visible()

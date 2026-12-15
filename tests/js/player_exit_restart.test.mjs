@@ -31,7 +31,12 @@ const frame = {
     addEventListener() {},
 };
 
+const destinations = [];
+const detail = "https://portal.test/ru/games/archer/";
 globalThis.document = {
+    querySelector(selector) {
+        return selector === ".player-back" ? { href: detail } : null;
+    },
     getElementById() {
         return frame;
     },
@@ -39,6 +44,7 @@ globalThis.document = {
     visibilityState: "visible",
 };
 globalThis.window = {
+    location: { replace(url) { destinations.push(url); } },
     addEventListener(type, callback) {
         listeners.set(type, callback);
     },
@@ -238,6 +244,8 @@ test("exit during a pending restart cancels the replacement and closes the bridg
     });
     await send("ba:newSession", FOURTH_SESSION, restart);
     await send("ba:exit", FOURTH_SESSION, crypto.randomUUID());
+    await tick();
+    assert.deepEqual(destinations, [], "navigation waits for the pending result");
 
     submitResult.resolve(
         response(200, {
@@ -250,6 +258,8 @@ test("exit during a pending restart cancels the replacement and closes the bridg
     );
     await tick(60);
 
+    assert.deepEqual(destinations, [detail]);
+    listeners.get("pagehide")();
     assert.equal(createCount, 4, "exit cancels the queued replacement");
     assert.equal(
         fetchCalls.filter((call) => call.url.endsWith(`/sessions/${FOURTH_SESSION}/close`)).length,

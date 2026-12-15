@@ -19,6 +19,7 @@ if (frame) {
     const submissionChains = new Map();
     let sessionSwitch = Promise.resolve();
     let exitRequested = false;
+    let closedSession = "";
     let exitPromise = null;
 
     function headers(extra = {}) {
@@ -98,6 +99,7 @@ if (frame) {
             },
         );
         sessionId = createdPayload.sessionId;
+        closedSession = "";
         currentContext = activated.payload.context;
         return { sessionId, seed: currentContext.seed, context: currentContext };
     }
@@ -387,10 +389,16 @@ if (frame) {
         await closeSession(current);
         submissionKeys.delete(current);
         bridge?.markExited();
+        // Use the localized portal link, never a destination supplied by the game.
+        // Back should not restore a player whose SDK has permanently exited.
+        const detail = document.querySelector(".player-back");
+        if (detail) {
+            window.location.replace(detail.href);
+        }
     }
 
     async function closeSession(targetSession = sessionId) {
-        if (!targetSession) {
+        if (!targetSession || closedSession === targetSession) {
             return;
         }
         try {
@@ -399,14 +407,15 @@ if (frame) {
                 headers: headers(),
                 retry: false,
             });
+            closedSession = targetSession;
         } catch {
-            /* close is best-effort */
+            /* pagehide can still retry an unconfirmed close */
         }
     }
 
     function startHeartbeat() {
         globalThis.setInterval(() => {
-            if (document.visibilityState !== "visible") {
+            if (exitRequested || document.visibilityState !== "visible") {
                 return;
             }
             void api(`/api/v1/sessions/${sessionId}/heartbeat`, {
@@ -497,7 +506,7 @@ if (frame) {
     });
 
     function closeOnPageHide() {
-        if (!sessionId) {
+        if (!sessionId || sessionId === closedSession) {
             return;
         }
         // A submit in flight finishes the session itself; closing now would

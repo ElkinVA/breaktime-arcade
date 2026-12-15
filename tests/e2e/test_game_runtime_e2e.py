@@ -140,9 +140,11 @@ def test_probe_exit_keeps_the_portal_usable(page: Page) -> None:
     status = frame.locator("#probe-status")
     expect(status).to_have_attribute("data-state", "ready", timeout=15000)
 
-    frame.locator("#probe-exit").click()
-    expect(status).to_have_attribute("data-state", "exited", timeout=10000)
-    expect(page.locator("#player-status")).to_be_hidden()
+    with page.expect_response("**/api/v1/sessions/*/close") as closed:
+        frame.locator("#probe-exit").click()
+    assert closed.value.status == 204
+    expect(page).to_have_url(f"{BASE_URL}/en/games/probe/")
+    expect(page.get_by_test_id("detail-play")).to_be_visible()
 
 
 def test_authenticated_player_submits_leaderboard_and_returns(page: Page) -> None:

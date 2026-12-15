@@ -11,7 +11,7 @@
     <form method="get" action="{% url 'catalog:game_list' %}"
           role="search" aria-labelledby="catalog-heading"
           hx-get="{% url 'catalog:game_list' %}" hx-target="#game-results"
-          hx-push-url="true" hx-trigger="change, keyup changed delay:400ms, submit"
+          hx-push-url="true" hx-trigger="change, input changed delay:400ms from:#catalog-search, submit"
           hx-sync="this:replace"
           data-testid="catalog-filters"
           class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mb-8">

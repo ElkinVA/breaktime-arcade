@@ -113,10 +113,10 @@ def test_game_detail_without_additional_genres_or_tags_has_no_taxonomy_block() -
 
     assert response.status_code == 200
     assert 'data-testid="game-taxonomy"' not in content
-    assert "/en/genres/" not in content
     assert "?tag=" not in content
-    # The existing primary-genre breadcrumb is unchanged.
-    assert "· casual" in content
+    assert 'data-testid="detail-genre" href="/en/genres/casual-en/">Casual-en</a>' in content
+    assert "· casual" not in content
+    assert client.get("/en/genres/casual-en/").status_code == 200
 
 
 @pytest.mark.django_db
