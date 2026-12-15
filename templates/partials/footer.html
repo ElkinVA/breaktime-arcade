@@ -1,19 +1,21 @@
 {% load ba_i18n %}
 <footer class="bg-surface border-t border-text/10 mt-auto">
     <div class="max-w-7xl mx-auto px-4 py-8">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+        {% ba_t "footer.email" as translated_contact %}
+        {% public_support_email translated_contact as contact %}
+        <div class="grid grid-cols-1 {% if contact %}md:grid-cols-2{% endif %} gap-8">
             <div>
-                <h3 class="font-display font-bold mb-4">Breaktime Arcade</h3>
+                <h3 class="font-display font-bold mb-4">{% portal_name %}</h3>
                 <p class="text-muted text-sm">
                     {% ba_t "footer.tagline" %}
                 </p>
             </div>
+            {% if contact %}
             <div>
                 <h4 class="font-semibold mb-2">{% ba_t "footer.contact" %}</h4>
-                <p class="text-muted text-sm">
-                    {% ba_t "footer.email" %}
-                </p>
+                <p class="text-muted text-sm break-all" data-testid="support-email">{{ contact }}</p>
             </div>
+            {% endif %}
         </div>
         <nav class="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm"
              aria-label="{% if current_language_code == 'ru' %}Документы{% else %}Legal{% endif %}">
@@ -25,7 +27,7 @@
                data-testid="footer-privacy-link">{% if current_language_code == 'ru' %}Политика конфиденциальности{% if legal_privacy_language != 'ru' %} ({{ legal_privacy_language|upper }}){% endif %}{% else %}Privacy Notice{% endif %}</a>
         </nav>
         <div class="mt-6 pt-4 border-t border-text/10 text-center text-muted text-sm">
-            © 2026 Breaktime Arcade. {% ba_t "footer.rights" %}
+            © {% now "Y" %} {% portal_name %}. {% ba_t "footer.rights" %}
         </div>
     </div>
 </footer>

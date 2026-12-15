@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load ba_i18n %}
-{% block title %}{% if current_language_code == 'ru' %}Профиль —{% else %}Account —{% endif %} Breaktime Arcade{% endblock %}
+{% block title %}{% if current_language_code == 'ru' %}Профиль —{% else %}Account —{% endif %} {% portal_name %}{% endblock %}
 {% block content %}
 <section class="max-w-2xl mx-auto px-4 py-10">
     <div class="profile-heading flex flex-wrap items-start justify-between gap-4 mb-6">

@@ -49,9 +49,9 @@ def _deliver_verification(recipient: str, raw: str, request: HttpRequest) -> Non
     # Mail links must always lead to the configured portal, including behind a proxy.
     url = settings.PORTAL_ORIGIN.rstrip("/") + path
     sent = send_mail(
-        subject="Подтверждение почты Breaktime Arcade"
+        subject=f"Подтверждение почты {settings.PORTAL_NAME}"
         if getattr(request, "LANGUAGE_CODE", "en") == "ru"
-        else "Confirm your Breaktime Arcade email",
+        else f"Confirm your {settings.PORTAL_NAME} email",
         message=f"Для подтверждения почты перейдите по ссылке\n{url}"
         if getattr(request, "LANGUAGE_CODE", "en") == "ru"
         else f"Confirm your email: {url}",
@@ -122,9 +122,9 @@ def send_password_reset_email(delivery: PasswordResetDelivery, request: HttpRequ
     # Mail links must always lead to the configured portal, including behind a proxy.
     url = settings.PORTAL_ORIGIN.rstrip("/") + path
     sent = send_mail(
-        subject="Восстановление пароля Breaktime Arcade"
+        subject=f"Восстановление пароля {settings.PORTAL_NAME}"
         if getattr(request, "LANGUAGE_CODE", "en") == "ru"
-        else "Reset your Breaktime Arcade password",
+        else f"Reset your {settings.PORTAL_NAME} password",
         message=f"Для смены пароля перейдите по одноразовой ссылке\n{url}"
         if getattr(request, "LANGUAGE_CODE", "en") == "ru"
         else f"Reset your password: {url}",
@@ -142,7 +142,7 @@ def send_2fa_change_notice(user: User, *, enabled: bool) -> None:
         return
     action = "enabled" if enabled else "disabled"
     send_mail(
-        subject=f"Breaktime Arcade: two-factor authentication {action}",
+        subject=f"{settings.PORTAL_NAME}: two-factor authentication {action}",
         message=(
             f"Two-factor authentication was {action} for your account. "
             "If it was not you, contact support immediately."
@@ -161,7 +161,7 @@ def send_email_change_notice(old_email: str, request: HttpRequest) -> None:
     the lock is held.
     """
     send_mail(
-        subject="Your Breaktime Arcade email was changed",
+        subject=f"Your {settings.PORTAL_NAME} email was changed",
         message="A new email was added to your account. If it was not you, contact support.",
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[old_email],

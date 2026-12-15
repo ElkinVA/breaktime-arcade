@@ -147,9 +147,9 @@ def test_game_detail_renders_per_language_title_and_description() -> None:
     english_body = english.content.decode()
     russian_body = russian.content.decode()
 
-    assert _match(TITLE_RE, english_body, "title") == f"{EN_GAME_NAME} — Breaktime Arcade"
+    assert _match(TITLE_RE, english_body, "title") == f"{EN_GAME_NAME} — Skipster Games"
     assert _match(DESCRIPTION_RE, english_body, "description") == EN_GAME_DESCRIPTION
-    assert _match(TITLE_RE, russian_body, "title") == f"{RU_GAME_NAME} — Breaktime Arcade"
+    assert _match(TITLE_RE, russian_body, "title") == f"{RU_GAME_NAME} — Skipster Games"
     assert _match(DESCRIPTION_RE, russian_body, "description") == RU_GAME_DESCRIPTION
 
 
@@ -192,8 +192,8 @@ def test_catalog_list_renders_per_language_title_and_description() -> None:
     english_body = english.content.decode()
     russian_body = russian.content.decode()
 
-    assert _match(TITLE_RE, english_body, "title") == "Game catalog — Breaktime Arcade"
-    assert _match(TITLE_RE, russian_body, "title") == "Каталог игр — Breaktime Arcade"
+    assert _match(TITLE_RE, english_body, "title") == "Game catalog — Skipster Games"
+    assert _match(TITLE_RE, russian_body, "title") == "Каталог игр — Skipster Games"
     assert "Short browser games for a quick break" in _match(
         DESCRIPTION_RE, english_body, "description"
     )

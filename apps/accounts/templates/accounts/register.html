@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if current_language_code == 'ru' %}Создать аккаунт{% else %}Create account{% endif %} — Breaktime Arcade{% endblock %}
+{% block title %}{% if current_language_code == 'ru' %}Создать аккаунт{% else %}Create account{% endif %} — {% portal_name %}{% endblock %}
 {% block content %}
 <section class="auth-page max-w-lg mx-auto px-4 py-6">
     <h1 class="text-3xl font-display font-bold mb-2">{% if current_language_code == 'ru' %}Создать аккаунт{% else %}Create account{% endif %}</h1>

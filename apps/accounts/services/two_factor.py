@@ -25,7 +25,7 @@ def generate_secret() -> str:
 
 
 def provisioning_uri(user: User, secret: str) -> str:
-    issuer = getattr(settings, "TOTP_ISSUER", "Breaktime Arcade")
+    issuer = settings.TOTP_ISSUER
     return pyotp.TOTP(secret).provisioning_uri(name=user.login, issuer_name=issuer)
 
 

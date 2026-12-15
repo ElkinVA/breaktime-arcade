@@ -156,7 +156,7 @@ def test_catalog_list_emits_localized_item_list_and_breadcrumb() -> None:
     breadcrumbs = _block_of_type(blocks, "BreadcrumbList")
     crumb_items = breadcrumbs["itemListElement"]
     assert [item["position"] for item in crumb_items] == [1, 2]
-    assert crumb_items[0]["name"] == "Breaktime Arcade"
+    assert crumb_items[0]["name"] == "Skipster Games"
     assert crumb_items[0]["item"] == f"{_origin()}/ru/"
     assert crumb_items[1]["name"] == RU_CATALOG_TITLE
     assert crumb_items[1]["item"] == f"{_origin()}/ru/games/"
@@ -172,7 +172,7 @@ def test_catalog_list_emits_localized_item_list_and_breadcrumb() -> None:
     assert game_data["inLanguage"] == "ru"
     assert game_data["url"] == f"{_origin()}/ru/games/alpha-ru/"
     assert game_data["genre"] == RU_GENRE_NAME
-    assert game_data["publisher"]["name"] == "Breaktime Arcade"
+    assert game_data["publisher"]["name"] == "Skipster Games"
 
 
 @pytest.mark.django_db
@@ -201,7 +201,7 @@ def test_game_detail_emits_localized_video_game_and_breadcrumb() -> None:
     crumb_items = breadcrumbs["itemListElement"]
     assert [item["position"] for item in crumb_items] == [1, 2, 3]
     assert [item["name"] for item in crumb_items] == [
-        "Breaktime Arcade",
+        "Skipster Games",
         RU_CATALOG_TITLE,
         RU_GAME_NAME,
     ]

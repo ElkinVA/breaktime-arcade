@@ -2,7 +2,7 @@
 <header class="bg-surface border-b border-text/10">
     <div class="portal-header max-w-7xl mx-auto px-3 sm:px-4">
         <a href="/{{ current_language_code }}/" class="portal-brand font-display font-bold text-accent">
-            Breaktime Arcade
+            {% portal_name %}
         </a>
         <nav class="portal-links text-sm">
             <a href="{% url 'catalog:game_list' %}" class="font-semibold hover:text-accent">

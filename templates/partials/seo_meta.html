@@ -5,7 +5,7 @@
     {% for alternate in seo.alternates %}<link rel="alternate" hreflang="{{ alternate.hreflang }}" href="{{ alternate.url }}">
     {% endfor %}
     <meta property="og:type" content="{{ seo.og_type }}">
-    <meta property="og:site_name" content="Breaktime Arcade">
+    <meta property="og:site_name" content="{% portal_name %}">
     <meta property="og:title" content="{{ seo.title }}">
     {% if seo.description %}<meta property="og:description" content="{{ seo.description }}">{% endif %}
     <meta property="og:url" content="{{ seo.canonical_url }}">

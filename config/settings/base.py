@@ -95,6 +95,7 @@ TEMPLATES = [
         "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
+            "builtins": ["apps.core.branding"],
             "context_processors": [
                 "django.template.context_processors.debug",
                 "django.template.context_processors.request",
@@ -210,7 +211,11 @@ REGISTRATION_LEGAL_SNAPSHOT_MAX_AGE_SECONDS = 3600
 # the locale-aware legal routes. Do not use these values to change legal links.
 LEGAL_TERMS_URL = env("LEGAL_TERMS_URL", "/legal/terms/")
 LEGAL_PRIVACY_URL = env("LEGAL_PRIVACY_URL", "/legal/privacy/")
-TOTP_ISSUER = env("TOTP_ISSUER", "Breaktime Arcade")
+PORTAL_NAME = env("PORTAL_NAME").strip() or "Skipster Games"
+if not PORTAL_NAME.isprintable():
+    raise ValueError("PORTAL_NAME must be a single printable line")
+SUPPORT_EMAIL = env("SUPPORT_EMAIL").strip()
+TOTP_ISSUER = env("TOTP_ISSUER").strip() or PORTAL_NAME
 NICKNAME_HMAC_KEY = env("NICKNAME_HMAC_KEY", SECRET_KEY or "")
 NICKNAME_CHANGE_INTERVAL_DAYS = 30
 ACCOUNT_DELETION_WINDOW_DAYS = 7

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load ba_i18n %}
-{% block title %}{% if title %}{{ title }}{% else %}Game{% endif %} — Breaktime Arcade{% endblock %}
+{% block title %}{% if title %}{{ title }}{% else %}Game{% endif %} — {% portal_name %}{% endblock %}
 {% block body_class %} player-page{% endblock %}
 {% block content %}
 <section class="player-shell" id="player-shell">

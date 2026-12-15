@@ -23,7 +23,6 @@ from apps.i18n.models import Language
 from apps.i18n.services import translate
 from apps.i18n.services.dictionary import RequestDictionaries
 
-SITE_NAME = "Breaktime Arcade"
 OG_LOCALES = {
     "en": "en_US",
     "de": "de_DE",
@@ -185,7 +184,7 @@ def _video_game_payload(
         "gamePlatform": "Web browser",
         "publisher": {
             "@type": "Organization",
-            "name": SITE_NAME,
+            "name": settings.PORTAL_NAME,
             "url": f"{_origin()}/",
         },
     }
@@ -258,7 +257,11 @@ def home_seo(
     if not codes:
         codes = (FALLBACK_LANGUAGE_CODE,)
     lookup = _ui_strings(language_code, "home")
-    title = lookup("meta_title") or lookup("hero_title") or SITE_NAME
+    title = lookup("meta_title") or lookup("hero_title") or settings.PORTAL_NAME
+    # Historical seeds and existing language packs contain a literal brand.
+    # Leave editorial titles without the legacy prefix untouched.
+    if title.startswith("Breaktime Arcade — "):
+        title = settings.PORTAL_NAME + title.removeprefix("Breaktime Arcade")
     description = lookup("meta_description") or lookup("hero_subtitle") or title
 
     def path_for(code: str) -> str:
@@ -307,7 +310,7 @@ def genre_seo(
 
     breadcrumbs = _breadcrumb_payload(
         (
-            (SITE_NAME, _absolute(f"/{language_code}/")),
+            (settings.PORTAL_NAME, _absolute(f"/{language_code}/")),
             (
                 lookup("title") or "Game catalog",
                 _absolute(f"/{language_code}/games/"),
@@ -376,7 +379,7 @@ def game_seo(
     )
     breadcrumbs = _breadcrumb_payload(
         (
-            (SITE_NAME, _absolute(f"/{language_code}/")),
+            (settings.PORTAL_NAME, _absolute(f"/{language_code}/")),
             (catalog_title, _absolute(f"/{language_code}/games/")),
             (title, canonical_url),
         )
@@ -430,7 +433,7 @@ def catalog_seo(
         _json_ld(
             _breadcrumb_payload(
                 (
-                    (SITE_NAME, _absolute(f"/{language_code}/")),
+                    (settings.PORTAL_NAME, _absolute(f"/{language_code}/")),
                     (title, catalog_url),
                 )
             )

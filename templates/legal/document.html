@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ seo.title }} — Breaktime Arcade{% endblock %}
+{% block title %}{{ seo.title }} — {% portal_name %}{% endblock %}
 {% block meta %}{% include "partials/seo_meta.html" %}{% endblock %}
 {% block content %}
 <article class="max-w-3xl mx-auto px-4 py-10"
@@ -21,7 +21,7 @@
         </div>
     {% endif %}
     <p class="text-sm text-muted mb-2">
-        <a class="text-accent" href="/{{ current_language_code }}/">Breaktime Arcade</a>
+        <a class="text-accent" href="/{{ current_language_code }}/">{% portal_name %}</a>
     </p>
     <h1 class="text-3xl md:text-4xl font-display font-bold mb-4">{{ legal_title }}</h1>
     <dl class="mb-8 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-muted"

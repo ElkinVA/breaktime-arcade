@@ -44,7 +44,7 @@ LEGAL_DOCUMENTS: dict[str, LegalDocument] = {
     "terms": LegalDocument(
         slug="terms",
         title="Terms & Game Rules",
-        description=("Draft terms for using the Breaktime Arcade portal, accounts and games."),
+        description=("Draft terms for using the portal, accounts and games."),
         version_setting="TERMS_VERSION",
     ),
     "privacy": LegalDocument(
