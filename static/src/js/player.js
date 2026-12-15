@@ -3,6 +3,7 @@ import { HostBridge } from "./host_protocol.js";
 import { roomApiRequest } from "./room_api.js";
 
 const API_TIMEOUT_MS = 10_000;
+const STORAGE_EXIT_TIMEOUT_MS = 3_000;
 
 const frame = document.getElementById("game-frame");
 if (frame) {
@@ -44,7 +45,9 @@ if (frame) {
                 };
                 // A blackholed request must not block a restart forever: every
                 // attempt gets its own timeout, then api() retries/fails.
-                request.signal ??= AbortSignal.timeout(API_TIMEOUT_MS);
+                request.signal?.throwIfAborted();
+                const timeout = AbortSignal.timeout(API_TIMEOUT_MS);
+                request.signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
                 const response = await fetch(path, request);
                 let payload = null;
                 if (response.status !== 204) {
@@ -62,7 +65,7 @@ if (frame) {
                 }
                 lastError = error;
             } catch (error) {
-                if (error.status && error.status < 500) {
+                if (requestOptions.signal?.aborted || (error.status && error.status < 500)) {
                     throw error;
                 }
                 lastError = error;
@@ -255,14 +258,34 @@ if (frame) {
 
     // All keys share one revision. Finish each read-modify-write before the
     // next SDK operation reads storage, including simultaneous room cleanup.
+    const storageExit = new AbortController();
     let storageQueue = Promise.resolve();
     function enqueueStorage(requestId, payload) {
+        if (exitRequested) return;
         const owner = sessionId;
         storageQueue = storageQueue.then(() => {
-            if (owner === sessionId && !exitRequested) {
+            if (owner === sessionId && !storageExit.signal.aborted) {
                 return storage(requestId, payload);
             }
         });
+    }
+
+    async function finishStorage() {
+        // Leaving a room queues two removals. Closing the session between
+        // them makes the server reject the second write. Bound the entire
+        // queue so a disconnected player can still return to the portal.
+        let timer;
+        const deadline = new Promise(resolve => {
+            timer = globalThis.setTimeout(() => {
+                storageExit.abort();
+                resolve();
+            }, STORAGE_EXIT_TIMEOUT_MS);
+        });
+        try {
+            await Promise.race([storageQueue, deadline]);
+        } finally {
+            globalThis.clearTimeout(timer);
+        }
     }
 
     function sameJson(a, b) {
@@ -277,11 +300,11 @@ if (frame) {
     async function confirmStorageWrite(error, payload, requestSession) {
         // A lost PUT response can make the retry conflict with our own write.
         // Never overwrite another tab's changes or retry a genuine conflict.
-        if (sessionId !== requestSession || !error.retried || error.code !== "E_STORAGE_CONFLICT") {
+        if (storageExit.signal.aborted || sessionId !== requestSession || !error.retried || error.code !== "E_STORAGE_CONFLICT") {
             throw error;
         }
         const latest = await api(`/api/v1/games/${gameId}/storage`, {
-            headers: { Accept: "application/json" }, retry: false,
+            signal: storageExit.signal, headers: { Accept: "application/json" }, retry: false,
         });
         const data = latest.payload?.data;
         if (!data || typeof data !== "object") throw error;
@@ -298,9 +321,9 @@ if (frame) {
         try {
             const { response, payload: current } = await api(
                 `/api/v1/games/${gameId}/storage`,
-                { headers: { Accept: "application/json" } },
+                { signal: storageExit.signal, headers: { Accept: "application/json" } },
             );
-            if (sessionId !== requestSession) {
+            if (storageExit.signal.aborted || sessionId !== requestSession) {
                 return;
             }
             const data = current.data && typeof current.data === "object" ? current.data : {};
@@ -323,6 +346,7 @@ if (frame) {
                 `/api/v1/games/${gameId}/storage`,
                 {
                     method: "PUT",
+                    signal: storageExit.signal,
                     headers: headers({
                         "If-Match":
                             current.revision === 0
@@ -332,7 +356,7 @@ if (frame) {
                     body: JSON.stringify(next),
                 },
             ).catch(error => confirmStorageWrite(error, payload, requestSession));
-            if (sessionId !== requestSession) {
+            if (storageExit.signal.aborted || sessionId !== requestSession) {
                 return;
             }
             bridge.sendStorageData(requestId, {
@@ -340,7 +364,7 @@ if (frame) {
                 revision: saved.revision ?? 0,
             });
         } catch (error) {
-            if (sessionId !== requestSession) {
+            if (storageExit.signal.aborted || sessionId !== requestSession) {
                 return;
             }
             bridge.sendError(requestId, error.code || "E_INTERNAL", error.message);
@@ -414,7 +438,7 @@ if (frame) {
 
     async function performExit(destination) {
         const current = sessionId;
-        await waitForSubmission(current);
+        await Promise.all([waitForSubmission(current), finishStorage()]);
         await closeSession(current);
         submissionKeys.delete(current);
         bridge?.markExited();
