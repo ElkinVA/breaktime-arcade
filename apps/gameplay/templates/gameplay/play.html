@@ -11,7 +11,7 @@
             </svg>
             <span class="truncate">{{ title|default:game.technical_id }}</span>
         </a>
-        <a class="player-catalog" href="{% url 'catalog:game_list' %}">
+        <a class="player-catalog" data-catalog-return href="{% url 'catalog:game_list' %}">
             <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                 <rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/>
                 <rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>

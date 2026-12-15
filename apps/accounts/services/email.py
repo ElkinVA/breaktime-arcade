@@ -34,8 +34,12 @@ def send_verification_email(user: User, request: HttpRequest) -> None:
     # Mail links must always lead to the configured portal, including behind a proxy.
     url = settings.PORTAL_ORIGIN.rstrip("/") + path
     send_mail(
-        subject="Confirm your Breaktime Arcade email",
-        message=f"Confirm your email: {url}",
+        subject="Подтверждение почты Breaktime Arcade"
+        if getattr(request, "LANGUAGE_CODE", "en") == "ru"
+        else "Confirm your Breaktime Arcade email",
+        message=f"Для подтверждения почты перейдите по ссылке\n{url}"
+        if getattr(request, "LANGUAGE_CODE", "en") == "ru"
+        else f"Confirm your email: {url}",
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[email.email],
         fail_silently=False,
@@ -101,8 +105,12 @@ def send_password_reset_email(delivery: PasswordResetDelivery, request: HttpRequ
     # Mail links must always lead to the configured portal, including behind a proxy.
     url = settings.PORTAL_ORIGIN.rstrip("/") + path
     send_mail(
-        subject="Reset your Breaktime Arcade password",
-        message=f"Reset your password: {url}",
+        subject="Восстановление пароля Breaktime Arcade"
+        if getattr(request, "LANGUAGE_CODE", "en") == "ru"
+        else "Reset your Breaktime Arcade password",
+        message=f"Для смены пароля перейдите по одноразовой ссылке\n{url}"
+        if getattr(request, "LANGUAGE_CODE", "en") == "ru"
+        else f"Reset your password: {url}",
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[delivery.recipient],
         fail_silently=False,

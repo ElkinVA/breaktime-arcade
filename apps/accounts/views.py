@@ -528,6 +528,15 @@ def two_factor_disable(request: HttpRequest) -> HttpResponse:
     return render(request, "accounts/two_factor_disable.html", {"form": form})
 
 
+def _invalid_account_link(request: HttpRequest) -> None:
+    messages.error(
+        request,
+        "Ссылка недействительна или истекла."
+        if getattr(request, "LANGUAGE_CODE", "en") == "ru"
+        else "This link is invalid or has expired.",
+    )
+
+
 @never_cache
 def verify_email(request: HttpRequest, token: str) -> HttpResponse:
     with transaction.atomic():
@@ -536,9 +545,14 @@ def verify_email(request: HttpRequest, token: str) -> HttpResponse:
         # (ARCADE-EMAIL-VERIFY-RESET-RACE-001).
         email = verify_email_token(token)
     if email is None:
-        messages.error(request, "Ссылка недействительна или истекла.")
+        _invalid_account_link(request)
     else:
-        messages.success(request, "Email подтверждён.")
+        messages.success(
+            request,
+            "Email подтверждён."
+            if getattr(request, "LANGUAGE_CODE", "en") == "ru"
+            else "Email verified.",
+        )
     return redirect("account:profile" if request.user.is_authenticated else "accounts:login")
 
 
@@ -561,7 +575,12 @@ def password_reset_request(request: HttpRequest) -> HttpResponse:
         email = str(form.cleaned_data["email"])
         decision = password_reset_attempt(email, _ip(request))
         if decision.unavailable:
-            messages.error(request, "Сервис восстановления временно недоступен. Попробуйте позже.")
+            messages.error(
+                request,
+                "Сервис восстановления временно недоступен. Попробуйте позже."
+                if getattr(request, "LANGUAGE_CODE", "en") == "ru"
+                else "Password recovery is temporarily unavailable. Please try again later.",
+            )
             return render(request, "accounts/password_reset.html", {"form": form}, status=503)
         if decision.allowed:
             # ARCADE-EMAIL-VERIFY-RESET-RACE-001: resolve the account and take
@@ -599,7 +618,9 @@ def password_reset_request(request: HttpRequest) -> HttpResponse:
                     logger.warning("account.email.password_reset_send_failed")
         messages.success(
             request,
-            "Если для этого email есть подтверждённый аккаунт, запрос на восстановление принят.",
+            "Если для этого email есть подтверждённый аккаунт, запрос на восстановление принят."
+            if getattr(request, "LANGUAGE_CODE", "en") == "ru"
+            else "If this address is verified, your password reset request has been accepted.",
         )
         return redirect("accounts:login")
     return render(request, "accounts/password_reset.html", {"form": form})
@@ -609,7 +630,7 @@ def password_reset_request(request: HttpRequest) -> HttpResponse:
 def password_reset_confirm(request: HttpRequest, token: str) -> HttpResponse:
     token_user = password_reset_token_user(token)
     if token_user is None:
-        messages.error(request, "Ссылка недействительна или истекла.")
+        _invalid_account_link(request)
         return redirect("accounts:password_reset")
     form = SetPasswordForm(request.POST or None, user=token_user)
     if request.method == "POST" and form.is_valid():
@@ -622,11 +643,11 @@ def password_reset_confirm(request: HttpRequest, token: str) -> HttpResponse:
             # current or observes the token already invalidated.
             user = User.objects.select_for_update().filter(pk=token_user.pk).first()
             if user is None or not user.is_active:
-                messages.error(request, "Ссылка недействительна или истекла.")
+                _invalid_account_link(request)
                 return redirect("accounts:password_reset")
             token_obj = consume_token(token, AccountToken.PURPOSE_PASSWORD_RESET)
             if token_obj is None or token_obj.user_id != user.pk:
-                messages.error(request, "Ссылка недействительна или истекла.")
+                _invalid_account_link(request)
                 return redirect("accounts:password_reset")
             email = EmailAddress.objects.filter(user=user).first()
             if (
@@ -634,13 +655,18 @@ def password_reset_confirm(request: HttpRequest, token: str) -> HttpResponse:
                 or email.verified_at is None
                 or email.email.casefold() != token_obj.email.casefold()
             ):
-                messages.error(request, "Ссылка недействительна или истекла.")
+                _invalid_account_link(request)
                 return redirect("accounts:password_reset")
             user.set_password(str(form.cleaned_data["password1"]))
             user.save(update_fields=["password"])
             invalidate_tokens(user, AccountToken.PURPOSE_PASSWORD_RESET)
             _invalidate_other_sessions(request, user)
-        messages.success(request, "Пароль изменён. Войдите с новым паролем.")
+        messages.success(
+            request,
+            "Пароль изменён. Войдите с новым паролем."
+            if getattr(request, "LANGUAGE_CODE", "en") == "ru"
+            else "Password changed. Log in with your new password.",
+        )
         return redirect("accounts:login")
     return render(request, "accounts/password_reset_confirm.html", {"form": form, "token": token})
 

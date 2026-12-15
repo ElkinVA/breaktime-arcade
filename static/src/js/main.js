@@ -61,7 +61,23 @@ document.addEventListener("htmx:historyRestore", () => {
   document.getElementById("game-results")?.removeAttribute("aria-busy");
 });
 
+// Carry filters only on explicit return links, without persisting searches
+// or changing the canonical game URL. A missing referrer leaves the link intact.
+function restoreCatalogLink() {
+  const link = document.querySelector("[data-catalog-return]");
+  if (!link || link.search || !document.referrer) return;
+  const previous = new URL(document.referrer);
+  if (previous.origin !== location.origin || previous.pathname !== link.pathname) return;
+  const filters = new URLSearchParams();
+  const allowed = new Set(["q", "genre", "language", "duration", "sort", "mobile", "tag", "page"]);
+  for (const [key, value] of previous.searchParams) {
+    if (allowed.has(key)) filters.append(key, value);
+  }
+  if (filters.size) link.setAttribute("href", link.pathname + "?" + filters.toString());
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  restoreCatalogLink();
   // The search field can receive input before HTMX attaches its listeners.
   const search = document.getElementById("catalog-search");
   if (search && search.value !== search.defaultValue) {

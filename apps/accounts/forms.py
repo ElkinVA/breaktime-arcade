@@ -218,13 +218,21 @@ class SetPasswordForm(forms.Form):
     def __init__(self, *args: Any, user: User, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.user = user
+        if get_language() != "ru":
+            self.fields["password1"].label = "New password"
+            self.fields["password2"].label = "Repeat password"
+        for field in self.fields.values():
+            field.widget.attrs["autocomplete"] = "new-password"
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean() or {}
         password = cleaned.get("password1")
         password2 = cleaned.get("password2")
         if password and password2 and password != password2:
-            self.add_error("password2", "Пароли не совпадают.")
+            self.add_error(
+                "password2",
+                "Пароли не совпадают." if get_language() == "ru" else "Passwords do not match.",
+            )
         if isinstance(password, str):
             try:
                 validate_password(password, user=self.user)
@@ -232,14 +240,26 @@ class SetPasswordForm(forms.Form):
                 self.add_error("password1", exc)
             try:
                 if password_is_pwned(password):
-                    self.add_error("password1", "Этот пароль найден в утечках.")
+                    self.add_error(
+                        "password1",
+                        "Этот пароль найден в утечках."
+                        if get_language() == "ru"
+                        else "This password was found in a data breach.",
+                    )
             except HIBPUnavailable:
-                self.add_error("password1", "Проверка пароля временно недоступна.")
+                self.add_error(
+                    "password1",
+                    "Проверка пароля временно недоступна."
+                    if get_language() == "ru"
+                    else "Password checking is temporarily unavailable.",
+                )
         return cleaned
 
 
 class PasswordResetRequestForm(forms.Form):
-    email = forms.EmailField(label="Email")
+    email = forms.EmailField(
+        label="Email", widget=forms.EmailInput(attrs={"autocomplete": "email"})
+    )
 
 
 class DeleteAccountForm(forms.Form):

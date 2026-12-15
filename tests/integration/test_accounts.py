@@ -744,3 +744,41 @@ def test_auth_switch_keeps_game_destination_and_language() -> None:
         assert "next=%2Fru%2Fgames%2Fneon-snake%2Fleaderboard%2F%3Fpage%3D2" in html
         assert "Логин" in html
     assert "Repeat password" in client.get("/en/auth/register/").content.decode()
+
+
+@pytest.mark.django_db
+@override_settings(
+    CACHES=LOCMEM_CACHES, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"
+)
+def test_russian_recovery_keeps_language_and_neutral_response() -> None:
+    client = Client()
+    registered = client.post("/ru/auth/register/", payload())
+    assert registered.status_code == 302
+    assert "Подтверждение почты" in mail.outbox[0].subject
+    assert "/ru/auth/verify-email/" in mail.outbox[0].body
+    email = EmailAddress.objects.get(user__login="alice")
+    email.verified_at = timezone.now()
+    email.save(update_fields=["verified_at", "updated_at"])
+    mail.outbox.clear()
+    client.logout()
+    for address in ("missing@example.com", "alice@example.com"):
+        response = client.post("/ru/auth/password-reset/", {"email": address}, follow=True)
+        assert response.status_code == 200
+        assert "запрос на восстановление принят" in response.content.decode()
+        assert address not in response.content.decode()
+    assert len(mail.outbox) == 1
+    assert "Восстановление пароля" in mail.outbox[0].subject
+    link = re.search(r"/ru/auth/password-reset/confirm/[^/]+/", mail.outbox[0].body)
+    assert link is not None
+    form = client.get(link.group()).content.decode()
+    assert "Задайте новый пароль" in form
+    assert form.count('autocomplete="new-password"') == 2
+    result = client.post(
+        link.group(),
+        {"password1": "new correct horse battery", "password2": "new correct horse battery"},
+        follow=True,
+    )
+    assert "Войдите с новым паролем" in result.content.decode()
+    expired = client.get(link.group(), follow=True).content.decode()
+    assert "Ссылка недействительна или истекла" in expired
+    assert 'role="alert"' in expired

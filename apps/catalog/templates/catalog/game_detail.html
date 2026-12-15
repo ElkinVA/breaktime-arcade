@@ -5,7 +5,7 @@
 {% block content %}
 <section class="max-w-4xl mx-auto px-4 py-5 md:py-10">
     <nav aria-label="{% ba_t 'ui.breadcrumb' %}" class="text-sm text-muted mb-2">
-        <a class="text-accent" href="{% url 'catalog:game_list' %}">{% ba_t "catalog.back_to_catalog" %}</a>
+        <a class="text-accent" href="{% url 'catalog:game_list' %}" data-catalog-return>{% ba_t "catalog.back_to_catalog" %}</a>
         {% if taxonomy.primary_genre %}
             · <a class="text-accent" data-testid="detail-genre" href="{% url 'catalog:genre_detail' slug=taxonomy.primary_genre.slug %}">{{ taxonomy.primary_genre.name }}</a>
         {% endif %}

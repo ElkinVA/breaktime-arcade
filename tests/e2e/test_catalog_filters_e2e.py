@@ -324,3 +324,28 @@ def test_catalog_retry_preserves_results(page: Page, failure: str) -> None:
     expect(page).to_have_url(query)
     assert page.evaluate("window.catalogMarker")
     assert results.get_attribute("aria-busy") is None
+
+
+def test_detail_return_keeps_only_catalog_filters(page: Page, filter_seed: dict[str, str]) -> None:
+    catalog = f"{BASE_URL}/en/games/"
+    page.goto(catalog + "?ignoreme=yes", wait_until="domcontentloaded")
+    page.select_option("#catalog-genre", filter_seed["genre_code"])
+    _wait_for_query(page, f"genre={filter_seed['genre_code']}")
+    page.select_option("#catalog-language", "ru")
+    _wait_for_query(page, "language=ru")
+    page.get_by_role("link", name=filter_seed["game_a_name_en"], exact=True).click()
+    back = page.locator("[data-catalog-return]")
+    expect(back).to_have_attribute("href", re.compile(r"language=ru"))
+    back.click()
+    expect(page.locator("#catalog-genre")).to_have_value(filter_seed["genre_code"])
+    expect(page.locator("#catalog-language")).to_have_value("ru")
+    assert "ignoreme" not in page.url
+    page.goto(
+        catalog + filter_seed["game_a_slug"] + "/", referer=catalog + "?tag=a&tag=b&ignoreme=1"
+    )
+    expect(back).to_have_attribute("href", "/en/games/?tag=a&tag=b")
+    page.goto(
+        catalog + filter_seed["game_a_slug"] + "/",
+        referer="https://other.example/en/games/?q=other",
+    )
+    expect(back).to_have_attribute("href", "/en/games/")
