@@ -12,6 +12,7 @@ MAX_EVENT_LOG_EVENTS = 20_000
 
 class SessionCreateSerializer(serializers.Serializer):
     game_id = serializers.CharField(max_length=40)
+    runtime_hash = serializers.RegexField(r"^[0-9a-f]{64}\Z", required=False)
 
 
 class SessionActivateSerializer(serializers.Serializer):

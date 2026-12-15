@@ -1415,3 +1415,50 @@ def test_create_sweep_and_beat_task_do_not_deadlock() -> None:
     outcomes = _run_parallel([sweep, beat_task])
     assert len(outcomes) == 2, outcomes
     assert all(outcome == "ok" for outcome in outcomes), outcomes
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_stale_runtime_cannot_start_a_session_for_the_new_build() -> None:
+    game = _game()
+    client, csrf = _client()
+    stale = client.post(
+        API,
+        data=json.dumps({"game_id": game.technical_id, "runtime_hash": "c" * 64}),
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=csrf,
+    )
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "E_GAME_UPDATED"
+    assert not GameSession.objects.filter(game=game).exists()
+    assert COOKIE_NAME not in stale.cookies
+    created = _create(client, csrf, game, runtime_hash=game.current_version.runtime_hash)
+    assert GameSession.objects.get(pk=created["sessionId"]).game_version == game.current_version
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_publish_between_ticket_and_activation_keeps_existing_session_only() -> None:
+    game = _game()
+    client, csrf = _client()
+    live = _create(client, csrf, game)
+    active = _activate(client, csrf, live["sessionId"], live["ticket"])
+    assert active.status_code == 200
+    pending = _create(client, csrf, game)
+    replacement = GameVersion.objects.create(
+        game=game,
+        semver="1.0.1",
+        package_hash="c" * 64,
+        runtime_hash="d" * 64,
+        sdk_version="1.1.0",
+        size_bytes=1000,
+        manifest={},
+        supported_languages=["en"],
+    )
+    game.current_version = replacement
+    game.save(update_fields=["current_version"])
+    refused = _activate(client, csrf, pending["sessionId"], pending["ticket"])
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "E_GAME_UPDATED"
+    assert GameSession.objects.get(pk=pending["sessionId"]).state == GameSession.STATE_EXPIRED
+    assert GameSession.objects.get(pk=live["sessionId"]).state == GameSession.STATE_ACTIVE

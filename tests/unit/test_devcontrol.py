@@ -668,6 +668,7 @@ def test_sandbox_compose_is_isolated(tmp_path: Path) -> None:
     )
     assert "internal: true" in document
     assert "test-only" in document
+    assert "pg_isready -h 127.0.0.1" in document
     assert "TELEGRAM" not in document
     assert "read_only: true" in document
     assert "no-new-privileges:true" in document

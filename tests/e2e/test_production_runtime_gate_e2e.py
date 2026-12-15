@@ -413,7 +413,16 @@ def test_production_runtime_gate_end_to_end(tmp_path: Path) -> None:
         for _ in range(60):
             if (
                 _docker(
-                    "exec", db_name, "pg_isready", "-U", "ba", "-d", "ba_gate", check=False
+                    "exec",
+                    db_name,
+                    "pg_isready",
+                    "-h",
+                    "127.0.0.1",
+                    "-U",
+                    "ba",
+                    "-d",
+                    "ba_gate",
+                    check=False,
                 ).returncode
                 == 0
             ):

@@ -156,6 +156,7 @@ def create_session(
     response: HttpResponse,
     *,
     game_id: str,
+    runtime_hash: str | None = None,
     now: datetime | None = None,
 ) -> tuple[GameSession, str, datetime]:
     current = _now(now)
@@ -167,6 +168,10 @@ def create_session(
     )
     if game is None or game.current_version is None:
         raise SessionError("E_SESSION_INVALID", "Game is not available", 404)
+
+    # The portal may be reusing an iframe from before a publish or rollback.
+    if runtime_hash is not None and game.current_version.runtime_hash != runtime_hash:
+        raise SessionError("E_GAME_UPDATED", "Reload the game to start a new session", 409)
 
     subject_type, subject_id, mode, _nickname = _subject(request, response, create_guest=True)
     max_seconds = max(0, min(int(game.max_session_seconds or 1800), MAX_SESSION_SECONDS))
@@ -256,6 +261,7 @@ def activate_session(
 ) -> dict[str, object]:
     current = _now(now)
     expired = False
+    game_updated = False
     with transaction.atomic():
         session, nickname = _load_owned_session(request, session_id, lock=True)
         if session.state == GameSession.STATE_FINISHED:
@@ -279,6 +285,16 @@ def activate_session(
             session.state = GameSession.STATE_EXPIRED
             session.save(update_fields=["state", "updated_at"])
             expired = True
+        elif (
+            session.game.status != Game.STATUS_PUBLISHED
+            or session.game.current_version_id != session.game_version_id
+        ):
+            # Persist invalidation even if the original version is later restored.
+            session.state = GameSession.STATE_EXPIRED
+            session.ticket_hash = None
+            session.ticket_expires_at = None
+            session.save(update_fields=["state", "ticket_hash", "ticket_expires_at", "updated_at"])
+            game_updated = True
         else:
             nonce_hash = _hash(binding_nonce)
             if session.binding_nonce_hash and not hmac.compare_digest(
@@ -324,6 +340,8 @@ def activate_session(
             )
             return _build_context(session, request, nickname)
 
+    if game_updated:
+        raise SessionError("E_GAME_UPDATED", "Reload the game to start a new session", 409)
     if expired:
         raise SessionError("E_SESSION_EXPIRED", "Session is expired", 410)
     raise SessionError("E_TICKET_INVALID", "Ticket is invalid", 400)

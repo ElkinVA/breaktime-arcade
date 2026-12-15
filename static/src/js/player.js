@@ -3,6 +3,7 @@ import { HostBridge } from "./host_protocol.js";
 import { roomApiRequest } from "./room_api.js";
 
 const API_TIMEOUT_MS = 10_000;
+const GAME_HELLO_TIMEOUT_MS = 20_000;
 const STORAGE_EXIT_TIMEOUT_MS = 3_000;
 
 const frame = document.getElementById("game-frame");
@@ -12,7 +13,10 @@ if (frame) {
     const runtimeUrl = frame.dataset.src;
     // Localized by the play page via {% ba_t %}; never hardcode a language here.
     const startErrorMessage = frame.dataset.startError || "";
-    const iframeOrigin = new URL(runtimeUrl).origin;
+    const runtime = new URL(runtimeUrl);
+    const iframeOrigin = runtime.origin;
+    const runtimeHash = runtime.pathname.split("/")[2];
+    let helloTimer;
     let sessionId = "";
     let currentContext = {};
     let bridge = null;
@@ -85,7 +89,7 @@ if (frame) {
             fallbackMessage: startErrorMessage,
             method: "POST",
             headers: headers(),
-            body: JSON.stringify({ game_id: gameId }),
+            body: JSON.stringify({ game_id: gameId, runtime_hash: runtimeHash }),
         });
         const createdPayload = created.payload;
         const nonce = crypto.randomUUID().replaceAll("-", "");
@@ -421,6 +425,9 @@ if (frame) {
             bridge.sendSession(requestId, created);
         } catch (error) {
             bridge?.sendError(requestId, error.code || "E_INTERNAL", error.message);
+            if (error.code === "E_GAME_UPDATED" && !exitRequested) {
+                failLaunch();
+            }
         }
     }
 
@@ -480,6 +487,14 @@ if (frame) {
         }, 30000);
     }
 
+    function failLaunch() {
+        exitRequested = true;
+        bridge?.markExited();
+        showPlayerError(startErrorMessage);
+        document.querySelector(".player-retry")?.focus();
+        void closeSession();
+    }
+
     function showPlayerError(message) {
         const status = document.getElementById("player-status");
         if (status) {
@@ -518,6 +533,7 @@ if (frame) {
             sessionId,
             onMessage(type, payload, requestId) {
                 if (type === "ba:hello") {
+                    globalThis.clearTimeout(helloTimer);
                     bridge.sendContext(currentContext, requestId);
                 } else if (type === "ba:submit") {
                     void submitResult(requestId, payload);
@@ -541,8 +557,19 @@ if (frame) {
             const created = await createSession();
             bridge = createBridge();
             startHeartbeat();
+            // A publish can retire the iframe's files after activation. A
+            // cross-origin error page never sends the SDK hello.
+            helloTimer = globalThis.setTimeout(() => {
+                if (!exitRequested && bridge.state === "init") {
+                    failLaunch();
+                }
+            }, GAME_HELLO_TIMEOUT_MS);
             frame.src = `${runtimeUrl}&s=${encodeURIComponent(created.sessionId)}`;
         } catch (error) {
+            if (error.code === "E_GAME_UPDATED") {
+                failLaunch();
+                return;
+            }
             showPlayerError(error.message);
         }
     }

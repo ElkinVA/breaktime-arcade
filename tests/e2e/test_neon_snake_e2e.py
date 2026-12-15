@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Iterator
 
@@ -188,3 +189,41 @@ def test_keyboard_pause_and_guest_results_keep_focus_on_visible_actions(page: Pa
     expect(game.locator("#result-status")).to_contain_text("not saved", timeout=20000)
     expect(game.locator("#play-again-button")).to_be_focused()
     assert not best_requests
+
+
+def test_replay_of_stale_build_offers_fresh_player(page: Page) -> None:
+    url = f"{BASE_URL}/en/games/neon-snake/play/"
+    page.goto(url, wait_until="domcontentloaded")
+    game = page.frame_locator("#game-frame")
+    game.locator("#start-button").click()
+    expect(game.locator("#result-status")).to_contain_text("not saved", timeout=20000)
+    sent = []
+
+    def stale_tab(route: Route) -> None:
+        # Model a page from before a publish without changing the shared CI game.
+        payload = route.request.post_data_json
+        sent.append(payload.get("runtime_hash"))
+        payload["runtime_hash"] = "0" * 64
+        route.continue_(post_data=json.dumps(payload))
+
+    page.route("**/api/v1/sessions", stale_tab, times=1)
+    with page.expect_response("**/api/v1/sessions") as refused:
+        game.locator("#play-again-button").click()
+    assert refused.value.status == 409
+    assert refused.value.json()["code"] == "E_GAME_UPDATED"
+    assert sent == [game.locator("body").evaluate("() => location.pathname.split('/')[2]")]
+    expect(page.locator(".player-retry")).to_be_focused()
+    expect(page.locator("#game-frame")).to_be_hidden()
+    page.locator(".player-retry").press("Enter")
+    expect(game.locator("#start-button")).to_be_visible(timeout=15000)
+
+
+def test_missing_runtime_after_activation_closes_session_and_offers_retry(page: Page) -> None:
+    page.route("**/v/*/index.html", lambda route: route.fulfill(status=403, body=""), times=1)
+    with page.expect_response("**/api/v1/sessions/*/close", timeout=40000) as closed:
+        page.goto(f"{BASE_URL}/en/games/neon-snake/play/", wait_until="domcontentloaded")
+    assert closed.value.status == 204
+    expect(page.locator(".player-retry")).to_be_focused()
+    page.locator(".player-retry").click()
+    game = page.frame_locator("#game-frame")
+    expect(game.locator("#start-button")).to_be_visible(timeout=15000)

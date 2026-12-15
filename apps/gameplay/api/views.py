@@ -71,6 +71,7 @@ class SessionCreateView(APIView):
                 request,
                 response,
                 game_id=serializer.validated_data["game_id"],
+                runtime_hash=serializer.validated_data.get("runtime_hash"),
             )
         except SessionError as exc:
             return _fail(response, exc)

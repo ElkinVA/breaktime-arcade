@@ -256,7 +256,7 @@ services:
       POSTGRES_PASSWORD: "test-only"
     networks: [testnet]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ba -d ba_test"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ba -d ba_test"]
       interval: 3s
       timeout: 3s
       retries: 20

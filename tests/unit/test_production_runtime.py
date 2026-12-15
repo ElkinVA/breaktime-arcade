@@ -464,6 +464,14 @@ def test_production_overlay_contract() -> None:
     assert "latest" not in str(prod)
 
 
+def test_database_health_requires_tcp_after_first_boot() -> None:
+    # The image opens a temporary Unix socket while running initialization SQL.
+    check = _load("compose.yml")["services"]["db"]["healthcheck"]["test"]
+    assert "pg_isready -h 127.0.0.1" in " ".join(check)
+    ci_db = _load(".github/workflows/ci.yml")["jobs"]["quality"]["services"]["db"]
+    assert "pg_isready -h 127.0.0.1" in ci_db["options"]
+
+
 def test_secret_bearing_services_pin_backup_runtime_role() -> None:
     services = _load("compose.yml")["services"]
 
