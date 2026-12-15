@@ -19,6 +19,8 @@ Live Room (separate devices) is **not** part of this cartridge: the platform
 SDK 1.1 has no shared room or authoritative realtime state. This package is
 the complete Pass & Play product.
 
+Reset restores the default names, match settings and sound preference, and saves them through the portal SDK.
+
 ## Package
 
 ```text
@@ -38,7 +40,7 @@ pack.py                reproducible stdlib-only ZIP builder
 ## Build
 
 ```bash
-python3 pack.py --output dist/whos_undercover-1.0.1.zip
+python3 pack.py --output dist/whos_undercover-1.0.2.zip
 ```
 
 The ZIP is deterministic: sorted entries, fixed timestamps, normalized modes,

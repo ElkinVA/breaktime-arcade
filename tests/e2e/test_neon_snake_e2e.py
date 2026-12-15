@@ -156,3 +156,35 @@ def test_catalog_accepts_search_before_scripts_load(page: Page) -> None:
     assert response.value.ok
     expect(page.locator('[data-technical-id="neon_snake"]')).to_be_visible()
     expect(search).to_have_value("Neon Snake")
+
+
+def test_keyboard_pause_and_guest_results_keep_focus_on_visible_actions(page: Page) -> None:
+    best_requests = []
+    page.on(
+        "request", lambda r: best_requests.append(r.url) if r.url.endswith("/me/best") else None
+    )
+    page.goto(f"{BASE_URL}/en/games/neon-snake/play/", wait_until="domcontentloaded")
+    game = page.frame_locator("#game-frame")
+    sound = game.locator("#sound-toggle")
+    expect(sound).to_be_visible(timeout=15000)
+    initial = sound.get_attribute("aria-pressed")
+    with page.expect_response(
+        lambda r: r.url.endswith("/storage") and r.request.method == "PUT"
+    ) as change:
+        sound.press("Enter")
+    assert change.value.ok
+    page.reload(wait_until="domcontentloaded")
+    expect(sound).to_have_attribute(
+        "aria-pressed", "false" if initial == "true" else "true", timeout=15000
+    )
+    game.locator("#start-button").press("Enter")
+    page.keyboard.press("Escape")
+    expect(game.locator("#resume-button")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(game.locator("#restart-button")).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Enter")
+    expect(game.locator("#game-canvas")).to_be_focused()
+    expect(game.locator("#result-status")).to_contain_text("not saved", timeout=20000)
+    expect(game.locator("#play-again-button")).to_be_focused()
+    assert not best_requests

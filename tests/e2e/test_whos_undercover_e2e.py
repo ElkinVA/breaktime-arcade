@@ -191,3 +191,33 @@ def test_failed_start_offers_a_fresh_attempt_without_fullscreen_support(page: Pa
     page.get_by_role("link", name="Try again").click()
     expect(page.frame_locator("#game-frame").locator("#setup-screen")).to_be_visible(timeout=20000)
     expect(page.locator(".player-retry")).to_be_hidden()
+
+
+def test_reset_persists_and_removing_a_player_keeps_keyboard_focus(page: Page) -> None:
+    page.set_viewport_size({"width": 320, "height": 568})
+    frame = _start_page(page)
+    names = frame.locator("#player-list input")
+    default_name = names.first.input_value()
+    frame.locator("#add-player").press("Enter")
+    expect(names).to_have_count(5)
+    frame.locator(".player-remove").last.press("Enter")
+    expect(names).to_have_count(4)
+    expect(names.last).to_be_focused()
+    names.first.fill("Stella")
+    frame.locator("#timer").select_option("30")
+
+    def write(response):
+        return response.url.endswith("/storage") and response.request.method == "PUT"
+
+    with page.expect_response(write) as saved:
+        frame.locator("#start-game").press("Enter")
+    assert saved.value.ok
+    page.reload(wait_until="domcontentloaded")
+    expect(names.first).to_have_value("Stella", timeout=15000)
+    expect(frame.locator("#timer")).to_have_value("30")
+    with page.expect_response(write) as reset:
+        frame.locator("#reset-settings").press("Enter")
+    assert reset.value.ok
+    page.reload(wait_until="domcontentloaded")
+    expect(names.first).to_have_value(default_name, timeout=15000)
+    expect(frame.locator("#timer")).to_have_value("60")

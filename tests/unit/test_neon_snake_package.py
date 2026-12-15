@@ -87,7 +87,7 @@ def test_manifest_matches_contract_and_is_fully_declared() -> None:
     manifest = result.manifest
     assert manifest is not None
     assert manifest["id"] == "neon_snake"
-    assert manifest["version"] == "1.0.2"
+    assert manifest["version"] == "1.0.3"
     assert manifest["sdkVersion"] == "^1.0"
     assert manifest["protocol"] == 1
     assert manifest["defaultLanguage"] == "en"
@@ -151,7 +151,7 @@ def test_package_structure_encoding_and_zip_preflight(tmp_path: Path) -> None:
     }
     assert required <= names
     assert "pack.py" not in names
-    assert "dist/neon_snake-1.0.2.zip" not in names
+    assert "dist/neon_snake-1.0.3.zip" not in names
     for path in iter_text_files(PACKAGE):
         if path.name == "pack.py" or path.parts[-2] == "tools":
             continue

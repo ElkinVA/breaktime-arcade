@@ -1,4 +1,4 @@
-# Neon Snake — 1.0.2
+# Neon Snake — 1.0.3
 
 On phones the playfield leaves space for the directional pad below it in portrait and beside it in landscape. The pause button uses a CSS icon so it works without symbol fonts.
 
@@ -28,7 +28,7 @@ is implemented for guest, user, preview, and autotest modes.
 * **Touch:** swipe on the playfield or use the four on-screen buttons. Targets
   are at least 44×44 px and `touch-action: none` is set on the game surface.
 * **Sound:** off until the first user gesture; the toggle persists through
-  `ba.storage` under `settings.v1` with a one-second debounce.
+  `ba.storage` under `settings.v1`. The first change is sent immediately. Further changes during the write are combined into one update.
 
 ## Result, determinism and verification
 
@@ -113,7 +113,7 @@ Build the cartridge ZIP:
 python3 pack.py
 ```
 
-The archive is written to `dist/neon_snake-1.0.2.zip`.
+The archive is written to `dist/neon_snake-1.0.3.zip`.
 
 ## Third-party materials, licences and AI provenance
 

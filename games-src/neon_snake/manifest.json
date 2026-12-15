@@ -1,7 +1,7 @@
 {
   "cartridge": 1,
   "id": "neon_snake",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "sdkVersion": "^1.0",
   "protocol": 1,
   "name": "Neon Snake",

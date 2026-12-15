@@ -767,8 +767,11 @@
             if (!button || settings.names.length <= 4) {
                 return;
             }
-            settings.names.splice(Number(button.dataset.index), 1);
+            const index = Number(button.dataset.index);
+            settings.names.splice(index, 1);
             renderPlayerList();
+            const inputs = $("player-list").querySelectorAll("input");
+            inputs[Math.min(index, inputs.length - 1)].focus();
         });
         $("undercover-count").addEventListener("change", (event) => {
             settings.undercoverCount = Number(event.target.value);
@@ -784,7 +787,10 @@
         });
         $("reset-settings").addEventListener("click", () => {
             settings = defaultSettings();
+            sound = settings.sound;
+            updateSoundButton();
             renderSetup();
+            saveSettings();
         });
         $("start-game").addEventListener("click", startGame);
         $("reveal-open").addEventListener("click", openReveal);

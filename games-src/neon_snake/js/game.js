@@ -22,7 +22,6 @@
     const AUTOTEST_LIMIT_TICKS = 400;
     const MAX_PARTICLES = 180;
     const STORAGE_KEY = "settings.v1";
-    const STORAGE_DEBOUNCE_MS = 1000;
     const AVAILABLE_LANGUAGES = Object.freeze(["en", "de", "nl", "ru", "fr", "es"]);
     const DIRECTION_ORDER = ["right", "down", "left", "up"];
     const DIRECTIONS = Object.freeze({
@@ -60,7 +59,7 @@
         rng: null,
         soundEnabled: true,
         audioContext: null,
-        storageTimer: 0,
+        savingSound: false,
         running: false,
         paused: false,
         pauseReason: "",
@@ -368,6 +367,8 @@
     }
 
     function setAppState(value) {
+        dom.canvas.inert = value !== "playing";
+        dom["hud"].inert = value !== "playing";
         dom.app.setAttribute("data-state", value);
         if (document.body) {
             document.body.setAttribute("data-game-state", value);
@@ -382,21 +383,27 @@
             state.audioContext.suspend().catch(function () {});
         }
         if (persist) {
-            persistSettings();
+            void persistSettings();
         }
     }
 
-    function persistSettings() {
-        if (!state.ba) {
+    async function persistSettings() {
+        if (!state.ba || state.savingSound) {
             return;
         }
-        if (state.storageTimer) {
-            globalThis.clearTimeout(state.storageTimer);
+        // Start the first write immediately. Coalesce toggles while it is pending.
+        state.savingSound = true;
+        const soundEnabled = state.soundEnabled;
+        try {
+            await state.ba.storage.set(STORAGE_KEY, { soundEnabled });
+        } catch {
+            // The sound control still works while storage is unavailable.
+        } finally {
+            state.savingSound = false;
+            if (soundEnabled !== state.soundEnabled) {
+                void persistSettings();
+            }
         }
-        state.storageTimer = globalThis.setTimeout(function () {
-            state.storageTimer = 0;
-            state.ba.storage.set(STORAGE_KEY, { soundEnabled: state.soundEnabled }).catch(function () {});
-        }, STORAGE_DEBOUNCE_MS);
     }
 
     function loadSettings() {
@@ -840,6 +847,7 @@
         dom["result-status"].classList.remove("is-error");
         dom["result-status"].textContent = t("result_saving");
         renderLeaderboard(null);
+        dom["play-again-button"].focus({ preventScroll: true });
         announce("game_over");
         draw();
     }
@@ -981,7 +989,9 @@
         }
         return Promise.allSettled([
             state.ba.leaderboard.top(10),
-            state.ba.leaderboard.myBest(),
+            state.mode === "guest" || state.mode === "preview"
+                ? null
+                : state.ba.leaderboard.myBest(),
         ]).then(function (outcomes) {
             if (state.roundId !== roundId) {
                 return undefined;
@@ -1134,6 +1144,9 @@
             setNode(dom["pause-title"], reason === "network" ? "error_network" : "pause");
             setNode(dom["pause-reason"], reason === "network" ? "network_lost" : "pause_hint");
             showOnly("pause-screen");
+            if (reason === "manual") {
+                dom["resume-button"].focus({ preventScroll: true });
+            }
         }
         draw();
     }
