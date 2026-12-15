@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import uuid
 from urllib.parse import urlsplit
 
@@ -287,5 +288,9 @@ def test_registration_links_and_cookie_table_at_320px(page: Page, lang: str) -> 
     assert table.evaluate("el => el.scrollWidth > el.clientWidth")
     table.focus()
     page.keyboard.press("ArrowRight")
-    page.wait_for_function("document.activeElement.scrollLeft > 0")
+    # Keep polling in Python. Playwright's string predicate uses eval under CSP.
+    deadline = time.monotonic() + 3
+    while table.evaluate("el => el.scrollLeft") == 0:
+        assert time.monotonic() < deadline, "ArrowRight did not scroll the cookie table"
+        page.wait_for_timeout(50)
     assert page.evaluate("window.scrollX") == 0
