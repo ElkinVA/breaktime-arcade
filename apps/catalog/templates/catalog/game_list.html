@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load i18n %}
 {% load ba_i18n %}
 
 {% block title %}{{ seo.title }} — {% portal_name %}{% endblock %}
@@ -87,10 +88,10 @@
     </form>
     <div id="catalog-error" hidden class="mb-4">
         <p role="alert" class="text-sm mb-2">
-            {% if current_language_code == "ru" %}Не удалось обновить список игр. Показаны предыдущие результаты.{% else %}Could not update the games. Previous results are still shown.{% endif %}
+            {% translate "Could not update the games. Previous results are still shown." context "catalog" %}
         </p>
         <button id="catalog-retry" type="button" class="btn btn-primary px-4 py-2">
-            {% if current_language_code == "ru" %}Повторить{% else %}Try again{% endif %}
+            {% translate "Try again" context "catalog" %}
         </button>
     </div>
     <div id="game-results" hx-history-elt role="region" aria-live="polite" aria-labelledby="catalog-heading">

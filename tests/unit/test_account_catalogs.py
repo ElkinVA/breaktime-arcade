@@ -6,12 +6,14 @@ from gettext import GNUTranslations
 from pathlib import Path
 from string import Formatter
 
+import pytest
 from babel.messages.pofile import read_po
 from django.conf import settings
 
 
-def test_account_catalogs_are_consistent_and_compiled() -> None:
-    root = Path(__file__).resolve().parents[2] / "apps/accounts/locale"
+@pytest.mark.parametrize("app", ["accounts", "catalog"])
+def test_catalogs_are_consistent_and_compiled(app: str) -> None:
+    root = Path(__file__).resolve().parents[2] / "apps" / app / "locale"
     source_keys = None
     for code, _name in settings.LANGUAGES:
         if code == "en":
@@ -33,8 +35,12 @@ def test_account_catalogs_are_consistent_and_compiled() -> None:
             assert _fields(message.id) == _fields(message.string)
             if "{portal}" in message.id:
                 assert len(message.string.splitlines()) == 1
-        assert ("account", "Log in") in keys
-        assert ("footer", "Privacy Notice") in keys
+        if app == "accounts":
+            assert ("account", "Log in") in keys
+            assert ("footer", "Privacy Notice") in keys
+        else:
+            assert ("catalog", "Game language") in keys
+            assert ("catalog", "Try again") in keys
         if source_keys is None:
             source_keys = keys
         assert source_keys == keys

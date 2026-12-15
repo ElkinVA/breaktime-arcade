@@ -148,3 +148,31 @@ def test_game_without_current_version_renders_no_badge() -> None:
     detail = Client().get("/en/games/slug-badge_no_version/")
     assert detail.status_code == 200
     assert 'data-testid="game-localization"' not in detail.content.decode()
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+@pytest.mark.parametrize(
+    ("code", "label", "retry"),
+    [
+        ("de", "Spielsprache", "Erneut versuchen"),
+        ("fr", "Langue du jeu", "Réessayer"),
+        ("es", "Idioma del juego", "Volver a intentarlo"),
+        ("nl", "Speltaal", "Opnieuw proberen"),
+    ],
+)
+def test_package_language_visible_before_launch(code: str, label: str, retry: str) -> None:
+    game = _game("party", supported_languages=["en", "ru"])
+    _game("snake", supported_languages=["en", "ru", code])
+    client = Client()
+    path = f"/{code}/games/"
+    listing = client.get(path).content.decode()
+    assert retry in listing
+    marker = 'data-testid="game-language"'
+    assert listing.count(marker) == 1
+    assert label in listing
+    detail = client.get(f"{path}{game.slug}/").content.decode()
+    assert marker in detail and label in detail
+    assert 'lang="en">English<' in detail
+    assert marker not in client.get(f"/ru/games/{game.slug}/").content.decode()
+    assert marker not in client.get(f"{path}?language={code}").content.decode()

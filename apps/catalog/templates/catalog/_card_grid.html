@@ -36,6 +36,7 @@
                         {{ card.translation.name|default:card.game.technical_id }}
                     </a>
                 </h2>
+                {% include "catalog/partials/game_language.html" with game=card.game localization=card.localization only %}
                 {% if card.translation.short_description %}
                     <p class="mb-3 min-h-10 line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]"
                        data-testid="card-description">{{ card.translation.short_description|truncatechars:120 }}</p>

@@ -1,0 +1,16 @@
+msgid ""
+msgstr ""
+"Language: de\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgctxt "catalog"
+msgid "Game language"
+msgstr "Spielsprache"
+
+msgctxt "catalog"
+msgid "Could not update the games. Previous results are still shown."
+msgstr "Die Spiele konnten nicht aktualisiert werden. Bisherige Ergebnisse werden weiterhin angezeigt."
+
+msgctxt "catalog"
+msgid "Try again"
+msgstr "Erneut versuchen"

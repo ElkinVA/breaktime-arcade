@@ -385,7 +385,7 @@ def card_items(
                 "rating_count": rating["count"],
                 "popularity": popularity.get(game.pk, 0),
                 "localization": (
-                    localization_coverage(game, localization_codes)
+                    localization_coverage(game, localization_codes, requested=language_code)
                     if localization_codes is not None
                     else None
                 ),

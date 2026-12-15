@@ -11,6 +11,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from django.conf import settings
+
 from apps.i18n.services.language_registry import get_active_language_codes_safely
 
 if TYPE_CHECKING:
@@ -23,6 +25,7 @@ class LocalizationCoverage:
 
     covered: int
     total: int
+    fallback_name: str = ""
 
     @property
     def is_full(self) -> bool:
@@ -59,6 +62,8 @@ def effective_languages(
 def localization_coverage(
     game: Game,
     active_language_codes: Iterable[str] | None = None,
+    *,
+    requested: str = "",
 ) -> LocalizationCoverage | None:
     """Покрытие для игры; ``None`` — нет текущей версии или активных языков.
 
@@ -71,5 +76,12 @@ def localization_coverage(
     version = game.current_version
     if version is None or not active:
         return None
-    covered = len(effective_languages(version, active))
-    return LocalizationCoverage(covered=covered, total=len(active))
+    available = effective_languages(version, active)
+    fallback_name = ""
+    if requested in active and requested not in available:
+        default = game.default_language
+        if default in _normalize_codes(version.supported_languages or []):
+            fallback_name = dict(settings.LANGUAGES).get(default, default.upper())
+    return LocalizationCoverage(
+        covered=len(available), total=len(active), fallback_name=fallback_name
+    )

@@ -296,7 +296,7 @@ def game_detail(
             "rating_eligibility": vote_eligibility(game, request.user),
             "rating_values": [1, 2, 3, 4, 5],
             "popularity": popularity(game.pk),
-            "localization": localization_coverage(game, active_language_codes),
+            "localization": localization_coverage(game, active_language_codes, requested=language),
             "taxonomy": game_taxonomy(game, language),
             "seo": seo,
         },

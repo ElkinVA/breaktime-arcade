@@ -1,0 +1,4 @@
+{% load i18n %}
+{% if localization.fallback_name %}
+    <span class="block mb-2 text-sm" data-testid="game-language">{% translate "Game language" context "catalog" %} · <span lang="{{ game.default_language }}">{{ localization.fallback_name }}</span></span>
+{% endif %}

@@ -1,0 +1,16 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgctxt "catalog"
+msgid "Game language"
+msgstr "Язык игры"
+
+msgctxt "catalog"
+msgid "Could not update the games. Previous results are still shown."
+msgstr "Не удалось обновить список игр. Показаны предыдущие результаты."
+
+msgctxt "catalog"
+msgid "Try again"
+msgstr "Повторить"
