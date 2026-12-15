@@ -13,9 +13,9 @@
         {% include "accounts/_form.html" with form=form %}
         <p class="text-xs text-muted mb-2">
             {% if current_language_code == 'ru' %}Регистрируясь, вы принимаете{% else %}By registering you accept the{% endif %}
-            <a class="text-accent" href="{{ terms_url }}" hreflang="{{ legal_terms_language }}" data-testid="terms-link">{% if current_language_code == 'ru' %}условия и правила игр{% else %}Terms &amp; Game Rules{% endif %}</a>
+            <a class="text-accent underline underline-offset-2" href="{{ terms_url }}" hreflang="{{ legal_terms_language }}" data-testid="terms-link">{% if current_language_code == 'ru' %}условия и правила игр{% else %}Terms &amp; Game Rules{% endif %}</a>
             {% if current_language_code == 'ru' %}и{% else %}and{% endif %}
-            <a class="text-accent" href="{{ privacy_url }}" hreflang="{{ legal_privacy_language }}" data-testid="privacy-link">{% if current_language_code == 'ru' %}политику конфиденциальности{% else %}Privacy Notice{% endif %}</a>.
+            <a class="text-accent underline underline-offset-2" href="{{ privacy_url }}" hreflang="{{ legal_privacy_language }}" data-testid="privacy-link">{% if current_language_code == 'ru' %}политику конфиденциальности{% else %}Privacy Notice{% endif %}</a>.
             {% if current_language_code == 'ru' and legal_terms_language == 'en' %}
                 <span data-testid="legal-language-note">Документы на английском языке.</span>
             {% endif %}
@@ -33,7 +33,7 @@
     </form>
     <p class="mt-4 text-sm">
         {% if current_language_code == 'ru' %}Уже есть аккаунт?{% else %}Already registered?{% endif %}
-        <a class="text-accent" href="{% url 'accounts:login' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}">{% if current_language_code == 'ru' %}Войти{% else %}Log in{% endif %}</a>.
+        <a class="text-accent underline underline-offset-2" href="{% url 'accounts:login' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}">{% if current_language_code == 'ru' %}Войти{% else %}Log in{% endif %}</a>.
     </p>
 </section>
 {% endblock %}

@@ -268,3 +268,24 @@ def test_russian_registration_identifies_english_drafts_on_mobile(page: Page) ->
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.get_by_test_id("terms-link").click()
     assert page.get_by_test_id("legal-draft-banner").is_visible()
+
+
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_registration_links_and_cookie_table_at_320px(page: Page, lang: str) -> None:
+    page.set_viewport_size({"width": 320, "height": 720})
+    page.goto(f"{BASE_URL}/{lang}/auth/register/")
+    for link in (
+        page.get_by_test_id("terms-link"),
+        page.get_by_test_id("privacy-link"),
+        page.locator(".auth-page a[href*='/auth/login/']"),
+    ):
+        assert "underline" in link.evaluate("el => getComputedStyle(el).textDecorationLine")
+    page.get_by_test_id("privacy-link").click()
+    table = page.get_by_test_id("cookie-table")
+    assert table.is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert table.evaluate("el => el.scrollWidth > el.clientWidth")
+    table.focus()
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("document.activeElement.scrollLeft > 0")
+    assert page.evaluate("window.scrollX") == 0
