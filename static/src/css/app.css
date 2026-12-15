@@ -1,6 +1,7 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 @import "./tokens.css";
 
+@source "..";
 @source "../../../templates";
 @source "../../../apps";
 
