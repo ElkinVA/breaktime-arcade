@@ -187,7 +187,28 @@ jobs:
         with:
           python-version: "3.14"
       - run: uv lock --check
-      - run: docker build --build-arg UV_VERSION=$(uv --version | awk '{print $2}') -t ba/app:ci .
+      - name: Build release image
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(uv --version | awk '{print $2}')
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          for attempt in 1 2 3; do
+            if docker build --progress=plain --build-arg "UV_VERSION=$version" -t ba/app:ci . 2>&1 | tee "$log"; then
+              break
+            fi
+            if ! grep -Eiq 'TLS handshake timeout|i/o timeout|temporary failure in name resolution|connection (reset by peer|timed out)|unexpected status.*(502|503|504)|EAI_AGAIN' "$log"; then
+              echo "::error::Image build failed without a recognized transient network error"
+              exit 1
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::Network error persisted across three image builds"
+              exit 1
+            fi
+            echo "::warning::Transient network error during image build (attempt $attempt)"
+            sleep "$((attempt * 15))"
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
