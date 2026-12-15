@@ -14,11 +14,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import F, Q, QuerySet
 from django.utils import timezone
@@ -244,10 +243,7 @@ def unblock_user(
 
 
 def deletion_window_elapsed(requested_at: datetime | None) -> bool:
-    """True when the 7-day cancellation window has fully elapsed."""
-    if requested_at is None:
-        return False
-    return timezone.now() - requested_at >= timedelta(days=settings.ACCOUNT_DELETION_WINDOW_DAYS)
+    return profile_service.deletion_window_elapsed(requested_at)
 
 
 def delete_customer(

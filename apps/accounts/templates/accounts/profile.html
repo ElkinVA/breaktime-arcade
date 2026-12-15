@@ -1,46 +1,47 @@
 {% extends "base.html" %}
+{% load i18n %}
 {% load ba_i18n %}
-{% block title %}{% if current_language_code == 'ru' %}Профиль —{% else %}Account —{% endif %} {% portal_name %}{% endblock %}
+{% block title %}{% translate "Account —" context "account" %} {% portal_name %}{% endblock %}
 {% block content %}
 <section class="max-w-2xl mx-auto px-4 py-10">
     <div class="profile-heading flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
             <h1 class="text-3xl font-display font-bold">{{ profile.nickname }}</h1>
-            <p class="text-muted text-sm">{% if current_language_code == 'ru' %}Настройки и конфиденциальность{% else %}Account settings and privacy.{% endif %}</p>
+            <p class="text-muted text-sm">{% translate "Account settings and privacy." context "account" %}</p>
         </div>
         <form method="post" action="{% url 'accounts:logout' %}">
             {% csrf_token %}
-            <button type="submit" class="text-sm text-muted hover:text-accent">{% if current_language_code == 'ru' %}Выйти{% else %}Log out{% endif %}</button>
+            <button type="submit" class="text-sm text-muted hover:text-accent">{% translate "Log out" context "account" %}</button>
         </form>
     </div>
 
     <div class="rounded-xl border border-text/10 bg-surface p-5 space-y-3">
-        <div><span class="text-muted">Email:</span>
+        <div><span class="text-muted">{% translate "Email" context "account" %}:</span>
             {% if email_address %}
-                {{ email_address.email }}
+                <span class="break-all">{{ email_address.email }}</span>
                 {% if email_address.verified_at %}
-                    <span class="text-green-400">{% if current_language_code == 'ru' %}подтверждена{% else %}verified{% endif %}</span>
+                    <span class="text-green-400">{% translate "verified" context "account" %}</span>
                 {% else %}
-                    <span class="text-yellow-400">{% if current_language_code == 'ru' %}не подтверждена{% else %}not verified{% endif %}</span>
+                    <span class="text-yellow-400">{% translate "not verified" context "account" %}</span>
                     <form method="post" action="{% url 'accounts:resend_verification' %}" class="inline">
                         {% csrf_token %}
-                        <button type="submit" class="text-accent underline">{% if current_language_code == 'ru' %}Отправить подтверждение ещё раз{% else %}Resend confirmation{% endif %}</button>
+                        <button type="submit" class="text-accent underline">{% translate "Resend confirmation" context "account" %}</button>
                     </form>
                 {% endif %}
             {% else %}
-                <span class="text-muted">{% if current_language_code == 'ru' %}не указана{% else %}not set{% endif %}</span>
+                <span class="text-muted">{% translate "not set" context "account" %}</span>
             {% endif %}
         </div>
-        <p><span class="text-muted">{% if current_language_code == 'ru' %}Язык{% else %}Language:{% endif %}</span> {% firstof profile.language.native_name profile.language.name "—" %}</p>
-        <p><span class="text-muted">{% if current_language_code == 'ru' %}Тема{% else %}Theme:{% endif %}</span> {% if current_language_code == 'ru' %}{% if profile.theme == 'light' %}Светлая{% else %}Тёмная{% endif %}{% else %}{{ profile.theme|capfirst }}{% endif %}</p>
+        <p><span class="text-muted">{% translate "Language:" context "account" %}</span> {% firstof profile.language.native_name profile.language.name "—" %}</p>
+        <p><span class="text-muted">{% translate "Theme:" context "account" %}</span> {% if profile.theme == 'light' %}{% translate "Light" context "account" %}{% else %}{% translate "Dark" context "account" %}{% endif %}</p>
         {% if legal_acceptances %}
             <div>
-                <p class="text-muted">{% if current_language_code == 'ru' %}Принятые документы{% else %}Accepted documents:{% endif %}</p>
+                <p class="text-muted">{% translate "Accepted documents:" context "account" %}</p>
                 <ul class="text-sm">
                     {% for acceptance in legal_acceptances %}
                         <li>
-                            {% if current_language_code == 'ru' %}Условия{% else %}Terms{% endif %} {{ acceptance.terms_version }},
-                            {% if current_language_code == 'ru' %}Политика{% else %}Privacy{% endif %} {{ acceptance.privacy_version }}
+                            {% translate "Terms" context "account" %} {{ acceptance.terms_version }},
+                            {% translate "Privacy" context "account" %} {{ acceptance.privacy_version }}
                             — {{ acceptance.accepted_at|date:"Y-m-d" }}
                         </li>
                     {% endfor %}
@@ -48,11 +49,15 @@
             </div>
         {% endif %}
         {% if profile.deletion_requested_at %}
-            <p class="text-yellow-400">Deletion requested. Cancellation is available during 7 days.</p>
-            <form method="post" action="{% url 'account:delete_cancel' %}">
-                {% csrf_token %}
-                <button type="submit" class="btn px-4 py-2">Cancel deletion</button>
-            </form>
+            {% if deletion_expired %}
+                <p class="text-muted">{% translate "The cancellation period has ended." context "account" %}</p>
+            {% else %}
+                <p class="text-yellow-400">{% translate "Deletion requested. You can cancel your request in your profile within 7 days." context "account" %}</p>
+                <form method="post" action="{% url 'account:delete_cancel' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn px-4 py-2">{% translate "Cancel deletion" context "account" %}</button>
+                </form>
+            {% endif %}
         {% endif %}
     </div>
 
@@ -103,18 +108,20 @@
     </section>
 
     <div class="mt-6 flex flex-wrap gap-3 text-sm">
-        <a class="btn px-4 py-2" href="{% url 'account:edit' %}">{% if current_language_code == 'ru' %}Изменить профиль{% else %}Edit profile{% endif %}</a>
-        <a class="btn px-4 py-2" href="{% url 'account:password' %}">{% if current_language_code == 'ru' %}Сменить пароль{% else %}Change password{% endif %}</a>
-        <a class="btn px-4 py-2" href="{% url 'account:export' %}">{% if current_language_code == 'ru' %}Скачать данные{% else %}Export data{% endif %}</a>
+        <a class="btn px-4 py-2" href="{% url 'account:edit' %}">{% translate "Edit profile" context "account" %}</a>
+        <a class="btn px-4 py-2" href="{% url 'account:password' %}">{% translate "Change password" context "account" %}</a>
+        <a class="btn px-4 py-2" href="{% url 'account:export' %}">{% translate "Export data" context "account" %}</a>
         {% if user.is_staff %}
             {% if user.totp_confirmed_at %}
-                <a class="btn px-4 py-2" href="{% url 'accounts:two_factor_regenerate' %}">Regenerate recovery codes</a>
-                <a class="btn px-4 py-2" href="{% url 'accounts:two_factor_disable' %}">Disable 2FA</a>
+                <a class="btn px-4 py-2" href="{% url 'accounts:two_factor_regenerate' %}">{% translate "Regenerate recovery codes" context "account" %}</a>
+                <a class="btn px-4 py-2" href="{% url 'accounts:two_factor_disable' %}">{% translate "Disable 2FA" context "account" %}</a>
             {% else %}
-                <a class="btn px-4 py-2" href="{% url 'accounts:two_factor_setup' %}">Set up 2FA</a>
+                <a class="btn px-4 py-2" href="{% url 'accounts:two_factor_setup' %}">{% translate "Set up 2FA" context "account" %}</a>
             {% endif %}
         {% endif %}
-        <a class="btn px-4 py-2 text-red-400" href="{% url 'account:delete' %}">{% if current_language_code == 'ru' %}Удалить аккаунт{% else %}Delete account{% endif %}</a>
+        {% if not profile.deletion_requested_at %}
+            <a class="btn px-4 py-2 text-red-400" href="{% url 'account:delete' %}">{% translate "Delete account" context "account" %}</a>
+        {% endif %}
     </div>
 </section>
 {% endblock %}

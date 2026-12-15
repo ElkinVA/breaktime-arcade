@@ -947,3 +947,70 @@ def test_localized_account_journey(
     assert expected("Password changed. Log in with your new password.") in changed.content.decode()
     expired = client.get(link.group(), follow=True)
     assert expected("This link is invalid or has expired.") in expired.content.decode()
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_deletion_retry_cannot_restart_or_reopen_window() -> None:
+    client = Client()
+    client.post("/en/auth/register/", payload())
+    profile = UserProfile.objects.get(user__login="alice")
+    request = {"password": "correct horse battery staple", "confirmation": "DELETE"}
+    for days in (2, 8):
+        original = timezone.now() - timedelta(days=days)
+        UserProfile.objects.filter(pk=profile.pk).update(deletion_requested_at=original)
+        response = client.post("/en/account/delete/", request, follow=True)
+        profile.refresh_from_db()
+        assert profile.deletion_requested_at == original
+        assert ("Cancel deletion" in response.content.decode()) == (days == 2)
+    expired = client.post("/en/account/delete/cancel/", follow=True)
+    assert "The cancellation period has ended." in expired.content.decode()
+    profile.refresh_from_db()
+    assert profile.deletion_requested_at == original
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("code", ["en", "de", "es", "fr", "ru", "nl"])
+@override_settings(
+    CACHES=LOCMEM_CACHES, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"
+)
+def test_localized_profile_and_cancel(code: str) -> None:
+    from html import unescape
+
+    from django.utils.translation import override, pgettext
+
+    client = Client()
+    assert client.post("/en/auth/register/", payload()).status_code == 302
+    prefix = f"/{code}/account/"
+    saved = client.post(
+        "/en/account/edit/",
+        {"language_code": code, "theme": "light", "email": "alice@example.com"},
+        follow=True,
+    )
+    assert saved.redirect_chain[-1][0] == prefix
+    with override(code):
+
+        def text(message: str) -> str:
+            return pgettext("account", message)
+
+        assert text("Profile updated.") in unescape(saved.content.decode())
+        assert text("Light") in saved.content.decode()
+        for path, label in [
+            ("", "Export data"),
+            ("edit/", "Current password (to change email)"),
+            ("password/", "Save password"),
+            ("delete/", "Type DELETE"),
+        ]:
+            page = client.get(prefix + path)
+            assert page.status_code == 200
+            assert text(label) in unescape(page.content.decode())
+        if code != "en":
+            assert "My games" not in saved.content.decode()
+        request = {"password": "correct horse battery staple", "confirmation": "DELETE"}
+        invalid = client.post(prefix + "delete/", {**request, "confirmation": "no"})
+        assert text("Type DELETE to confirm.") in unescape(invalid.content.decode())
+        pending = client.post(prefix + "delete/", request, follow=True)
+        assert text("Cancel deletion") in unescape(pending.content.decode())
+        cancelled = client.post(prefix + "delete/cancel/", follow=True)
+        assert text("Deletion request cancelled.") in unescape(cancelled.content.decode())
+        assert UserProfile.objects.get(user__login="alice").deletion_requested_at is None

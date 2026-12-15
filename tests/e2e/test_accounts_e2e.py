@@ -335,8 +335,13 @@ def test_export_download_and_password_change(page: Page) -> None:
 
 def test_deletion_request_sets_flag_and_cancel(page: Page) -> None:
     login, nickname, email = _identity()
+    # A long unbroken local part should wrap inside the mobile profile card.
+    page.set_viewport_size({"width": 320, "height": 780})
+    email = "q" * 45 + login + "@example.test"
     _register(page, login, nickname, email)
 
+    assert email in page.content()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.get_by_role("link", name="Delete account").click()
     page.locator("[name=password]").fill(PASSWORD)
     page.locator("[name=confirmation]").fill("DELETE")

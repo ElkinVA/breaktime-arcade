@@ -310,3 +310,215 @@ msgstr "Des jeux courts pour ta pause."
 msgctxt "navigation"
 msgid "Skip to content"
 msgstr "Aller au contenu"
+
+msgctxt "account"
+msgid "Account —"
+msgstr "Compte —"
+
+msgctxt "account"
+msgid "Account settings and privacy."
+msgstr "Paramètres du compte et confidentialité."
+
+msgctxt "account"
+msgid "Log out"
+msgstr "Déconnexion"
+
+msgctxt "account"
+msgid "verified"
+msgstr "vérifié"
+
+msgctxt "account"
+msgid "not verified"
+msgstr "non vérifié"
+
+msgctxt "account"
+msgid "Resend confirmation"
+msgstr "Renvoyer la confirmation"
+
+msgctxt "account"
+msgid "not set"
+msgstr "non défini"
+
+msgctxt "account"
+msgid "Language:"
+msgstr "Langue :"
+
+msgctxt "account"
+msgid "Theme:"
+msgstr "Thème :"
+
+msgctxt "account"
+msgid "Accepted documents:"
+msgstr "Documents acceptés :"
+
+msgctxt "account"
+msgid "Terms"
+msgstr "Conditions"
+
+msgctxt "account"
+msgid "Privacy"
+msgstr "Confidentialité"
+
+msgctxt "account"
+msgid "Edit profile"
+msgstr "Modifier le profil"
+
+msgctxt "account"
+msgid "Change password"
+msgstr "Changer le mot de passe"
+
+msgctxt "account"
+msgid "Export data"
+msgstr "Exporter les données"
+
+msgctxt "account"
+msgid "Delete account"
+msgstr "Supprimer le compte"
+
+msgctxt "account"
+msgid "Save"
+msgstr "Enregistrer"
+
+msgctxt "account"
+msgid "Cancel"
+msgstr "Annuler"
+
+msgctxt "account"
+msgid "Deletion requested. You can cancel your request in your profile within 7 days."
+msgstr "Suppression demandée. Tu as 7 jours pour annuler ta demande dans ton profil."
+
+msgctxt "account"
+msgid "Cancel deletion"
+msgstr "Annuler la suppression"
+
+msgctxt "account"
+msgid "Your account will be anonymized after 7 days. You can cancel your request during this period."
+msgstr "Ton compte sera anonymisé au bout de 7 jours. Tu peux annuler ta demande pendant cette période."
+
+msgctxt "account"
+msgid "Request deletion"
+msgstr "Demander la suppression"
+
+msgctxt "account"
+msgid "Type DELETE"
+msgstr "Saisis DELETE"
+
+msgctxt "account"
+msgid "Type DELETE to confirm."
+msgstr "Saisis DELETE pour confirmer."
+
+msgctxt "account"
+msgid "Incorrect password."
+msgstr "Mot de passe incorrect."
+
+msgctxt "account"
+msgid "Deletion request cancelled."
+msgstr "Demande de suppression annulée."
+
+msgctxt "account"
+msgid "The cancellation period has ended."
+msgstr "Le délai d'annulation est écoulé."
+
+msgctxt "account"
+msgid "Could not cancel deletion. Please try again later."
+msgstr "Impossible d'annuler la suppression. Réessaie plus tard."
+
+msgctxt "account"
+msgid "Password changed. Your other sessions have ended."
+msgstr "Mot de passe modifié. Tes autres sessions ont été fermées."
+
+msgctxt "account"
+msgid "Profile updated."
+msgstr "Profil mis à jour."
+
+msgctxt "account"
+msgid "Could not save your profile."
+msgstr "Impossible d'enregistrer ton profil."
+
+msgctxt "account"
+msgid "Current password (to change email)"
+msgstr "Mot de passe actuel (pour changer d'e-mail)"
+
+msgctxt "account"
+msgid "Enter your current password to change your email."
+msgstr "Saisis ton mot de passe actuel pour changer d'e-mail."
+
+msgctxt "account"
+msgid "You can change your nickname once every 30 days."
+msgstr "Tu peux changer ton pseudo une fois tous les 30 jours."
+
+msgctxt "account"
+msgid "Your email was changed, but the verification email could not be sent."
+msgstr "Ton adresse e-mail a été modifiée, mais l'e-mail de vérification n'a pas pu être envoyé."
+
+msgctxt "account"
+msgid "Language"
+msgstr "Langue"
+
+msgctxt "account"
+msgid "Theme"
+msgstr "Thème"
+
+msgctxt "account"
+msgid "Dark"
+msgstr "Sombre"
+
+msgctxt "account"
+msgid "Light"
+msgstr "Clair"
+
+msgctxt "account"
+msgid "No preference"
+msgstr "Aucune préférence"
+
+msgctxt "account"
+msgid "Your {portal} email was changed"
+msgstr "Ton adresse e-mail {portal} a été modifiée"
+
+msgctxt "account"
+msgid "A new email was added to your account. If it was not you, contact support."
+msgstr "Une nouvelle adresse e-mail a été ajoutée à ton compte. Si ce n'était pas toi, contacte le support."
+
+msgctxt "account"
+msgid "Regenerate recovery codes"
+msgstr "Régénérer les codes de récupération"
+
+msgctxt "account"
+msgid "Disable 2FA"
+msgstr "Désactiver la 2FA"
+
+msgctxt "account"
+msgid "Set up 2FA"
+msgstr "Configurer la 2FA"
+
+msgctxt "navigation"
+msgid "Achieved"
+msgstr "Réalisé"
+
+msgctxt "navigation"
+msgid "Best result"
+msgstr "Meilleur résultat"
+
+msgctxt "navigation"
+msgid "Game"
+msgstr "Jeu"
+
+msgctxt "navigation"
+msgid "Hidden result"
+msgstr "Résultat masqué"
+
+msgctxt "navigation"
+msgid "You have no game records yet. Play a game to see your best results here."
+msgstr "Tu n’as encore aucune partie enregistrée. Joue pour voir tes meilleurs résultats ici."
+
+msgctxt "navigation"
+msgid "My games"
+msgstr "Mes jeux"
+
+msgctxt "navigation"
+msgid "Verified playtime"
+msgstr "Temps de jeu vérifié"
+
+msgctxt "navigation"
+msgid "Rank"
+msgstr "Rang"

@@ -161,9 +161,16 @@ def send_email_change_notice(old_email: str, request: HttpRequest) -> None:
     and invokes this after the transaction commits, so no mail is sent while
     the lock is held.
     """
+    with override(getattr(request, "LANGUAGE_CODE", "en")):
+        subject = pgettext("account", "Your {portal} email was changed").format(
+            portal=settings.PORTAL_NAME
+        )
+        body = pgettext(
+            "account", "A new email was added to your account. If it was not you, contact support."
+        )
     send_mail(
-        subject=f"Your {settings.PORTAL_NAME} email was changed",
-        message="A new email was added to your account. If it was not you, contact support.",
+        subject=subject,
+        message=body,
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[old_email],
         fail_silently=True,

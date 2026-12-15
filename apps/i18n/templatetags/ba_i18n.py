@@ -60,7 +60,7 @@ def ba_t(context: dict[str, Any], full_key: str, **params: Any) -> str:
     value = translate(
         namespace, key, current, params=params, fallback=fallback, dictionaries=dictionaries
     )
-    # Only translate the stock English fallback for shared navigation.
+    # Only translate the stock English fallback for navigation and profile labels.
     # Never reinterpret an editor's published text in the requested language.
     if (
         full_key in _NAVIGATION_KEYS
@@ -74,6 +74,14 @@ def ba_t(context: dict[str, Any], full_key: str, **params: Any) -> str:
 
 _NAVIGATION_KEYS = frozenset(
     {
+        "account.achieved_label",
+        "account.best_result_label",
+        "account.game_label",
+        "account.hidden_result",
+        "account.my_games_empty",
+        "account.my_games_title",
+        "account.playtime_label",
+        "account.rank_label",
         "auth.login",
         "auth.logout",
         "auth.register",

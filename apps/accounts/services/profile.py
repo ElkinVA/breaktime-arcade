@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -11,6 +11,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
+from django.utils.translation import pgettext
 
 from apps.accounts.models import (
     AccountToken,
@@ -36,6 +37,7 @@ __all__ = [
     "can_change_nickname",
     "export_account_data",
     "cancel_deletion",
+    "deletion_window_elapsed",
     "ensure_profile",
     "nickname_change_available",
     "request_deletion",
@@ -58,7 +60,9 @@ def can_change_nickname(profile: UserProfile) -> bool:
 def update_nickname(user: User, nickname: str) -> UserProfile:
     profile = UserProfile.objects.select_for_update().get(user=user)
     if not can_change_nickname(profile):
-        raise ValidationError("Никнейм можно менять не чаще одного раза в 30 дней.")
+        raise ValidationError(
+            pgettext("account", "You can change your nickname once every 30 days.")
+        )
     return change_nickname(user, nickname)
 
 
@@ -87,9 +91,19 @@ def update_settings(
     return profile
 
 
+def deletion_window_elapsed(requested_at: datetime | None) -> bool:
+    """True when the 7-day cancellation window has fully elapsed."""
+    if requested_at is None:
+        return False
+    return timezone.now() - requested_at >= timedelta(days=settings.ACCOUNT_DELETION_WINDOW_DAYS)
+
+
 @transaction.atomic
 def request_deletion(user: User) -> UserProfile:
     profile = UserProfile.objects.select_for_update().get(user=user)
+    # A retried POST must preserve the deadline, including after expiry.
+    if profile.deletion_requested_at is not None:
+        return profile
     profile.deletion_requested_at = timezone.now()
     profile.save(update_fields=["deletion_requested_at", "updated_at"])
     return profile
@@ -101,8 +115,8 @@ def cancel_deletion(user: User) -> UserProfile:
     requested = profile.deletion_requested_at
     if requested is None:
         return profile
-    if timezone.now() - requested >= timedelta(days=settings.ACCOUNT_DELETION_WINDOW_DAYS):
-        raise ValidationError("Окно отмены удаления истекло.")
+    if deletion_window_elapsed(requested):
+        raise ValidationError(pgettext("account", "The cancellation period has ended."))
     profile.deletion_requested_at = None
     profile.save(update_fields=["deletion_requested_at", "updated_at"])
     return profile
@@ -246,5 +260,5 @@ def validate_nickname_for_user(user: User, nickname: str) -> str:
     normalized = normalize_nickname(nickname)
     skeleton = nickname_skeleton(normalized)
     if UserProfile.objects.filter(nickname_skeleton=skeleton).exclude(user=user).exists():
-        raise ValidationError("Этот никнейм уже занят.")
+        raise ValidationError(pgettext("account", "This nickname is taken."))
     return normalized

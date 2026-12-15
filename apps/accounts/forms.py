@@ -33,9 +33,9 @@ def _translate_auth_labels(form: forms.BaseForm) -> None:
         "terms_accepted": pgettext("account", "I accept the terms"),
         "privacy_accepted": pgettext("account", "I accept the privacy notice"),
         "marketing_consent": pgettext("account", "Send me news"),
-        "current_password": "Current password (to change email)",
-        "language_code": "Language",
-        "theme": "Theme",
+        "current_password": pgettext("account", "Current password (to change email)"),
+        "language_code": pgettext("account", "Language"),
+        "theme": pgettext("account", "Theme"),
     }
     for name, field in form.fields.items():
         if name in labels:
@@ -173,13 +173,12 @@ class ProfileForm(forms.Form):
         self.user = user
         self.current_email = ""
         _translate_auth_labels(self)
-        ru = get_language() == "ru"
         cast(forms.ChoiceField, self.fields["theme"]).choices = [
-            ("dark", "Тёмная" if ru else "Dark"),
-            ("light", "Светлая" if ru else "Light"),
+            ("dark", pgettext("account", "Dark")),
+            ("light", pgettext("account", "Light")),
         ]
         language_field = cast(forms.ChoiceField, self.fields["language_code"])
-        language_field.choices = [("", "Без предпочтений" if ru else "No preference")] + [
+        language_field.choices = [("", pgettext("account", "No preference"))] + [
             (language.code, language.native_name or language.name)
             for language in Language.objects.filter(is_active=True)
         ]
@@ -199,7 +198,7 @@ class ProfileForm(forms.Form):
             return ""
         normalized = normalize_nickname(value)
         if not nickname_available(normalized, exclude_user_id=self.user.pk):
-            raise ValidationError("Этот никнейм уже занят.")
+            raise ValidationError(pgettext("account", "This nickname is taken."))
         return normalized
 
     def clean_email(self) -> str:
@@ -208,7 +207,7 @@ class ProfileForm(forms.Form):
             return ""
         EmailValidator()(value)
         if EmailAddress.objects.filter(email__iexact=value).exclude(user=self.user).exists():
-            raise ValidationError("Этот email уже используется.")
+            raise ValidationError(pgettext("account", "This email address is already in use."))
         return value
 
     def clean_nickname_change_allowed(self) -> None:
@@ -219,7 +218,9 @@ class ProfileForm(forms.Form):
             and nickname.casefold() != profile.nickname.casefold()
             and not can_change_nickname(profile)
         ):
-            raise ValidationError("Никнейм можно менять не чаще одного раза в 30 дней.")
+            raise ValidationError(
+                pgettext("account", "You can change your nickname once every 30 days.")
+            )
 
     def clean(self) -> dict[str, Any]:
         cleaned = super().clean() or {}
@@ -229,7 +230,10 @@ class ProfileForm(forms.Form):
         if new_email.casefold() != self.current_email.casefold() and (
             not password or not self.user.check_password(password)
         ):
-            self.add_error("current_password", "Для смены email требуется текущий пароль.")
+            self.add_error(
+                "current_password",
+                pgettext("account", "Enter your current password to change your email."),
+            )
         return cleaned
 
 
@@ -281,8 +285,10 @@ class PasswordResetRequestForm(forms.Form):
 
 
 class DeleteAccountForm(forms.Form):
-    password = forms.CharField(widget=forms.PasswordInput, label="Пароль")
-    confirmation = forms.CharField(label="Введите DELETE")
+    password = forms.CharField(
+        widget=forms.PasswordInput, label=pgettext_lazy("account", "Password")
+    )
+    confirmation = forms.CharField(label=pgettext_lazy("account", "Type DELETE"))
 
 
 class TwoFactorCodeForm(forms.Form):

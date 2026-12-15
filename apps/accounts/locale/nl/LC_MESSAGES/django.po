@@ -310,3 +310,215 @@ msgstr "Korte browserspellen voor in je pauze."
 msgctxt "navigation"
 msgid "Skip to content"
 msgstr "Ga naar de inhoud"
+
+msgctxt "account"
+msgid "Account —"
+msgstr "Account —"
+
+msgctxt "account"
+msgid "Account settings and privacy."
+msgstr "Accountinstellingen en privacy."
+
+msgctxt "account"
+msgid "Log out"
+msgstr "Uitloggen"
+
+msgctxt "account"
+msgid "verified"
+msgstr "geverifieerd"
+
+msgctxt "account"
+msgid "not verified"
+msgstr "niet geverifieerd"
+
+msgctxt "account"
+msgid "Resend confirmation"
+msgstr "Bevestiging opnieuw versturen"
+
+msgctxt "account"
+msgid "not set"
+msgstr "niet ingesteld"
+
+msgctxt "account"
+msgid "Language:"
+msgstr "Taal:"
+
+msgctxt "account"
+msgid "Theme:"
+msgstr "Thema:"
+
+msgctxt "account"
+msgid "Accepted documents:"
+msgstr "Geaccepteerde documenten:"
+
+msgctxt "account"
+msgid "Terms"
+msgstr "Voorwaarden"
+
+msgctxt "account"
+msgid "Privacy"
+msgstr "Privacy"
+
+msgctxt "account"
+msgid "Edit profile"
+msgstr "Profiel bewerken"
+
+msgctxt "account"
+msgid "Change password"
+msgstr "Wachtwoord wijzigen"
+
+msgctxt "account"
+msgid "Export data"
+msgstr "Gegevens exporteren"
+
+msgctxt "account"
+msgid "Delete account"
+msgstr "Account verwijderen"
+
+msgctxt "account"
+msgid "Save"
+msgstr "Opslaan"
+
+msgctxt "account"
+msgid "Cancel"
+msgstr "Annuleren"
+
+msgctxt "account"
+msgid "Deletion requested. You can cancel your request in your profile within 7 days."
+msgstr "Verwijdering aangevraagd. Je kunt je aanvraag binnen 7 dagen annuleren in je profiel."
+
+msgctxt "account"
+msgid "Cancel deletion"
+msgstr "Verwijdering annuleren"
+
+msgctxt "account"
+msgid "Your account will be anonymized after 7 days. You can cancel your request during this period."
+msgstr "Je account wordt na 7 dagen geanonimiseerd. Je kunt je aanvraag in deze periode annuleren."
+
+msgctxt "account"
+msgid "Request deletion"
+msgstr "Verwijdering aanvragen"
+
+msgctxt "account"
+msgid "Type DELETE"
+msgstr "Typ DELETE"
+
+msgctxt "account"
+msgid "Type DELETE to confirm."
+msgstr "Typ DELETE om te bevestigen."
+
+msgctxt "account"
+msgid "Incorrect password."
+msgstr "Onjuist wachtwoord."
+
+msgctxt "account"
+msgid "Deletion request cancelled."
+msgstr "Verwijderingsaanvraag geannuleerd."
+
+msgctxt "account"
+msgid "The cancellation period has ended."
+msgstr "De annuleringsperiode is verlopen."
+
+msgctxt "account"
+msgid "Could not cancel deletion. Please try again later."
+msgstr "Kon de verwijdering niet annuleren. Probeer het later opnieuw."
+
+msgctxt "account"
+msgid "Password changed. Your other sessions have ended."
+msgstr "Wachtwoord gewijzigd. Je andere sessies zijn beëindigd."
+
+msgctxt "account"
+msgid "Profile updated."
+msgstr "Profiel bijgewerkt."
+
+msgctxt "account"
+msgid "Could not save your profile."
+msgstr "Kon je profiel niet opslaan."
+
+msgctxt "account"
+msgid "Current password (to change email)"
+msgstr "Huidig wachtwoord (om e-mail te wijzigen)"
+
+msgctxt "account"
+msgid "Enter your current password to change your email."
+msgstr "Voer je huidige wachtwoord in om je e-mail te wijzigen."
+
+msgctxt "account"
+msgid "You can change your nickname once every 30 days."
+msgstr "Je kunt je nickname één keer per 30 dagen wijzigen."
+
+msgctxt "account"
+msgid "Your email was changed, but the verification email could not be sent."
+msgstr "Je e-mailadres is gewijzigd, maar de verificatie-e-mail kon niet worden verzonden."
+
+msgctxt "account"
+msgid "Language"
+msgstr "Taal"
+
+msgctxt "account"
+msgid "Theme"
+msgstr "Thema"
+
+msgctxt "account"
+msgid "Dark"
+msgstr "Donker"
+
+msgctxt "account"
+msgid "Light"
+msgstr "Licht"
+
+msgctxt "account"
+msgid "No preference"
+msgstr "Geen voorkeur"
+
+msgctxt "account"
+msgid "Your {portal} email was changed"
+msgstr "Je {portal}-e-mailadres is gewijzigd"
+
+msgctxt "account"
+msgid "A new email was added to your account. If it was not you, contact support."
+msgstr "Er is een nieuw e-mailadres aan je account toegevoegd. Als je dit niet was, neem dan contact op met support."
+
+msgctxt "account"
+msgid "Regenerate recovery codes"
+msgstr "Herstelcodes opnieuw genereren"
+
+msgctxt "account"
+msgid "Disable 2FA"
+msgstr "2FA uitschakelen"
+
+msgctxt "account"
+msgid "Set up 2FA"
+msgstr "2FA instellen"
+
+msgctxt "navigation"
+msgid "Achieved"
+msgstr "Behaald"
+
+msgctxt "navigation"
+msgid "Best result"
+msgstr "Beste resultaat"
+
+msgctxt "navigation"
+msgid "Game"
+msgstr "Spel"
+
+msgctxt "navigation"
+msgid "Hidden result"
+msgstr "Verborgen resultaat"
+
+msgctxt "navigation"
+msgid "You have no game records yet. Play a game to see your best results here."
+msgstr "Je hebt nog geen spelrecords. Speel een spel om hier je beste resultaten te zien."
+
+msgctxt "navigation"
+msgid "My games"
+msgstr "Mijn spellen"
+
+msgctxt "navigation"
+msgid "Verified playtime"
+msgstr "Geverifieerde speeltijd"
+
+msgctxt "navigation"
+msgid "Rank"
+msgstr "Rang"

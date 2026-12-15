@@ -40,7 +40,6 @@ from apps.accounts.models import (
     LoginEvent,
     User,
     UserLegalAcceptance,
-    UserProfile,
 )
 from apps.accounts.services.audit import record_login_event
 from apps.accounts.services.email import (
@@ -55,8 +54,10 @@ from apps.accounts.services.email import (
 from apps.accounts.services.game_records import personal_game_records
 from apps.accounts.services.profile import (
     cancel_deletion,
+    deletion_window_elapsed,
     ensure_profile,
     export_account_data,
+    request_deletion,
     update_nickname,
     update_settings,
 )
@@ -712,6 +713,7 @@ def profile(request: HttpRequest) -> HttpResponse:
             "profile": profile_obj,
             "email_address": email,
             "legal_acceptances": legal,
+            "deletion_expired": deletion_window_elapsed(profile_obj.deletion_requested_at),
             "my_games": personal_game_records(
                 user,
                 str(getattr(request, "LANGUAGE_CODE", "en")),
@@ -746,7 +748,9 @@ def profile_edit(request: HttpRequest) -> HttpResponse:
             )
         except (ValidationError, IntegrityError) as exc:
             error = (
-                str(exc) if isinstance(exc, ValidationError) else "Не удалось сохранить профиль."
+                exc.messages[0]
+                if isinstance(exc, ValidationError)
+                else pgettext("account", "Could not save your profile.")
             )
             form.add_error(None, error)
         else:
@@ -754,9 +758,7 @@ def profile_edit(request: HttpRequest) -> HttpResponse:
             if form.cleaned_data.get("language_code") and saved.language:
                 language = saved.language.code
             with translation.override(language):
-                messages.success(
-                    request, "Профиль обновлён." if language == "ru" else "Profile updated."
-                )
+                messages.success(request, pgettext("account", "Profile updated."))
                 response = redirect("account:profile")
             if theme:
                 response.set_cookie(
@@ -778,7 +780,9 @@ def password_change(request: HttpRequest) -> HttpResponse:
         update_session_auth_hash(request, user)
         invalidate_tokens(user, AccountToken.PURPOSE_PASSWORD_RESET)
         _invalidate_other_sessions(request, user)
-        messages.success(request, "Пароль изменён; другие сессии завершены.")
+        messages.success(
+            request, pgettext("account", "Password changed. Your other sessions have ended.")
+        )
         return redirect("account:profile")
     return render(request, "accounts/password_change.html", {"form": form})
 
@@ -797,18 +801,11 @@ def delete_account(request: HttpRequest) -> HttpResponse:
     form = DeleteAccountForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         if not user.check_password(str(form.cleaned_data["password"])):
-            form.add_error("password", "Неверный пароль.")
+            form.add_error("password", pgettext("account", "Incorrect password."))
         elif str(form.cleaned_data["confirmation"]).strip().upper() != "DELETE":
-            form.add_error("confirmation", "Введите DELETE для подтверждения.")
+            form.add_error("confirmation", pgettext("account", "Type DELETE to confirm."))
         else:
-            profile_obj = UserProfile.objects.get(user=user)
-            profile_obj.deletion_requested_at = timezone.now()
-            profile_obj.save(update_fields=["deletion_requested_at", "updated_at"])
-            messages.success(
-                request,
-                "Удаление запрошено. Аккаунт будет анонимизирован через 7 дней; "
-                "отмена доступна в профиле.",
-            )
+            request_deletion(user)
             return redirect("account:profile")
     return render(request, "accounts/delete_account.html", {"form": form})
 
@@ -818,10 +815,15 @@ def delete_account(request: HttpRequest) -> HttpResponse:
 def delete_cancel(request: HttpRequest) -> HttpResponse:
     try:
         cancel_deletion(_user(request))
-    except Exception as exc:
-        messages.error(request, str(exc))
+    except ValidationError as exc:
+        messages.error(request, exc.messages[0])
+    except Exception:
+        logger.exception("account.cancel_deletion_failed")
+        messages.error(
+            request, pgettext("account", "Could not cancel deletion. Please try again later.")
+        )
     else:
-        messages.success(request, "Запрос на удаление отменён.")
+        messages.success(request, pgettext("account", "Deletion request cancelled."))
     return redirect("account:profile")
 
 
@@ -866,7 +868,12 @@ def _update_email(request: HttpRequest, user: User, value: str) -> None:
         send_verification_email(user, request)
     except Exception:
         logger.warning("account.email.change_verification_send_failed")
-        messages.warning(request, "Email изменён, но письмо подтверждения не отправлено.")
+        messages.warning(
+            request,
+            pgettext(
+                "account", "Your email was changed, but the verification email could not be sent."
+            ),
+        )
 
 
 def _invalidate_other_sessions(request: HttpRequest, user: User) -> None:
