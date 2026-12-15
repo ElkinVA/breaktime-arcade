@@ -19,8 +19,7 @@ export function csrfToken() {
   return readCookie("csrftoken") ?? "";
 }
 
-// HTMX can restore the entire catalog from history. Resolve elements at
-// event time so a restored page does not keep references to the old form.
+// Only the results are cached. The header and filters keep their listeners.
 let catalogRequest;
 let retrySource;
 document.addEventListener("htmx:beforeRequest", ({ detail }) => {
@@ -53,8 +52,34 @@ document.addEventListener("click", (event) => {
   else source.click();
 });
 
+function restoreCatalogFilters(form) {
+  // The live controls already describe the next query when HTMX snapshots
+  // the previous results. Restore them from the history entry instead.
+  const query = new URLSearchParams(location.search);
+  for (const control of form.elements) {
+    if (!control.name) continue;
+    const values = query.getAll(control.name);
+    const value = values.at(-1) ?? "";
+    if (control.type === "checkbox") {
+      control.checked = control.name === "mobile"
+        ? ["1", "true", "on", "yes"].includes(value.toLowerCase())
+        : values.includes(control.value);
+    } else if (control.tagName === "SELECT") {
+      control.value = control.name === "language" ? value.trim().toLowerCase() : value;
+      if (control.selectedIndex < 0) control.selectedIndex = 0;
+    } else if (control.name === "q") {
+      control.value = value.trim().slice(0, 80);
+    }
+  }
+}
+
 document.addEventListener("htmx:historyRestore", () => {
+  const form = document.querySelector("[data-testid='catalog-filters']");
+  if (!form) return;
+  restoreCatalogFilters(form);
+  const pending = catalogRequest;
   catalogRequest = null;
+  pending?.abort();
   retrySource = null;
   const error = document.getElementById("catalog-error");
   if (error) error.hidden = true;

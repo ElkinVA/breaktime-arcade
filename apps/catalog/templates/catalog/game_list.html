@@ -93,7 +93,7 @@
             {% if current_language_code == "ru" %}Повторить{% else %}Try again{% endif %}
         </button>
     </div>
-    <div id="game-results" role="region" aria-live="polite" aria-labelledby="catalog-heading">
+    <div id="game-results" hx-history-elt role="region" aria-live="polite" aria-labelledby="catalog-heading">
         {% include "catalog/_game_cards.html" %}
     </div>
 </section>

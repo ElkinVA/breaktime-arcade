@@ -279,11 +279,33 @@ def test_catalog_filter_htmx_and_browser_history(page: Page, filter_seed: dict[s
     page.go_back()
     page.wait_for_load_state("networkidle")
     assert "language=ru" not in page.url
+    expect(page.locator("#catalog-genre")).to_have_value(filter_seed["genre_code"])
+    expect(page.locator("#catalog-language")).to_have_value("")
     expect(page.get_by_role("link", name=filter_seed["game_a_name_en"], exact=True)).to_be_visible()
 
     page.go_forward()
     page.wait_for_load_state("networkidle")
     assert "language=ru" in page.url
+    expect(page.locator("#catalog-genre")).to_have_value(filter_seed["genre_code"])
+    expect(page.locator("#catalog-language")).to_have_value("ru")
+    picker = page.locator("[data-language-picker]")
+    summary = picker.locator("summary")
+    summary.focus()
+    page.keyboard.press("Enter")
+    expect(picker).to_have_js_property("open", True)
+    page.keyboard.press("Escape")
+    expect(picker).to_have_js_property("open", False)
+    expect(summary).to_be_focused()
+    page.locator("[data-theme-toggle]").first.focus()
+    theme = page.locator("html").get_attribute("data-theme")
+    page.keyboard.press("Enter")
+    expect(page.locator("html")).to_have_attribute("data-theme", re.compile("dark|light"))
+    assert page.locator("html").get_attribute("data-theme") != theme
+    page.locator("#catalog-sort").focus()
+    page.keyboard.press("End")
+    _wait_for_query(page, "sort=old")
+    assert "language=ru" in page.url and f"genre={filter_seed['genre_code']}" in page.url
+    expect(picker.locator("a").first).to_have_attribute("href", re.compile("sort=old"))
 
 
 @pytest.mark.parametrize("width", [360, 390, 768, 1280])
