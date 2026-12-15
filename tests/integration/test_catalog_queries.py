@@ -43,3 +43,53 @@ def test_seo_uses_one_language_query_across_keys(seo, django_assert_num_queries)
     with django_assert_num_queries(1):
         fallback = render("missing")
     assert (fallback.title, fallback.description) == (english.title, english.description)
+
+
+@pytest.mark.django_db
+def test_catalog_fragment_skips_page_metadata_and_filter_lists(client, monkeypatch):
+    from apps.catalog import views
+
+    genre = _genre("puzzle", "Puzzle", "puzzle")
+    game = _game(technical_id="fragment", genre=genre)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("A card fragment should not build page metadata or filter lists")
+
+    for name in ("catalog_seo", "tag_options", "genre_options", "_ready_languages"):
+        monkeypatch.setattr(views, name, unexpected)
+    response = client.get("/en/games/", HTTP_HX_REQUEST="true")
+    assert response.status_code == 200
+    assert f"/en/games/{game.slug}/" in response.content.decode()
+    assert b"<html" not in response.content
+
+
+@pytest.mark.django_db
+def test_catalog_page_loads_active_languages_once_per_render(rf):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from apps.catalog.views import game_list
+    from apps.i18n.models import Language
+
+    for ready in (False, True, False):
+        Language.objects.filter(code="de").update(is_active=ready)
+        request = rf.get("/en/games/")
+        request.LANGUAGE_CODE = "en"
+        with CaptureQueriesContext(connection) as queries:
+            response = game_list(request).render()
+        reads = [q for q in queries if 'FROM "i18n_language"' in q["sql"]]
+        assert len(reads) == 1
+        codes = [lang.code for lang in request._ba_active_languages]
+        assert ("de" in codes) == ready
+        assert response.status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("fragment", [True, False])
+def test_catalog_varies_full_page_and_card_fragment(client, fragment):
+    response = client.get("/en/games/?sort=old", HTTP_HX_REQUEST=str(fragment).lower())
+    assert response.status_code == 200
+    assert (b"<html" in response.content) != fragment
+    assert (b'id="catalog-genre"' in response.content) != fragment
+    vary = {header.strip().lower() for header in response.headers["Vary"].split(",")}
+    assert "hx-request" in vary

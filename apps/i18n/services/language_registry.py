@@ -8,12 +8,16 @@
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 from django.core.cache import cache
 from django.db import DatabaseError
 from redis.exceptions import RedisError
 
 from apps.i18n.services.accept_language import FALLBACK_LANGUAGE_CODE
+
+if TYPE_CHECKING:
+    from apps.i18n.models import Language
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +126,11 @@ def _load_ready_from_db() -> list[str]:
         languages = list(Language.objects.filter(is_active=True).order_by("sort_order", "code"))
     except DatabaseError as exc:
         raise LanguageRegistryUnavailable("ready language query failed") from exc
+    return ready_codes_from_active(languages)
+
+
+def ready_codes_from_active(languages: list[Language]) -> list[str]:
+    """Filter a freshly loaded active-language snapshot for public indexing."""
     return [
         str(language.code).lower()
         for language in languages

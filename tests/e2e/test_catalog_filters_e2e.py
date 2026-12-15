@@ -371,3 +371,24 @@ def test_detail_return_keeps_only_catalog_filters(page: Page, filter_seed: dict[
         referer="https://other.example/en/games/?q=other",
     )
     expect(back).to_have_attribute("href", "/en/games/")
+
+
+def test_catalog_history_cache_miss_restores_whole_page(
+    page: Page, filter_seed: dict[str, str]
+) -> None:
+    page.goto(f"{BASE_URL}/en/games/", wait_until="domcontentloaded")
+    page.select_option("#catalog-genre", filter_seed["genre_code"])
+    _wait_for_query(page, f"genre={filter_seed['genre_code']}")
+    page.select_option("#catalog-language", "ru")
+    _wait_for_query(page, "language=ru")
+    page.evaluate("sessionStorage.removeItem('htmx-history-cache')")
+    with page.expect_response(
+        lambda r: r.request.headers.get("hx-history-restore-request") == "true"
+    ) as restore:
+        page.go_back()
+    assert restore.value.status == 200
+    expect(page.locator("#catalog-genre")).to_have_value(filter_seed["genre_code"])
+    expect(page.locator("#catalog-language")).to_have_value("")
+    expect(page.locator("header .portal-brand")).to_be_visible()
+    expect(page.locator("footer")).to_be_visible()
+    expect(page.get_by_role("link", name=filter_seed["game_b_name_en"], exact=True)).to_be_visible()

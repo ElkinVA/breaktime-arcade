@@ -16,6 +16,7 @@ from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.utils.translation import get_language
+from django.views.decorators.vary import vary_on_headers
 
 from apps.catalog.constants import FALLBACK_LANGUAGE_CODE
 from apps.catalog.models import GameAsset, Genre, GenreTranslation
@@ -46,9 +47,11 @@ from apps.catalog.services.pagination import (
 from apps.catalog.services.popularity import popularity
 from apps.catalog.services.seo import catalog_seo, game_seo, genre_seo, home_seo
 from apps.catalog.services.slugs import canonical_game_path, resolve_old_slug
+from apps.i18n.middleware import request_languages
 from apps.i18n.services.language_registry import (
     get_active_language_codes_safely,
     get_ready_language_codes_safely,
+    ready_codes_from_active,
 )
 from apps.leaderboards.services.queries import get_leaderboard, get_personal_section
 from apps.ratings.services.aggregates import summary as rating_summary
@@ -150,24 +153,15 @@ def home(request: HttpRequest) -> TemplateResponse:
     )
 
 
+@vary_on_headers("HX-Request")
 def game_list(request: HttpRequest) -> TemplateResponse:
     language_code = _language(request)
     params = request.GET
     filters = parse_filters(params)
     games = filter_games(filters, language_code)
     page_obj = paginate_games(games, params)
-    active_language_codes = get_active_language_codes_safely()
-    ready_language_codes = _ready_languages()
-    canonical_language = _canonical_language(language_code, ready_language_codes)
-    query_noindex = not has_indexable_query(params)
-    page_canonical_url = canonical_url_for_path(
-        f"/{canonical_language}/games/",
-        params,
-        page_obj.number,
-    )
-    robots_noindex = (
-        should_noindex_request(params, page_obj.number) or canonical_language != language_code
-    )
+    languages = request_languages(request)
+    active_language_codes = [row.code for row in languages]
     cards = card_items(page_obj.object_list, language_code, active_language_codes)
     search_fallback = search_fallback_required(filters, page_obj.paginator.count)
     search_fallback_cards = (
@@ -187,6 +181,33 @@ def game_list(request: HttpRequest) -> TemplateResponse:
         or filters.duration
     )
     search_too_short = bool(filters.q) and len(filters.q) < SEARCH_MIN_QUERY_LENGTH
+    context = {
+        "games": page_obj.object_list,
+        "cards": cards,
+        "search_fallback": search_fallback,
+        "search_fallback_cards": search_fallback_cards,
+        "search_too_short": search_too_short,
+        "has_active_filters": has_active_filters,
+        "filters": filters,
+        "language_code": language_code,
+        "page_obj": page_obj,
+        "pagination_query": pagination_query(params),
+        "pagination_hx_target": "#game-results",
+    }
+    if request.headers.get("HX-Request") == "true":
+        return TemplateResponse(request, "catalog/_game_cards.html", context)
+
+    ready_language_codes = ready_codes_from_active(languages) or [FALLBACK_LANGUAGE_CODE]
+    canonical_language = _canonical_language(language_code, ready_language_codes)
+    query_noindex = not has_indexable_query(params)
+    page_canonical_url = canonical_url_for_path(
+        f"/{canonical_language}/games/",
+        params,
+        page_obj.number,
+    )
+    robots_noindex = (
+        should_noindex_request(params, page_obj.number) or canonical_language != language_code
+    )
     # Structured data must describe the games actually visible on the page,
     # including the popular suggestions shown for an empty search.
     structured_cards = cards or (search_fallback_cards if search_fallback else [])
@@ -201,28 +222,18 @@ def game_list(request: HttpRequest) -> TemplateResponse:
         cards=structured_cards,
         genre_names={genre["code"]: genre["name"] for genre in genres},
         query=alternate_query,
+        languages=languages,
     )
-    context = {
-        "title": seo.title,
-        "games": page_obj.object_list,
-        "cards": cards,
-        "search_fallback": search_fallback,
-        "search_fallback_cards": search_fallback_cards,
-        "search_too_short": search_too_short,
-        "has_active_filters": has_active_filters,
-        "filters": filters,
-        "genres": genres,
-        "tags": tag_options(language_code),
-        "language_code": language_code,
-        "page_obj": page_obj,
-        "pagination_query": pagination_query(params),
-        "pagination_hx_target": "#game-results",
-        "canonical_url": page_canonical_url,
-        "robots_noindex": robots_noindex,
-        "seo": seo,
-    }
-    if request.headers.get("HX-Request") == "true":
-        return TemplateResponse(request, "catalog/_game_cards.html", context)
+    context.update(
+        {
+            "title": seo.title,
+            "genres": genres,
+            "tags": tag_options(language_code),
+            "canonical_url": page_canonical_url,
+            "robots_noindex": robots_noindex,
+            "seo": seo,
+        }
+    )
     return TemplateResponse(request, "catalog/game_list.html", context)
 
 

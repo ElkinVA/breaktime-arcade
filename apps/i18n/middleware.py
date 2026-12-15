@@ -34,6 +34,7 @@ __all__ = [
     "get_active_language_codes",
     "get_active_language_codes_for_routing",
     "get_active_languages",
+    "request_languages",
     "invalidate_language_cache",
 ]
 
@@ -42,6 +43,15 @@ def get_active_languages() -> list[Language]:
     from apps.i18n.models import Language
 
     return list(Language.objects.filter(is_active=True).order_by("sort_order", "code"))
+
+
+def request_languages(request: HttpRequest) -> list[Language]:
+    """Use one fresh active-language snapshot for the page and its templates."""
+    rows: list[Language] | None = getattr(request, "_ba_active_languages", None)
+    if rows is None:
+        rows = get_active_languages()
+        request._ba_active_languages = rows  # type: ignore[attr-defined]
+    return rows
 
 
 class LanguagePrefixMiddleware:

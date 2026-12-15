@@ -88,14 +88,15 @@ def _x_default(codes: tuple[str, ...]) -> str:
     return FALLBACK_LANGUAGE_CODE if FALLBACK_LANGUAGE_CODE in codes else codes[0]
 
 
-def _ui_strings(language_code: str, namespace: str = "catalog") -> Callable[[str], str]:
+def _ui_strings(
+    language_code: str, namespace: str = "catalog", *, languages: Iterable[Language] | None = None
+) -> Callable[[str], str]:
     """Share languages and dictionary reads only within this metadata render."""
-    languages = {
-        row.code: row
-        for row in Language.objects.filter(code__in=(language_code, FALLBACK_LANGUAGE_CODE))
-    }
-    fallback = languages.get(FALLBACK_LANGUAGE_CODE)
-    language = languages.get(language_code) or fallback
+    if languages is None:
+        languages = Language.objects.filter(code__in=(language_code, FALLBACK_LANGUAGE_CODE))
+    by_code = {row.code: row for row in languages}
+    fallback = by_code.get(FALLBACK_LANGUAGE_CODE)
+    language = by_code.get(language_code) or fallback
     dictionaries = RequestDictionaries()
 
     def lookup(key: str) -> str:
@@ -406,6 +407,7 @@ def catalog_seo(
     cards: Iterable[dict[str, Any]] | None = None,
     genre_names: Mapping[str, str] | None = None,
     query: str = "",
+    languages: Iterable[Language] | None = None,
 ) -> SeoMeta:
     """SEO metadata for the public catalog list in ``language_code``.
 
@@ -420,7 +422,7 @@ def catalog_seo(
     if not codes:
         codes = (FALLBACK_LANGUAGE_CODE,)
 
-    lookup = _ui_strings(language_code)
+    lookup = _ui_strings(language_code, languages=languages)
     title = lookup("title") or "Game catalog"
     description = lookup("meta_description") or title
     catalog_url = _absolute(f"/{language_code}/games/")
