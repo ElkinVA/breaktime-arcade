@@ -11,7 +11,8 @@ screen. One player hosts a room; everyone else joins with a six-character code.
   secret word; Undercover players receive a close but different word; Mr. White
   receives no word.
 - The table reveals privately, then gives one short clue in turn order. The
-  host advances the speaker.
+  host advances the speaker. If another tab changes the room, the host sees
+  the updated turn before deciding whether to advance again.
 - Everyone votes in secret. A tied vote eliminates nobody and starts the next
   round. A caught Mr. White gets one guess at the civilian word and can steal
   the game.
@@ -60,7 +61,7 @@ usage. Persistence of the current room id goes through `sdk.storage`.
 ## Build
 
 ```bash
-python3 pack.py --output dist/whos_undercover_live-1.0.2.zip
+python3 pack.py --output dist/whos_undercover_live-1.0.3.zip
 ```
 
 The ZIP is deterministic: sorted entries, fixed timestamps, normalized modes,

@@ -111,8 +111,8 @@ undercover-seed:
 > $(PY) manage.py seed_dev_game /tmp/whos_undercover-1.0.2.zip --genre casual --genre-name-en Casual --genre-name-ru Казуальные
 
 undercover-live-seed:
-> $(COMPOSE) exec -T web sh -c 'python games-src/whos_undercover_live/pack.py --output /tmp/whos_undercover_live-1.0.2.zip'
-> $(PY) manage.py seed_dev_game /tmp/whos_undercover_live-1.0.2.zip --genre casual --genre-name-en Casual --genre-name-ru Казуальные
+> $(COMPOSE) exec -T web sh -c 'python games-src/whos_undercover_live/pack.py --output /tmp/whos_undercover_live-1.0.3.zip'
+> $(PY) manage.py seed_dev_game /tmp/whos_undercover_live-1.0.3.zip --genre casual --genre-name-en Casual --genre-name-ru Казуальные
 
 coverage:
 > $(PYU) -m pytest --cov=apps --cov-report=term-missing

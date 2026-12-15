@@ -534,3 +534,49 @@ def test_guest_reconnect_preserves_ready_seat_and_host(browser: Browser) -> None
             guest_ctx.close()
     finally:
         host_ctx.close()
+
+
+def test_delayed_host_tab_does_not_skip_next_speaker(browser: Browser) -> None:
+    contexts, pages, frames, _, _, _ = _setup_four_players(browser)
+    try:
+        host = pages[0]
+        _ack_reveal_and_wait_for_clues(pages, frames, host)
+        second = contexts[0].new_page()
+        second.goto(GAME_URL, wait_until="domcontentloaded")
+        other = second.frame_locator("#game-frame")
+        _wait_for_frame(other, "#clues-next")
+        speaker = frames[0].locator("#clues-speaker")
+        initial = speaker.inner_text()
+        expect(other.locator("#clues-speaker")).to_have_text(initial)
+
+        # Both tabs act on the same turn. Deliver one request late without
+        # mocking the server's response or disabling normal polling.
+        commands = "**/api/v1/rooms/*/commands"
+        pending = []
+        second.route(commands, lambda route: pending.append(route), times=1)
+        with second.expect_request(commands):
+            other.locator("#clues-next").click()
+        host.bring_to_front()
+        with host.expect_response(commands) as first:
+            frames[0].locator("#clues-next").click()
+        assert first.value.ok
+        expect(speaker).not_to_have_text(initial)
+        next_speaker = speaker.inner_text()
+        second.bring_to_front()
+        with second.expect_response(commands) as stale:
+            pending[0].continue_()
+        assert stale.value.status == 409
+        assert stale.value.json()["code"] == "E_ROOM_STALE"
+        # Wait for the refresh and another poll after command processing.
+        for _ in range(2):
+            second.wait_for_event(
+                "response",
+                predicate=lambda r: (
+                    r.request.method == "GET" and "/api/v1/rooms/" in r.url and r.ok
+                ),
+                timeout=15000,
+            )
+        expect(other.locator("#clues-speaker")).to_have_text(next_speaker)
+    finally:
+        for context in contexts:
+            context.close()

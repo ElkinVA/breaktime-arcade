@@ -629,6 +629,35 @@ async function refresh() {
     }
 }
 
+// A refreshed version can describe a different turn. Only repeat a player's
+// own pending choice. Host actions always need a new click after a conflict.
+function canRetryChoice(name, payload, previous, updated) {
+    if (
+        previous.room.id !== updated.room.id ||
+        previous.you.memberId !== updated.you.memberId ||
+        previous.room.status !== updated.room.status ||
+        previous.game.phase !== updated.game.phase ||
+        previous.game.round !== updated.game.round
+    ) {
+        return false;
+    }
+    switch (name) {
+        case "ready":
+            return updated.room.status === "lobby" && updated.you.ready !== payload.ready;
+        case "reveal_ack":
+            return updated.game.phase === "reveal" && !updated.you.revealed;
+        case "vote":
+            return (
+                updated.game.phase === "vote" &&
+                updated.you.alive &&
+                !updated.you.voteTargetId &&
+                updated.players.some((player) => player.id === payload.targetId && player.alive)
+            );
+        default:
+            return false;
+    }
+}
+
 async function command(name, payload = {}) {
     if (!state.roomId || !state.snapshot || state.busy) {
         return;
@@ -666,9 +695,14 @@ async function command(name, payload = {}) {
                         if (state.roomId !== roomId) {
                             return;
                         }
+                        const retry = canRetryChoice(name, payload, state.snapshot, refreshed);
                         state.snapshot = refreshed;
                         setConnection("online");
                         render();
+                        if (!retry) {
+                            showError(t("stale"));
+                            return;
+                        }
                         continue;
                     } catch (refreshError) {
                         if (state.roomId === roomId) {

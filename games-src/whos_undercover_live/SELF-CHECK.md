@@ -1,4 +1,4 @@
-# SELF-CHECK — Who's Undercover? Live 1.0.2
+# SELF-CHECK — Who's Undercover? Live 1.0.3
 
 ## Rules
 
@@ -12,6 +12,7 @@
 - [x] Civilians win with no infiltrators; infiltrators win at parity; a caught
       Mr. White gets one guess and can steal the win.
 - [x] The host advances the clue speaker and can replay the table.
+- [x] A delayed command from a second host tab cannot skip the next speaker.
 - [x] The server rejects self-votes, dead voters, duplicate voters and stale
       commands; command request ids are idempotent.
 
