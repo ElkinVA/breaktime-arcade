@@ -196,7 +196,7 @@
         {% else %}
             <p class="text-muted mt-4" data-testid="rating-guest-invitation">
                 {% ba_t "catalog.rating_guest_invitation" %}
-                <a class="text-accent" href="{% url 'accounts:register' %}">{% ba_t "catalog.rating_guest_cta" %}</a>
+                <a class="text-accent" href="{% url 'accounts:register' %}?next={{ request.path|urlencode:"" }}">{% ba_t "catalog.rating_guest_cta" %}</a>
             </p>
         {% endif %}
     </section>

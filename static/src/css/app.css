@@ -239,3 +239,81 @@ summary:focus-visible,
     }
   }
 }
+
+/* Keep account inputs visible against either portal theme. */
+.auth-page input:not([type="checkbox"], [type="hidden"]) {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ba-muted);
+  background: var(--ba-surface);
+  font-size: 1rem;
+}
+.auth-page .account-check {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 10px;
+  margin-bottom: 0;
+}
+.auth-page .account-check > :not(input) { grid-column: 2; }
+.auth-page .account-check label { padding: 12px 0; margin: 0; cursor: pointer; }
+.auth-page .account-check input {
+  grid-area: 1 / 1;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ba-accent);
+}
+.auth-page button[type="submit"] { width: 100%; }
+.auth-page [data-testid="registration-legal-draft"] { color: var(--ba-muted); }
+.profile-heading, .score-table td { overflow-wrap: anywhere; }
+.score-table tr[data-testid="current-user-row"] {
+  background: color-mix(in srgb, var(--ba-accent) 8%, transparent);
+}
+.score-table time { font-variant-numeric: tabular-nums; }
+@media (max-width: 639px) {
+  .profile-heading h1 { font-size: 1.375rem; }
+  .profile-games, .profile-games tbody, .score-table, .score-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .profile-games thead, .score-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .score-table tr {
+    display: grid;
+    grid-template-columns: minmax(2rem, auto) minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    align-items: baseline;
+    padding: 12px 8px;
+  }
+  .score-table td { padding: 0; }
+  .score-table td:first-child::before { content: "#"; }
+  .score-table td:nth-child(3) { font-weight: 700; }
+  .score-table td:last-child {
+    grid-column: 2 / -1;
+    color: var(--ba-muted);
+    font-size: .8125rem;
+    font-weight: 400;
+  }
+  .profile-games tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+    gap: 10px;
+  }
+  .profile-games td { padding: 0; overflow-wrap: anywhere; }
+  .profile-games td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .profile-games td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ba-muted);
+    font-size: .8125rem;
+  }
+}

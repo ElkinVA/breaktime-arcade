@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Log in — Breaktime Arcade{% endblock %}
+{% block title %}{% if current_language_code == 'ru' %}Войти{% else %}Log in{% endif %} — Breaktime Arcade{% endblock %}
 {% block content %}
-<section class="max-w-md mx-auto px-4 py-10">
-    <h1 class="text-3xl font-display font-bold mb-6">Log in</h1>
+<section class="auth-page max-w-md mx-auto px-4 py-6">
+    <h1 class="text-3xl font-display font-bold mb-6">{% if current_language_code == 'ru' %}Войти{% else %}Log in{% endif %}</h1>
     <form method="post">
         {% csrf_token %}
-        {% if request.GET.next %}<input type="hidden" name="next" value="{{ request.GET.next }}">{% endif %}
+        {% if auth_next %}<input type="hidden" name="next" value="{{ auth_next }}">{% endif %}
         {% include "accounts/_form.html" with form=form %}
-        <button type="submit" class="btn btn-primary px-6 py-2">Log in</button>
+        <button type="submit" class="btn btn-primary px-6 py-2">{% if current_language_code == 'ru' %}Войти{% else %}Log in{% endif %}</button>
     </form>
     <p class="mt-4 text-sm">
-        <a class="text-accent" href="{% url 'accounts:password_reset' %}">Forgot password?</a>
-        · <a class="text-accent" href="{% url 'accounts:register' %}">Create account</a>
+        <a class="text-accent" href="{% url 'accounts:password_reset' %}">{% if current_language_code == 'ru' %}Забыли пароль?{% else %}Forgot password?{% endif %}</a>
+        · <a class="text-accent" href="{% url 'accounts:register' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}">{% if current_language_code == 'ru' %}Создать аккаунт{% else %}Create account{% endif %}</a>
     </p>
 </section>
 {% endblock %}

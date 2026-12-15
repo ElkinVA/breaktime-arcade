@@ -716,3 +716,31 @@ def test_smtp_timeout_keeps_account_and_neutral_response(
     assert "account.email.verification_send_failed" in caplog.text
     assert "account.email.password_reset_send_failed" in caplog.text
     assert "private SMTP response" not in caplog.text
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "target, expected",
+    [
+        ("/en/games/probe/leaderboard/?page=2", "/en/games/probe/leaderboard/?page=2"),
+        ("https://example.org/", "/en/account/"),
+        ("//example.org/", "/en/account/"),
+    ],
+)
+def test_registration_return_target(target: str, expected: str) -> None:
+    response = Client().post("/en/auth/register/", payload(next=target, email=""))
+    assert response.status_code == 302
+    assert response["Location"] == expected
+
+
+@pytest.mark.django_db
+def test_auth_switch_keeps_game_destination_and_language() -> None:
+    target = "/ru/games/neon-snake/leaderboard/?page=2"
+    client = Client()
+    for path in ("login", "register"):
+        response = client.get(f"/ru/auth/{path}/", {"next": target})
+        html = response.content.decode()
+        assert f'name="next" value="{target}"' in html
+        assert "next=%2Fru%2Fgames%2Fneon-snake%2Fleaderboard%2F%3Fpage%3D2" in html
+        assert "Логин" in html
+    assert "Repeat password" in client.get("/en/auth/register/").content.decode()

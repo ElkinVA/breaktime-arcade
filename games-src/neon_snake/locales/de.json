@@ -12,6 +12,7 @@
   "game_over": "Spiel vorbei",
   "result_saved": "Ergebnis gespeichert.",
   "result_saving": "Ergebnis wird gespeichert…",
+  "result_too_short": "Nicht gespeichert. Spiele mindestens {seconds} Sekunden pro Runde.",
   "result_rejected": "Dieses Ergebnis kann nicht gespeichert werden.",
   "result_retry": "Erneut senden",
   "your_score": "Dein Ergebnis",

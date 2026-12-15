@@ -1,37 +1,38 @@
 {% extends "base.html" %}
-{% block title %}Create account — Breaktime Arcade{% endblock %}
+{% block title %}{% if current_language_code == 'ru' %}Создать аккаунт{% else %}Create account{% endif %} — Breaktime Arcade{% endblock %}
 {% block content %}
-<section class="max-w-lg mx-auto px-4 py-10">
-    <h1 class="text-3xl font-display font-bold mb-2">Create account</h1>
+<section class="auth-page max-w-lg mx-auto px-4 py-6">
+    <h1 class="text-3xl font-display font-bold mb-2">{% if current_language_code == 'ru' %}Создать аккаунт{% else %}Create account{% endif %}</h1>
     <p class="text-muted mb-6">
-        Login, nickname and password are required. Email is optional and is the
-        only way to recover a password.
+        {% if current_language_code == 'ru' %}Укажите логин, никнейм и пароль. Почта необязательна, но без неё вы не сможете восстановить пароль.{% else %}Login, nickname and password are required. Email is optional and is the
+        only way to recover a password.{% endif %}
     </p>
     <form method="post" class="space-y-2">
         {% csrf_token %}
+        {% if auth_next %}<input type="hidden" name="next" value="{{ auth_next }}">{% endif %}
         <input type="hidden" name="legal_snapshot" value="{{ legal_snapshot }}">
         {% include "accounts/_form.html" with form=form %}
         <p class="text-xs text-muted mb-2">
-            By registering you accept the
-            <a class="text-accent" href="{{ terms_url }}" data-testid="terms-link">Terms &amp; Game Rules</a>
-            and
-            <a class="text-accent" href="{{ privacy_url }}" data-testid="privacy-link">Privacy Notice</a>.
-            Without a confirmed email, password recovery is impossible.
+            {% if current_language_code == 'ru' %}Регистрируясь, вы принимаете{% else %}By registering you accept the{% endif %}
+            <a class="text-accent" href="{{ terms_url }}" data-testid="terms-link">{% if current_language_code == 'ru' %}условия и правила игр{% else %}Terms &amp; Game Rules{% endif %}</a>
+            {% if current_language_code == 'ru' %}и{% else %}and{% endif %}
+            <a class="text-accent" href="{{ privacy_url }}" data-testid="privacy-link">{% if current_language_code == 'ru' %}политику конфиденциальности{% else %}Privacy Notice{% endif %}</a>.
+            {% if current_language_code == 'ru' %}Для восстановления пароля потребуется подтверждённая почта.{% else %}Without a confirmed email, password recovery is impossible.{% endif %}
         </p>
         <p class="text-xs text-muted mb-4" data-testid="registration-legal-versions">
-            Terms version: <span data-testid="terms-version">{{ terms_version }}</span>;
-            Privacy version: <span data-testid="privacy-version">{{ privacy_version }}</span>.
+            {% if current_language_code == 'ru' %}Версия условий{% else %}Terms version:{% endif %} <span data-testid="terms-version">{{ terms_version }}</span>;
+            {% if current_language_code == 'ru' %}Версия политики{% else %}Privacy version:{% endif %} <span data-testid="privacy-version">{{ privacy_version }}</span>.
         </p>
         {% if legal_is_draft %}
             <p class="text-xs text-amber-300 mb-4" data-testid="registration-legal-draft">
-                These legal documents are drafts pending owner/legal approval.
+                {% if current_language_code == 'ru' %}Это черновики документов. Они ещё не утверждены.{% else %}These legal documents are drafts pending owner/legal approval.{% endif %}
             </p>
         {% endif %}
-        <button type="submit" class="btn btn-primary px-6 py-2">Create account</button>
+        <button type="submit" class="btn btn-primary px-6 py-2">{% if current_language_code == 'ru' %}Создать аккаунт{% else %}Create account{% endif %}</button>
     </form>
     <p class="mt-4 text-sm">
-        Already registered?
-        <a class="text-accent" href="{% url 'accounts:login' %}">Log in</a>.
+        {% if current_language_code == 'ru' %}Уже есть аккаунт?{% else %}Already registered?{% endif %}
+        <a class="text-accent" href="{% url 'accounts:login' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}">{% if current_language_code == 'ru' %}Войти{% else %}Log in{% endif %}</a>.
     </p>
 </section>
 {% endblock %}

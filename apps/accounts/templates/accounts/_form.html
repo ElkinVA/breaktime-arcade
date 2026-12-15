@@ -4,7 +4,7 @@
     </div>
 {% endif %}
 {% for field in form %}
-    <div class="mb-4">
+    <div class="mb-4{% if field.field.widget.input_type == 'checkbox' %} account-check{% endif %}">
         <label for="{{ field.id_for_label }}" class="block text-sm font-medium mb-1">
             {{ field.label }}{% if field.field.required %} *{% endif %}
         </label>

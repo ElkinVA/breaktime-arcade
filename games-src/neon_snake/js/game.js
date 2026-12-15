@@ -35,7 +35,7 @@
     const REQUIRED_KEYS = Object.freeze([
         "game_title", "start", "pause", "resume", "restart", "game_over", "your_score",
         "best_score", "new_record", "play_again", "exit", "loading", "error_sdk",
-        "error_network", "result_saving", "result_rejected", "result_retry",
+        "error_network", "result_saving", "result_rejected", "result_too_short", "result_retry",
         "session_expired", "guest_notice", "register_cta", "controls_hint",
         "orientation_hint", "sound_on", "sound_off", "rank", "top_scores",
     ]);
@@ -44,6 +44,7 @@
         loading: "Loading…",
         error_sdk: "The game could not start.",
         error_network: "Connection problem.",
+        result_too_short: "Score not saved. Play for at least {seconds} seconds per round.",
         result_retry: "Retry sending",
         retry: "Retry",
     });
@@ -917,13 +918,18 @@
                     if (expired) {
                         state.sessionExpired = true;
                     }
-                    setNode(dom["result-status"], expired ? "session_expired" : "result_rejected");
+                    const seconds = state.context?.limits?.minPlaytimeSeconds;
+                    const tooShort = code === "E_DURATION_INVALID" && state.mode === "user"
+                        && Number.isInteger(seconds) && pending.durationMs < seconds * 1000;
+                    const message = expired ? "session_expired"
+                        : tooShort ? "result_too_short" : "result_rejected";
+                    setNode(dom["result-status"], message, { seconds });
                     dom["result-status"].classList.add("is-error");
                     setHidden(
                         dom["retry-submit-button"],
                         state.mode === "autotest" || !state.retryAllowed,
                     );
-                    announce(expired ? "session_expired" : "result_rejected");
+                    announce(message, { seconds });
                     return undefined;
                 }
                 return delay(400 * Math.pow(2, attempt - 1)).then(run);

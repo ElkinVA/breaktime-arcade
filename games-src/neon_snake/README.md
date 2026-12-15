@@ -1,4 +1,4 @@
-# Neon Snake — 1.0.1
+# Neon Snake — 1.0.2
 
 On phones the playfield leaves space for the directional pad below it in portrait and beside it in landscape. The pause button uses a CSS icon so it works without symbol fonts.
 
@@ -113,7 +113,7 @@ Build the cartridge ZIP:
 python3 pack.py
 ```
 
-The archive is written to `dist/neon_snake-1.0.1.zip`.
+The archive is written to `dist/neon_snake-1.0.2.zip`.
 
 ## Third-party materials, licences and AI provenance
 

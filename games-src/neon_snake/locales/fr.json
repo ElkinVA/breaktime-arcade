@@ -12,6 +12,7 @@
   "game_over": "Partie terminée",
   "result_saved": "Résultat enregistré.",
   "result_saving": "Enregistrement du résultat…",
+  "result_too_short": "Score non enregistré. Jouez au moins {seconds} secondes par partie.",
   "result_rejected": "Ce résultat ne peut pas être enregistré.",
   "result_retry": "Renvoyer",
   "your_score": "Votre score",

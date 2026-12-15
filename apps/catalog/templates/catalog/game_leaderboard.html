@@ -9,7 +9,7 @@
     <h1 class="text-3xl font-display font-bold mb-6">{% ba_t "catalog.leaderboard_title" %}</h1>
 
     {% if page_entries %}
-        <table class="w-full text-sm border-collapse" data-testid="leaderboard-table">
+        <table class="score-table w-full text-sm border-collapse" data-testid="leaderboard-table">
             <thead>
                 <tr class="border-b border-white/10 text-left text-muted">
                     <th class="py-2 pr-3">{% ba_t "catalog.leaderboard_rank_label" %}</th>
@@ -26,7 +26,7 @@
                             {% if entry.is_me %}data-testid="current-user-rank"{% endif %}>{{ entry.rank }}</td>
                         <td class="py-2 pr-3">{{ entry.nickname|default:"—" }}</td>
                         <td class="py-2 pr-3">{{ entry.value }}</td>
-                        <td class="py-2">{{ entry.achieved_at }}</td>
+                        <td class="py-2"><time datetime="{{ entry.achieved_at }}">{{ entry.achieved_at|slice:":10" }} {{ entry.achieved_at|slice:"11:16" }}</time></td>
                     </tr>
                 {% endfor %}
             </tbody>
@@ -39,14 +39,14 @@
                 <h2 id="current-user-row-heading" class="text-lg font-semibold mb-2">
                     {% ba_t "catalog.leaderboard_your_row" %}
                 </h2>
-                <table class="w-full text-sm border-collapse">
+                <table class="score-table w-full text-sm border-collapse">
                     <caption class="sr-only">{% ba_t "catalog.leaderboard_your_row" %}</caption>
                     <tbody>
                         <tr class="border-b border-white/5 text-accent font-semibold" data-testid="current-user-row">
                             <td class="py-2 pr-3" data-testid="current-user-rank">{{ my_entry.rank }}</td>
                             <td class="py-2 pr-3">{{ my_entry.nickname|default:"—" }}</td>
                             <td class="py-2 pr-3">{{ my_entry.value }}</td>
-                            <td class="py-2">{{ my_entry.achieved_at }}</td>
+                            <td class="py-2"><time datetime="{{ my_entry.achieved_at }}">{{ my_entry.achieved_at|slice:":10" }} {{ my_entry.achieved_at|slice:"11:16" }}</time></td>
                         </tr>
                     </tbody>
                 </table>

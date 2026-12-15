@@ -12,6 +12,7 @@
   "game_over": "Spel voorbij",
   "result_saved": "Score opgeslagen.",
   "result_saving": "Je score wordt opgeslagen…",
+  "result_too_short": "Score niet opgeslagen. Speel minimaal {seconds} seconden per ronde.",
   "result_rejected": "Deze score kan niet worden opgeslagen.",
   "result_retry": "Opnieuw versturen",
   "your_score": "Je score",

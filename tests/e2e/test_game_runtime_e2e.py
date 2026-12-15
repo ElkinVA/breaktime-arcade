@@ -150,8 +150,10 @@ def test_probe_exit_keeps_the_portal_usable(page: Page) -> None:
 def test_authenticated_player_submits_leaderboard_and_returns(page: Page) -> None:
     suffix = uuid.uuid4().hex[:10]
     login = f"probe{suffix}"
-    nickname = f"Probe{suffix}"
-    page.goto(f"{BASE_URL}/en/auth/register/", wait_until="domcontentloaded")
+    nickname = f"ProbeGuest{suffix}"
+    detail = f"{BASE_URL}/en/games/probe/"
+    page.goto(detail, wait_until="domcontentloaded")
+    page.locator('header a[href*="/auth/register/"]').click()
     page.locator("[name=login]").fill(login)
     page.locator("[name=nickname]").fill(nickname)
     page.locator("[name=password1]").fill("correct horse battery staple")
@@ -160,7 +162,7 @@ def test_authenticated_player_submits_leaderboard_and_returns(page: Page) -> Non
     page.locator("[name=terms_accepted]").check()
     page.locator("[name=privacy_accepted]").check()
     page.locator("form button[type=submit]").click()
-    page.wait_for_url("**/en/account/", wait_until="domcontentloaded")
+    page.wait_for_url(detail, wait_until="domcontentloaded")
 
     page.goto(f"{BASE_URL}/en/games/probe/play/", wait_until="domcontentloaded")
     frame = page.frame_locator("#game-frame")
@@ -191,6 +193,27 @@ def test_authenticated_player_submits_leaderboard_and_returns(page: Page) -> Non
 
     page.locator("a[href$='/games/probe/']").first.click()
     page.wait_for_url("**/en/games/probe/", wait_until="domcontentloaded")
+
+    page.set_viewport_size({"width": 320, "height": 660})
+    board = detail + "leaderboard/"
+    page.goto(board)
+    expect(page.get_by_test_id("personal-rank")).to_have_text(str(payload["myRank"]))
+    best = page.get_by_test_id("personal-best-value").inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+    page.locator('header a[href$="/account/"]').click()
+    expect(page.get_by_test_id("my-game-best")).to_have_text(best)
+    assert page.evaluate("document.documentElement.scrollWidth") <= 320
+    page.locator('header form[action$="/logout/"] button').click()
+    page.wait_for_url(f"{BASE_URL}/en/")
+    page.goto(board)
+    expect(page.get_by_test_id("personal-section")).to_have_count(0)
+    page.locator('header a[href*="/auth/login/"]').click()
+    page.locator("[name=username]").fill(login)
+    page.locator("[name=password]").fill("correct horse battery staple")
+    page.locator("main form button[type=submit]").click()
+    page.wait_for_url(board)
+    expect(page.get_by_test_id("personal-best-value")).to_have_text(best)
+    expect(page.get_by_test_id("personal-rank")).to_have_text(str(payload["myRank"]))
 
 
 def test_probe_rejects_mismatched_portal_origin(page: Page) -> None:

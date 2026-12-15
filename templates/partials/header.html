@@ -19,10 +19,10 @@
                     </button>
                 </form>
             {% else %}
-                <a href="{% url 'accounts:login' %}" class="ml-auto hover:text-accent">
+                <a href="{% url 'accounts:login' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}" class="ml-auto hover:text-accent">
                     {% ba_t "auth.login" %}
                 </a>
-                <a href="{% url 'accounts:register' %}" class="font-semibold text-accent">
+                <a href="{% url 'accounts:register' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}" class="font-semibold text-accent">
                     {% ba_t "auth.register" %}
                 </a>
             {% endif %}

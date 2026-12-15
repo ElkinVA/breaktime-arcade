@@ -220,7 +220,7 @@ def register(request: HttpRequest) -> HttpResponse:
                         )
                 auth_login(request, user)
                 messages.success(request, "Аккаунт создан.")
-                return redirect("account:profile")
+                return redirect(_safe_next(request, reverse("account:profile")))
         else:
             release_registration(device, _ip(request))
     language = str(getattr(request, "LANGUAGE_CODE", "en")).lower()

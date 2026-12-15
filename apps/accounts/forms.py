@@ -7,6 +7,7 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import EmailValidator
+from django.utils.translation import get_language
 
 from apps.accounts.models import EmailAddress, User, UserProfile
 from apps.accounts.models.user import login_validator
@@ -17,7 +18,32 @@ from apps.accounts.services.registration import register_user
 from apps.i18n.models import Language
 
 
+def _translate_auth_labels(form: forms.BaseForm) -> None:
+    if get_language() == "ru":
+        return
+    labels = {
+        "login": "Login",
+        "username": "Login",
+        "nickname": "Nickname",
+        "password": "Password",
+        "password1": "Password",
+        "password2": "Repeat password",
+        "email": "Email (optional)",
+        "age_confirmed": "I am 16 or older",
+        "terms_accepted": "I accept the terms",
+        "privacy_accepted": "I accept the privacy notice",
+        "marketing_consent": "Send me news",
+    }
+    for name, field in form.fields.items():
+        if name in labels:
+            field.label = labels[name]
+
+
 class RegistrationForm(forms.Form):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        _translate_auth_labels(self)
+
     language_code = "en"
     login = forms.CharField(max_length=30, label="Логин")
     nickname = forms.CharField(max_length=20, label="Никнейм")
@@ -101,6 +127,10 @@ class RegistrationForm(forms.Form):
 
 
 class LoginForm(AuthenticationForm):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        _translate_auth_labels(self)
+
     username = forms.CharField(label="Логин")
     password = forms.CharField(widget=forms.PasswordInput, label="Пароль")
 

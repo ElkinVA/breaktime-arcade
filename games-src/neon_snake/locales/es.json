@@ -12,6 +12,7 @@
   "game_over": "Fin del juego",
   "result_saved": "Resultado guardado.",
   "result_saving": "Guardando tu resultado…",
+  "result_too_short": "Puntuación no guardada. Juega al menos {seconds} segundos por partida.",
   "result_rejected": "Este resultado no se puede guardar.",
   "result_retry": "Reintentar envío",
   "your_score": "Tu puntuación",

@@ -12,6 +12,7 @@
   "game_over": "Game over",
   "result_saved": "Result saved.",
   "result_saving": "Saving your result…",
+  "result_too_short": "Score not saved. Play for at least {seconds} seconds per round.",
   "result_rejected": "This result cannot be saved.",
   "result_retry": "Retry sending",
   "your_score": "Your score",
