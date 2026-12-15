@@ -64,13 +64,17 @@ def _expire_locked(session: GameSession, current: datetime) -> None:
     )
 
 
-def _expire_stale_for_subject(
+def _active_count_after_expiry(
     subject_type: str,
     subject_id: UUID,
     game_id: UUID,
     current: datetime,
 ) -> int:
-    """Expire stale ACTIVE sessions under the caller's subject/game lock."""
+    """Count remaining active rows under the caller's subject/game lock.
+
+    Activation takes the same advisory lock. Concurrent closure or expiry
+    cannot change the selected rows until this transaction releases them.
+    """
     sessions = GameSession.objects.select_for_update().filter(
         subject_type=subject_type,
         subject_id=subject_id,
@@ -80,10 +84,11 @@ def _expire_stale_for_subject(
     # Two-phase locking: acquire every session row lock before touching the
     # shared play-credit row. Credit-first-per-row could deadlock with a
     # concurrent heartbeat holding another session and waiting for credit.
-    stale_sessions = [session for session in sessions if _is_stale(session, current)]
+    locked = list(sessions)
+    stale_sessions = [session for session in locked if _is_stale(session, current)]
     for session in stale_sessions:
         _expire_locked(session, current)
-    return len(stale_sessions)
+    return len(locked) - len(stale_sessions)
 
 
 class SessionError(Exception):
@@ -135,11 +140,10 @@ def _subject(
     response: HttpResponse | None,
     *,
     create_guest: bool,
-) -> tuple[str, UUID, str, str | None]:
+) -> tuple[str, UUID, str]:
     user = getattr(request, "user", None)
     if user is not None and user.is_authenticated:
-        nickname = UserProfile.objects.filter(user=user).values_list("nickname", flat=True).first()
-        return GameSession.SUBJECT_USER, user.id, GameSession.MODE_USER, nickname
+        return GameSession.SUBJECT_USER, user.id, GameSession.MODE_USER
 
     identity: AnonymousIdentity | None
     if create_guest:
@@ -148,7 +152,7 @@ def _subject(
         identity = get_anonymous_identity(request)
     if identity is None:
         raise SessionError("E_OWNERSHIP", "Session does not belong to this subject", 403)
-    return GameSession.SUBJECT_ANON, identity.id, GameSession.MODE_GUEST, None
+    return GameSession.SUBJECT_ANON, identity.id, GameSession.MODE_GUEST
 
 
 def create_session(
@@ -173,7 +177,7 @@ def create_session(
     if runtime_hash is not None and game.current_version.runtime_hash != runtime_hash:
         raise SessionError("E_GAME_UPDATED", "Reload the game to start a new session", 409)
 
-    subject_type, subject_id, mode, _nickname = _subject(request, response, create_guest=True)
+    subject_type, subject_id, mode = _subject(request, response, create_guest=True)
     max_seconds = max(0, min(int(game.max_session_seconds or 1800), MAX_SESSION_SECONDS))
     ticket = secrets.token_urlsafe(32)
     ticket_hash = _hash(ticket)
@@ -196,7 +200,7 @@ def create_session(
                 raise SessionError("E_SESSION_INVALID", "Account is not available", 403)
         _lock_subject_game(subject_type, subject_id, game.id)
         # Expire abandoned ACTIVE rows before enforcing the cap.
-        _expire_stale_for_subject(subject_type, subject_id, game.id, current)
+        active = _active_count_after_expiry(subject_type, subject_id, game.id, current)
         # Unactivated tickets never reach ``expired`` on their own; forget them
         # lazily so a subject cannot accumulate rows without ever activating.
         GameSession.objects.filter(
@@ -206,12 +210,6 @@ def create_session(
             state=GameSession.STATE_CREATED,
             created_at__lt=current - timedelta(seconds=ACTIVATION_WINDOW_SECONDS),
         ).update(state=GameSession.STATE_EXPIRED, updated_at=current)
-        active = GameSession.objects.filter(
-            subject_type=subject_type,
-            subject_id=subject_id,
-            game=game,
-            state=GameSession.STATE_ACTIVE,
-        ).count()
         if active >= MAX_ACTIVE_SESSIONS:
             raise SessionError("E_RATE_LIMIT", "Too many active sessions", 429)
         session = GameSession.objects.create(
@@ -235,8 +233,8 @@ def _load_owned_session(
     *,
     lock: bool,
     lock_account: bool = False,
-) -> tuple[GameSession, str | None]:
-    subject_type, subject_id, _mode, nickname = _subject(request, None, create_guest=False)
+) -> GameSession:
+    subject_type, subject_id, _mode = _subject(request, None, create_guest=False)
     if lock and lock_account:
         # R-051: account before session, matching create_session/anonymize_user.
         _lock_account(subject_type, subject_id)
@@ -248,7 +246,7 @@ def _load_owned_session(
         raise SessionError("E_SESSION_INVALID", "Session not found", 404)
     if session.subject_type != subject_type or session.subject_id != subject_id:
         raise SessionError("E_OWNERSHIP", "Session does not belong to this subject", 403)
-    return session, nickname
+    return session
 
 
 def activate_session(
@@ -263,7 +261,7 @@ def activate_session(
     expired = False
     game_updated = False
     with transaction.atomic():
-        session, nickname = _load_owned_session(request, session_id, lock=True)
+        session = _load_owned_session(request, session_id, lock=True)
         if session.state == GameSession.STATE_FINISHED:
             raise SessionError("E_SESSION_FINISHED", "Session is finished", 410)
         if session.state in {GameSession.STATE_EXPIRED, GameSession.STATE_ABORTED}:
@@ -306,18 +304,12 @@ def activate_session(
             # advisory lock as creation. Creation-time counting alone is not
             # enough: tickets issued at 2 active could otherwise activate to 4.
             _lock_subject_game(session.subject_type, session.subject_id, session.game_id)
-            _expire_stale_for_subject(
+            active = _active_count_after_expiry(
                 session.subject_type,
                 session.subject_id,
                 session.game_id,
                 current,
             )
-            active = GameSession.objects.filter(
-                subject_type=session.subject_type,
-                subject_id=session.subject_id,
-                game_id=session.game_id,
-                state=GameSession.STATE_ACTIVE,
-            ).count()
             if active >= MAX_ACTIVE_SESSIONS:
                 raise SessionError("E_RATE_LIMIT", "Too many active sessions", 429)
 
@@ -341,7 +333,7 @@ def activate_session(
                     "updated_at",
                 ]
             )
-            return _build_context(session, request, nickname)
+            return _build_context(session)
 
     if game_updated:
         raise SessionError("E_GAME_UPDATED", "Reload the game to start a new session", 409)
@@ -361,7 +353,7 @@ def heartbeat(
     with transaction.atomic():
         # R-051: heartbeat may insert ``UserGamePlaytime`` (User FK); lock the
         # account before the session so it cannot deadlock with anonymisation.
-        session, _nickname = _load_owned_session(request, session_id, lock=True, lock_account=True)
+        session = _load_owned_session(request, session_id, lock=True, lock_account=True)
         if session.state == GameSession.STATE_FINISHED:
             raise SessionError("E_SESSION_FINISHED", "Session is finished", 410)
         if session.state in {GameSession.STATE_EXPIRED, GameSession.STATE_ABORTED}:
@@ -405,7 +397,7 @@ def close_session(
     """§2.23: finish a session without a result (idempotent 204)."""
     current = _now(now)
     with transaction.atomic():
-        session, _nickname = _load_owned_session(request, session_id, lock=True)
+        session = _load_owned_session(request, session_id, lock=True)
         if session.state in {
             GameSession.STATE_FINISHED,
             GameSession.STATE_EXPIRED,
@@ -503,11 +495,14 @@ def score_rules_snapshot(game: Game) -> dict[str, object]:
     }
 
 
-def _build_context(
-    session: GameSession,
-    request: HttpRequest,
-    nickname: str | None,
-) -> dict[str, object]:
+def _build_context(session: GameSession) -> dict[str, object]:
+    nickname = None
+    if session.subject_type == GameSession.SUBJECT_USER:
+        nickname = (
+            UserProfile.objects.filter(user_id=session.subject_id)
+            .values_list("nickname", flat=True)
+            .first()
+        )
     game = session.game
     version = session.game_version
     language = get_language() or game.default_language

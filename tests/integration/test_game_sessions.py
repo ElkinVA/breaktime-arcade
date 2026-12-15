@@ -600,7 +600,8 @@ def test_concurrent_activation_of_one_ticket_has_single_winner() -> None:
 
 @pytest.mark.django_db(transaction=True)
 @override_settings(CACHES=LOCMEM_CACHES)
-def test_concurrent_activation_cannot_exceed_active_limit() -> None:
+@pytest.mark.parametrize("with_stale", [False, True])
+def test_concurrent_activation_cannot_exceed_active_limit(with_stale: bool) -> None:
     game = _game(technical_id="race_limit_game")
     client, csrf = _client()
     for _ in range(2):
@@ -609,6 +610,13 @@ def test_concurrent_activation_cannot_exceed_active_limit() -> None:
             _activate(client, csrf, str(done["sessionId"]), str(done["ticket"])).status_code == 200
         )
     tickets = [_create(client, csrf, game), _create(client, csrf, game)]
+    if with_stale:
+        old = _create(client, csrf, game)
+        assert _activate(client, csrf, str(old["sessionId"]), str(old["ticket"])).status_code == 200
+        old_time = timezone.now() - timedelta(hours=1)
+        GameSession.objects.filter(pk=old["sessionId"]).update(
+            activated_at=old_time, last_heartbeat_at=old_time
+        )
     token = client.cookies[COOKIE_NAME].value
     barrier = threading.Barrier(2)
 
@@ -627,6 +635,9 @@ def test_concurrent_activation_cannot_exceed_active_limit() -> None:
     workers = [make_worker(str(item["sessionId"]), str(item["ticket"])) for item in tickets]
     assert sorted(_run_parallel(workers)) == ["E_RATE_LIMIT", "ok"]
     assert GameSession.objects.filter(game=game, state=GameSession.STATE_ACTIVE).count() == 3
+    assert GameSession.objects.filter(game=game, state=GameSession.STATE_EXPIRED).count() == int(
+        with_stale
+    )
 
 
 @pytest.mark.django_db(transaction=True)
@@ -1462,3 +1473,58 @@ def test_publish_between_ticket_and_activation_keeps_existing_session_only() -> 
     assert refused.json()["code"] == "E_GAME_UPDATED"
     assert GameSession.objects.get(pk=pending["sessionId"]).state == GameSession.STATE_EXPIRED
     assert GameSession.objects.get(pk=live["sessionId"]).state == GameSession.STATE_ACTIVE
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_session_queries_only_fetch_nickname_when_building_context():
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from apps.accounts.models import UserProfile
+    from apps.gameplay.services.sessions import close_session
+
+    user = User.objects.create_user(login="client")
+    game = _game()
+    request = _user_request(user)
+    with CaptureQueriesContext(connection) as created:
+        session, ticket, _ = create_session(request, HttpResponse(), game_id=game.technical_id)
+    UserProfile.objects.create(user=user, nickname="NewName", nickname_skeleton="newname")
+    with CaptureQueriesContext(connection) as activated:
+        context = activate_session(request, session.pk, ticket=ticket, binding_nonce=NONCE)
+    assert context["nickname"] == "NewName"
+    with CaptureQueriesContext(connection) as played:
+        heartbeat(request, session.pk)
+        close_session(request, session.pk)
+    for queries, expected in ((created, 0), (activated, 1), (played, 0)):
+        assert sum('FROM "accounts_profile"' in q["sql"] for q in queries) == expected
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_limits_reuse_locked_active_rows_after_expiry():
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    game = _game()
+    request = _user_request(User.objects.create_user(login="player"))
+    now = timezone.now()
+    for _ in range(3):
+        session, ticket, _ = create_session(
+            request, HttpResponse(), game_id=game.technical_id, now=now
+        )
+        activate_session(request, session.pk, ticket=ticket, binding_nonce=NONCE, now=now)
+    first = GameSession.objects.order_by("created_at").first()
+    GameSession.objects.filter(pk=first.pk).update(
+        activated_at=now - timedelta(seconds=1810), last_heartbeat_at=now - timedelta(seconds=1801)
+    )
+    with CaptureQueriesContext(connection) as queries:
+        session, ticket, _ = create_session(
+            request, HttpResponse(), game_id=game.technical_id, now=now
+        )
+        activate_session(request, session.pk, ticket=ticket, binding_nonce=NONCE, now=now)
+    assert GameSession.objects.filter(state="active").count() == 3
+    assert GameSession.objects.filter(state="expired").count() == 1
+    assert not any("COUNT(" in q["sql"] and 'FROM "gameplay_session"' in q["sql"] for q in queries)
+    with pytest.raises(SessionError, match="Too many active sessions"):
+        create_session(request, HttpResponse(), game_id=game.technical_id, now=now)

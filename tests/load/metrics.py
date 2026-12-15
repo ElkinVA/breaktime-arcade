@@ -30,11 +30,14 @@ class Sample:
     finished: float
     upstream_ms: float
     retries: int = 0
+    connect_ms: float = 0.0
 
     def __post_init__(self):
         times = self.due, self.dispatched, self.sent, self.headers, self.finished
         if not all(map(isfinite, times)) or sorted(times) != list(times):
             raise ValueError("Invalid client timeline")
+        if not 0 <= self.connect_ms <= (self.headers - self.sent) * 1000:
+            raise ValueError("Invalid connection duration")
         if self.kind not in RATES or not isfinite(self.upstream_ms) or self.upstream_ms < 0:
             raise ValueError("Invalid upstream sample")
 
@@ -50,6 +53,8 @@ def summary(rows: list[Sample]):
         ("through_headers", [(r.headers - r.due) * 1000 for r in rows]),
         ("dispatch", [(r.dispatched - r.due) * 1000 for r in rows]),
         ("lock", [(r.sent - r.dispatched) * 1000 for r in rows]),
+        ("connect", [r.connect_ms for r in rows]),
+        ("after_connect", [(r.headers - r.sent) * 1000 - r.connect_ms for r in rows]),
         ("headers", [(r.headers - r.sent) * 1000 for r in rows]),
         ("body", [(r.finished - r.headers) * 1000 for r in rows]),
         ("upstream_headers", [r.upstream_ms for r in rows]),

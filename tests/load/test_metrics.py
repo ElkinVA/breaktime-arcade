@@ -114,3 +114,13 @@ def test_burst_combines_raw_samples_and_rejects_missing_values():
         burst_summary([1] * 300, [10] * 99)
     with pytest.raises(ValueError):
         burst_summary([1] * 300, [float("nan")] * 100)
+
+
+def test_connection_time_stays_in_total_and_is_zero_for_reused_connection():
+    row = replace(sample(), connect_ms=7)
+    assert summary([row])["connect_ms"][1] == 7
+    assert summary([row])["after_connect_ms"][1] == 3
+    assert summary([row])["total_ms"][1] == 17
+    assert summary([sample()])["connect_ms"][1] == 0
+    with pytest.raises(ValueError):
+        replace(row, connect_ms=15)

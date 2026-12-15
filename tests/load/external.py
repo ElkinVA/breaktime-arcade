@@ -29,12 +29,14 @@ class Tunnel(HTTPSConnection):
         self.opens = 0
 
     def connect(self):
+        started = clock()
         self.opens += 1
         sock = socket.socket(socket.AF_UNIX)
         sock.settimeout(self.timeout)
         try:
             sock.connect(self.path)
             self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+            self.connect_ms = (clock() - started) * 1000
         except BaseException:
             sock.close()
             raise
@@ -68,17 +70,21 @@ def exercise(config, path, minutes, scenario="s4", trigger=None):
             headers["Host"] = "portal.test:8443"
             headers["X-Drill-IP"] = f"127.0.{2 + i // 250}.{1 + i % 250}"
             payload = json.dumps(body) if body is not None else None
+            previous_opens = c.opens
             sent = clock()
             c.request("GET" if body is None else "POST", route, payload, headers)
             response = c.getresponse()
             received = clock()
+            connect_ms = c.connect_ms if c.opens != previous_opens else 0.0
             raw = response.read()
             done = clock()
         if response.status != expected:
             raise RuntimeError(f"{kind} HTTP {response.status} at tick {tick}")
         assert response.getheader("X-Drill-Secure") in ("TLSv1.2", "TLSv1.3")
         upstream, retries = upstream_timing(response.getheader("X-Upstream-Headers"))
-        rows.append(Sample(kind, tick, due, dispatched, sent, received, done, upstream, retries))
+        rows.append(
+            Sample(kind, tick, due, dispatched, sent, received, done, upstream, retries, connect_ms)
+        )
         if kind == "catalog":
             assert b"Drill 0" in raw
             return None
