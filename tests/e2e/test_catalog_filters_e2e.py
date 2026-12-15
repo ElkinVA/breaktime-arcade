@@ -294,3 +294,33 @@ def test_catalog_filter_layout_has_no_horizontal_overflow(
     page.goto(f"{BASE_URL}/en/games/?language=en", wait_until="domcontentloaded")
     assert page.locator("#catalog-language").is_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+
+
+@pytest.mark.parametrize("failure", ["offline", "503"])
+def test_catalog_retry_preserves_results(page: Page, failure: str) -> None:
+    page.set_viewport_size({"width": 320, "height": 660})
+    url = f"{BASE_URL}/en/games/"
+    page.goto(url, wait_until="domcontentloaded")
+    results = page.locator("#game-results")
+    previous = results.inner_html()
+    page.evaluate("window.catalogMarker = true")
+    query = re.compile(r"/en/games/\?.*q=zz-retry-none")
+    if failure == "offline":
+        page.route(query, lambda route: route.abort(), times=1)
+    else:
+        page.route(query, lambda route: route.fulfill(status=503, body="Unavailable"), times=1)
+    page.locator("#catalog-search").fill("zz-retry-none")
+    error = page.locator("#catalog-error")
+    expect(error).to_be_visible(timeout=15000)
+    assert results.inner_html() == previous
+    assert page.url == url
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    with page.expect_response(query) as retried:
+        page.locator("#catalog-retry").click()
+    assert retried.value.ok
+    expect(error).to_be_hidden()
+    expect(page.get_by_test_id("catalog-search-empty")).to_be_visible()
+    expect(page.locator("#catalog-search")).to_have_value("zz-retry-none")
+    expect(page).to_have_url(query)
+    assert page.evaluate("window.catalogMarker")
+    assert results.get_attribute("aria-busy") is None

@@ -187,6 +187,60 @@ test("leaving a room removes both keys using consecutive storage revisions", asy
     assert.deepEqual(posted.filter(m => m.type === "ba:storage:data").map(m => m.requestId), ids);
 });
 
+test("a first-attempt storage conflict is returned without another write", async () => {
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+    const id = crypto.randomUUID();
+    await messageHandler({
+        source: frame.contentWindow,
+        origin: ORIGIN,
+        data: envelope("ba:storage", OLD_SESSION, id, {op: "remove", key: "room"}),
+    });
+    await tick();
+    oldStorages.shift().resolve(response(200, {data: {room: "old"}, revision: 1}));
+    await tick();
+    oldStorages.shift().resolve(response(409, {code: "E_STORAGE_CONFLICT"}));
+    await tick();
+    assert.equal(oldStorages.length, 0);
+    assert.equal(posted.find(m => m.requestId === id).payload.code, "E_STORAGE_CONFLICT");
+});
+
+test("lost storage acknowledgement reconciles only a matching write", async () => {
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+    for (const [op, data, ok] of [
+        ["set", {room: {b: 2, a: 1}, sound: false}, true],
+        ["set", {room: "other"}, false],
+        ["remove", {sound: true}, true],
+        ["remove", {room: null}, false],
+    ]) {
+        const id = crypto.randomUUID();
+        await messageHandler({
+            source: frame.contentWindow,
+            origin: ORIGIN,
+            data: envelope("ba:storage", OLD_SESSION, id, {
+                op, key: "room", ...(op === "set" ? {value: {a: 1, b: 2}} : {}),
+            }),
+        });
+        await tick();
+        oldStorages.shift().resolve(response(200, { data: {room: "old"}, revision: 1 }));
+        await tick();
+        oldStorages.shift().reject(new TypeError("response lost"));
+        for (let i = 0; !oldStorages.length && i < 60; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        assert.equal(fetchCalls.at(-1).headers["If-Match"], '"1"');
+        oldStorages.shift().resolve(response(409, {code: "E_STORAGE_CONFLICT"}));
+        await tick();
+        assert.equal(fetchCalls.at(-1).method, "GET");
+        oldStorages.shift().resolve(response(200, {data, revision: 3}));
+        await tick();
+        const replies = posted.filter(m => m.requestId === id);
+        assert.equal(replies.length, 1);
+        assert.equal(replies[0].type, ok ? "ba:storage:data" : "ba:error");
+        if (ok) assert.equal(replies[0].payload.revision, 3);
+        else assert.equal(replies[0].payload.code, "E_STORAGE_CONFLICT");
+    }
+});
+
 test("stale submit responses and retries never cross a session boundary", async () => {
     const firstRequest = crypto.randomUUID();
     const secondRequest = crypto.randomUUID();

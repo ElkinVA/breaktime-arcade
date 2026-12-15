@@ -56,6 +56,7 @@ if (frame) {
                 const error = new Error(payload?.message || options.fallbackMessage || "request failed");
                 error.code = payload?.code || "E_INTERNAL";
                 error.status = response.status;
+                error.retried = attempt > 0;
                 if (response.status < 500 || !canRetry || attempt === 2) {
                     throw error;
                 }
@@ -264,6 +265,34 @@ if (frame) {
         });
     }
 
+    function sameJson(a, b) {
+        if (a === b) return true;
+        if (!a || !b || typeof a !== "object" || typeof b !== "object" ||
+            Array.isArray(a) !== Array.isArray(b)) return false;
+        const keys = Object.keys(a);
+        return keys.length === Object.keys(b).length &&
+            keys.every(key => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
+    }
+
+    async function confirmStorageWrite(error, payload, requestSession) {
+        // A lost PUT response can make the retry conflict with our own write.
+        // Never overwrite another tab's changes or retry a genuine conflict.
+        if (sessionId !== requestSession || !error.retried || error.code !== "E_STORAGE_CONFLICT") {
+            throw error;
+        }
+        const latest = await api(`/api/v1/games/${gameId}/storage`, {
+            headers: { Accept: "application/json" }, retry: false,
+        });
+        const data = latest.payload?.data;
+        if (!data || typeof data !== "object") throw error;
+        const present = Object.hasOwn(data, payload.key);
+        const matches = payload.op === "remove"
+            ? !present
+            : present && sameJson(data[payload.key], payload.value);
+        if (!matches) throw error;
+        return latest;
+    }
+
     async function storage(requestId, payload) {
         const requestSession = sessionId;
         try {
@@ -302,7 +331,7 @@ if (frame) {
                     }),
                     body: JSON.stringify(next),
                 },
-            );
+            ).catch(error => confirmStorageWrite(error, payload, requestSession));
             if (sessionId !== requestSession) {
                 return;
             }

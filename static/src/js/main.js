@@ -19,6 +19,48 @@ export function csrfToken() {
   return readCookie("csrftoken") ?? "";
 }
 
+// HTMX can restore the entire catalog from history. Resolve elements at
+// event time so a restored page does not keep references to the old form.
+let catalogRequest;
+let retrySource;
+document.addEventListener("htmx:beforeRequest", ({ detail }) => {
+  if (detail.target?.id !== "game-results") return;
+  catalogRequest = detail.xhr;
+  retrySource = null;
+  document.getElementById("catalog-error").hidden = true;
+  detail.target.setAttribute("aria-busy", "true");
+});
+
+document.addEventListener("htmx:afterRequest", ({ detail }) => {
+  if (detail.xhr !== catalogRequest || detail.target?.id !== "game-results") return;
+  detail.target.removeAttribute("aria-busy");
+});
+
+function catalogFailed({ detail }) {
+  if (detail.xhr !== catalogRequest || detail.target?.id !== "game-results") return;
+  retrySource = detail.elt;
+  document.getElementById("catalog-error").hidden = false;
+}
+
+for (const event of ["htmx:sendError", "htmx:timeout", "htmx:responseError"]) {
+  document.addEventListener(event, catalogFailed);
+}
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("#catalog-retry") || !retrySource?.isConnected) return;
+  const source = retrySource;
+  if (source.matches("form")) source.requestSubmit();
+  else source.click();
+});
+
+document.addEventListener("htmx:historyRestore", () => {
+  catalogRequest = null;
+  retrySource = null;
+  const error = document.getElementById("catalog-error");
+  if (error) error.hidden = true;
+  document.getElementById("game-results")?.removeAttribute("aria-busy");
+});
+
 document.addEventListener("DOMContentLoaded", () => {
   // The search field can receive input before HTMX attaches its listeners.
   const search = document.getElementById("catalog-search");
