@@ -322,6 +322,8 @@ def activate_session(
                 raise SessionError("E_RATE_LIMIT", "Too many active sessions", 429)
 
             session.state = GameSession.STATE_ACTIVE
+            if session.mode == GameSession.MODE_USER:
+                session.score_rules = score_rules_snapshot(session.game)
             session.activated_at = current
             session.last_heartbeat_at = current
             session.binding_nonce_hash = nonce_hash
@@ -330,6 +332,7 @@ def activate_session(
             session.save(
                 update_fields=[
                     "state",
+                    "score_rules",
                     "activated_at",
                     "last_heartbeat_at",
                     "binding_nonce_hash",
@@ -485,6 +488,19 @@ def _credit_playtime(user_id: UUID, game_id: UUID, delta_ms: int) -> None:
             verified_seconds=F("verified_seconds") + seconds,
             updated_at=timezone.now(),
         )
+
+
+def score_rules_snapshot(game: Game) -> dict[str, object]:
+    """Keep the score contract of the run, independently of later releases."""
+    return {
+        "epoch": game.leaderboard_epoch,
+        "unit": game.score_unit,
+        "direction": game.score_direction,
+        "minimum": game.score_min_value,
+        "maximum": game.score_max_value,
+        "min_seconds": game.min_session_seconds,
+        "leaderboard": game.leaderboard_enabled,
+    }
 
 
 def _build_context(

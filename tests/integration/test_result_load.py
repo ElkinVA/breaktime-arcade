@@ -23,6 +23,7 @@ from test_game_results import _game
 from apps.accounts.models import User
 from apps.gameplay.models import GameResult, GameSession, LeaderboardEntry
 from apps.gameplay.services.results import submit_result
+from apps.gameplay.services.sessions import score_rules_snapshot
 
 pytestmark = [
     pytest.mark.django_db(transaction=True),
@@ -43,6 +44,7 @@ def test_result_load(burst: bool) -> None:
         [
             GameSession(
                 game=game,
+                score_rules=score_rules_snapshot(game),
                 game_version=game.current_version,
                 subject_type=GameSession.SUBJECT_USER,
                 subject_id=users[i % len(users)].pk,

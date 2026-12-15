@@ -862,3 +862,87 @@ def test_leaderboard_trigger_rejects_foreign_result() -> None:
         entry.value = result_second.value
         entry.achieved_at = result_second.created_at
         entry.save()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("new_max", [1000, 5])
+def test_active_game_finishes_in_original_epoch(new_max):
+    game = _game()
+    user = User.objects.create_user(login="epoch", password="correct horse battery staple")
+    client, csrf = _client(user)
+    from apps.accounts.services.game_records import personal_game_records
+
+    old = _ready_session(client, csrf, game)
+    original_version = game.current_version
+    next_version = GameVersion.objects.create(
+        game=game,
+        semver="2.0.0",
+        package_hash="c" * 64,
+        runtime_hash="d" * 64,
+        sdk_version="1.1.0",
+        size_bytes=1000,
+        manifest={},
+        supported_languages=["en"],
+    )
+    Game.objects.filter(pk=game.pk).update(
+        current_version=next_version,
+        leaderboard_epoch=2,
+        score_direction="lower_is_better",
+        score_unit="seconds",
+        score_max_value=new_max,
+    )
+    game.refresh_from_db()
+    fresh = _ready_session(client, csrf, game)
+    assert _result(client, csrf, fresh, key="new", value=4).status_code == 200
+    response = _result(client, csrf, old, key="old", value=80)
+    assert response.status_code == 200
+    saved = GameResult.objects.get(session_id=old)
+    assert saved.epoch == 1
+    assert saved.unit == "points"
+    assert LeaderboardEntry.objects.get(game=game, epoch=1).value == 80
+    assert LeaderboardEntry.objects.get(game=game, epoch=2).value == 4
+    assert _result(client, csrf, old, key="old", value=80).json() == response.json()
+
+    assert [r["best_value"] for r in personal_game_records(user, "en")] == [4]
+    # Rollback creates another epoch. A run started in v2 still uses lower-is-better.
+    underway = _ready_session(client, csrf, game)
+    Game.objects.filter(pk=game.pk).update(
+        current_version=original_version,
+        leaderboard_epoch=3,
+        score_direction="higher_is_better",
+        score_unit="points",
+        score_max_value=1000,
+    )
+    assert _result(client, csrf, underway, key="during", value=3).status_code == 200
+    assert LeaderboardEntry.objects.get(game=game, epoch=2).value == 3
+    assert not LeaderboardEntry.objects.filter(game=game, epoch=3).exists()
+    assert not any(r["best_value"] is not None for r in personal_game_records(user, "en"))
+
+
+@pytest.mark.django_db
+def test_return_to_identical_version_does_not_move_inflight_score_to_new_board():
+    from test_publish_gate_hardening import _game as draft_game
+    from test_publish_gate_hardening import _version
+
+    from apps.pipeline.services.publishing import EPOCH_DECISION_NEW, publish_version
+    from apps.pipeline.services.rollback import rollback_version
+
+    game = draft_game()
+    first = _version(game, "1.0.0", reviewed=True)
+    assert publish_version(game, first).ok
+    game.refresh_from_db()
+    user = User.objects.create_user(login="returning", password="correct horse battery staple")
+    client, csrf = _client(user)
+    original = _ready_session(client, csrf, game)
+    second = _version(game, "2.0.0", direction="lower_is_better")
+    assert publish_version(game, second, epoch_decision=EPOCH_DECISION_NEW).ok
+    game.refresh_from_db()
+    assert rollback_version(game, first, epoch_decision=EPOCH_DECISION_NEW).ok
+    game.refresh_from_db()
+    assert game.current_version_id == first.pk and game.leaderboard_epoch == 3
+    assert _result(client, csrf, original, key="original", value=80).status_code == 200
+    assert GameResult.objects.get(session_id=original).epoch == 1
+    assert not LeaderboardEntry.objects.filter(game=game, epoch=3).exists()
+    fresh = _ready_session(client, csrf, game)
+    assert _result(client, csrf, fresh, key="fresh", value=5).status_code == 200
+    assert LeaderboardEntry.objects.get(game=game, epoch=3).value == 5

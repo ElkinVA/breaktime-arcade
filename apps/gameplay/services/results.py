@@ -9,6 +9,7 @@ advisory lock per (game, epoch, user).
 from __future__ import annotations
 
 import hashlib
+from copy import copy
 from datetime import datetime
 from uuid import UUID
 
@@ -18,7 +19,7 @@ from apps.accounts.models import AnonymousIdentity, User
 from apps.core.contracts import validate_eventlog_semantics
 from apps.gameplay.models import GameResult, GameSession, LeaderboardEntry
 from apps.gameplay.services.ranking import entry_rank
-from apps.gameplay.services.sessions import SessionError, _lock_account, _now
+from apps.gameplay.services.sessions import SessionError, _lock_account, _now, score_rules_snapshot
 from apps.gameplay.services.verifier import verify
 
 MAX_IDEMPOTENCY_KEY_LENGTH = 128
@@ -151,6 +152,19 @@ def submit_result(
                 raise SessionError("E_MESSAGE_INVALID", "Invalid eventLog", 400)
 
         game = session.game
+        if session.score_rules is not None and session.score_rules != score_rules_snapshot(game):
+            # A finished run belongs to the board and score range the player
+            # started with, including after a rollback to the same version.
+            # Keep current account and trust restrictions in force.
+            rules = session.score_rules
+            game = copy(game)
+            game.leaderboard_epoch = rules["epoch"]
+            game.score_unit = rules["unit"]
+            game.score_direction = rules["direction"]
+            game.score_min_value = rules["minimum"]
+            game.score_max_value = rules["maximum"]
+            game.min_session_seconds = rules["min_seconds"]
+            game.leaderboard_enabled = game.leaderboard_enabled and rules["leaderboard"]
         last = session.last_heartbeat_at or session.activated_at or session.created_at
         if (
             session.activated_at is None
