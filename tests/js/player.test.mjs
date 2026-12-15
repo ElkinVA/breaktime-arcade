@@ -29,7 +29,9 @@ globalThis.document = {
     getElementById() {
         return frame;
     },
-    addEventListener() {},
+    addEventListener(type, callback) {
+        listeners.set(type, callback);
+    },
     visibilityState: "visible",
 };
 globalThis.window = {
@@ -247,4 +249,44 @@ test("an expired final heartbeat skips the result", async () => {
     assert.ok(error, JSON.stringify(posted.slice(-4)));
     assert.equal(error.payload.code, "E_SESSION_EXPIRED");
     heartbeatMode = "ok";
+});
+
+test("toolbar waits for close, preserves modified clicks and ignores a second tap", async () => {
+    const catalog = { href: "/ru/games/", hasAttribute: () => false,
+        classList: { contains: (name) => name === "player-catalog" } };
+    const destinations = [];
+    document.querySelector = (selector) => selector === ".player-catalog" ? catalog : null;
+    window.location = { replace: (url) => destinations.push(url) };
+    let prevented = 0;
+    const click = listeners.get("click");
+    const event = { target: { closest: () => catalog }, button: 0,
+        preventDefault: () => { prevented += 1; } };
+    click({ ...event, ctrlKey: true });
+    click({ ...event, button: 1 });
+    assert.equal(prevented, 0);
+    const original = globalThis.fetch;
+    let closes = 0;
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    globalThis.fetch = async (url, options) => {
+        if (url.endsWith("/close")) {
+            closes += 1;
+            await gate;
+        }
+        return original(url, options);
+    };
+    try {
+        click(event);
+        click(event);
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(prevented, 2);
+        assert.equal(closes, 1);
+        assert.deepEqual(destinations, []);
+        release();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.deepEqual(destinations, [catalog.href]);
+    } finally {
+        release();
+        globalThis.fetch = original;
+    }
 });

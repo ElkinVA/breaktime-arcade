@@ -151,7 +151,9 @@ def test_player_fits_phone_and_rotation_without_restarting(page: Page) -> None:
         expect(player).to_have_attribute("src", original)
         expect(game.locator("#reveal-card")).to_be_visible()
 
-    page.locator(".player-catalog").click()
+    with page.expect_response("**/api/v1/sessions/*/close") as closed:
+        page.locator(".player-catalog").click()
+    assert closed.value.status == 204
     page.wait_for_url("**/en/games/")
 
 
@@ -169,7 +171,9 @@ def test_fullscreen_returns_to_same_game(page: Page) -> None:
     assert page.evaluate("document.fullscreenElement") is None
     expect(player).to_have_attribute("src", original)
     expect(game.locator("#setup-screen")).to_be_visible()
-    page.locator(".player-back").click()
+    with page.expect_response("**/api/v1/sessions/*/close") as closed:
+        page.locator(".player-back").click()
+    assert closed.value.status == 204
     page.wait_for_url("**/en/games/whos-undercover/")
 
 

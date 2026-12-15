@@ -371,19 +371,19 @@ if (frame) {
         }
     }
 
-    function exitSession() {
+    function exitSession(destination = ".player-back") {
         if (exitPromise) {
             return exitPromise;
         }
         exitRequested = true;
         exitPromise = sessionSwitch
             .catch(() => undefined)
-            .then(() => performExit());
+            .then(() => performExit(destination));
         sessionSwitch = exitPromise;
         return exitPromise;
     }
 
-    async function performExit() {
+    async function performExit(destination) {
         const current = sessionId;
         await waitForSubmission(current);
         await closeSession(current);
@@ -391,9 +391,9 @@ if (frame) {
         bridge?.markExited();
         // Use the localized portal link, never a destination supplied by the game.
         // Back should not restore a player whose SDK has permanently exited.
-        const detail = document.querySelector(".player-back");
-        if (detail) {
-            window.location.replace(detail.href);
+        const link = document.querySelector(destination);
+        if (link) {
+            window.location.replace(link.href);
         }
     }
 
@@ -537,6 +537,20 @@ if (frame) {
         }
     }
 
+    // Finish the current result and close before navigation. A keepalive
+    // request on pagehide alone may never reach the server.
+    document.addEventListener("click", (event) => {
+        if (!sessionId || event.defaultPrevented || event.button !== 0 ||
+            event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+            return;
+        }
+        const link = event.target.closest?.(".player-tools a.player-back, .player-tools a.player-catalog");
+        if (!link || link.target || link.hasAttribute("download")) {
+            return;
+        }
+        event.preventDefault();
+        void exitSession(link.classList.contains("player-catalog") ? ".player-catalog" : ".player-back");
+    });
     window.addEventListener("pagehide", closeOnPageHide);
 
     void start();
