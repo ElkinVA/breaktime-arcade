@@ -149,7 +149,7 @@ def test_ba_t_and_lang_switcher(monkeypatch) -> None:
     monkeypatch.setattr(
         ba_i18n,
         "translate",
-        lambda namespace, key, language, params=None, fallback=None: (
+        lambda namespace, key, language, params=None, fallback=None, dictionaries=None: (
             f"{namespace}.{key}:{language.code}:{params}"
         ),
     )

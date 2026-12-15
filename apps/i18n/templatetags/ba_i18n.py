@@ -9,11 +9,20 @@ from django.http import HttpRequest
 
 from apps.i18n.middleware import get_active_languages
 from apps.i18n.services import plural_translation, translate
+from apps.i18n.services.dictionary import RequestDictionaries
 
 if TYPE_CHECKING:
     from apps.i18n.models import Language
 
 register = template.Library()
+
+
+def _dictionaries_for(request: HttpRequest) -> RequestDictionaries:
+    dictionaries = getattr(request, "_ba_dictionaries", None)
+    if not isinstance(dictionaries, RequestDictionaries):
+        dictionaries = RequestDictionaries()
+        request._ba_dictionaries = dictionaries  # type: ignore[attr-defined]
+    return dictionaries
 
 
 def _languages_for(request: HttpRequest) -> tuple[Language | None, Language | None]:
@@ -46,7 +55,14 @@ def ba_t(context: dict[str, Any], full_key: str, **params: Any) -> str:
     if current is None:
         return ""
 
-    return translate(namespace, key, current, params=params, fallback=fallback)
+    return translate(
+        namespace,
+        key,
+        current,
+        params=params,
+        fallback=fallback,
+        dictionaries=_dictionaries_for(request),
+    )
 
 
 @register.simple_tag(takes_context=True)
@@ -77,6 +93,7 @@ def ba_plural(context: dict[str, Any], full_key: str, count: Any, **params: Any)
         current,
         fallback=fallback,
         params=params,
+        dictionaries=_dictionaries_for(request),
     )
 
 

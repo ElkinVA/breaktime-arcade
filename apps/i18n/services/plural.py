@@ -15,6 +15,7 @@ from babel import Locale
 
 if TYPE_CHECKING:
     from apps.i18n.models import Language
+    from apps.i18n.services.dictionary import RequestDictionaries
 
 PLURAL_FALLBACK_FORM = "other"
 
@@ -57,6 +58,7 @@ def plural_translation(
     *,
     fallback: Language | None = None,
     params: dict[str, Any] | None = None,
+    dictionaries: RequestDictionaries | None = None,
 ) -> str:
     """Перевод плюрализованной строки для ``count`` на языке ``language``.
 
@@ -70,8 +72,9 @@ def plural_translation(
     if params:
         replacements.update(params)
 
+    lookup = dictionaries.get if dictionaries is not None else get_dictionary
     for candidate_language in _language_chain(language, fallback):
-        dictionary = get_dictionary(candidate_language)
+        dictionary = lookup(candidate_language)
         entries = dictionary.get(namespace, {})
         for form in _form_chain(plural_form(count, candidate_language.code)):
             value = entries.get(f"{base_key}_{form}")

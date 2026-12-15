@@ -33,19 +33,34 @@ def get_dictionary(language: Language) -> dict[str, dict[str, str]]:
     return result
 
 
+class RequestDictionaries:
+    """Load each language lazily, sharing only the raw strings for one request."""
+
+    def __init__(self) -> None:
+        self._loaded: dict[str, dict[str, dict[str, str]]] = {}
+
+    def get(self, language: Language) -> dict[str, dict[str, str]]:
+        if language.code not in self._loaded:
+            self._loaded[language.code] = get_dictionary(language)
+        return self._loaded[language.code]
+
+
 def translate(
     namespace: str,
     key: str,
     language: Language,
     params: dict[str, Any] | None = None,
     fallback: Language | None = None,
+    *,
+    dictionaries: RequestDictionaries | None = None,
 ) -> str:
     """Перевод с резервным языком. Ключ никогда не показывается (§2.15)."""
-    dictionary = get_dictionary(language)
+    lookup = dictionaries.get if dictionaries is not None else get_dictionary
+    dictionary = lookup(language)
     value = dictionary.get(namespace, {}).get(key)
 
     if value is None and fallback is not None and fallback.code != language.code:
-        dictionary = get_dictionary(fallback)
+        dictionary = lookup(fallback)
         value = dictionary.get(namespace, {}).get(key)
 
     if value is None:
