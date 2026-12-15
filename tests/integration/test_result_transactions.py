@@ -237,7 +237,8 @@ def test_distinct_runs_verify_concurrently_and_rank_consistently(monkeypatch, sa
 
 
 @pytest.mark.django_db(transaction=True)
-def test_retry_waiting_on_session_observes_previously_uncommitted_response():
+@pytest.mark.parametrize("same_key", [True, False])
+def test_retry_waiting_on_session_observes_previously_uncommitted_response(same_key):
     import time
     from queue import Queue
 
@@ -251,7 +252,7 @@ def test_retry_waiting_on_session_observes_previously_uncommitted_response():
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_backend_pid()")
                 pid.put(cursor.fetchone()[0])
-            return _submit(user, session)
+            return _submit(user, session, key="attempt" if same_key else "another")
         finally:
             connections.close_all()
 
@@ -267,5 +268,34 @@ def test_retry_waiting_on_session_observes_previously_uncommitted_response():
                     break
                 assert time.monotonic() < deadline
                 time.sleep(0.01)
-        assert job.result(timeout=10) == saved
+        if same_key:
+            assert job.result(timeout=10) == saved
+        else:
+            with pytest.raises(SessionError) as error:
+                job.result(timeout=10)
+            assert (error.value.code, error.value.status) == ("E_SESSION_FINISHED", 410)
     assert GameDailyStats.objects.get(game=game).sessions == 1
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("idle", [True, False])
+def test_result_expires_stale_run_once_without_awarding_score(idle):
+    game = _game()
+    user = User.objects.create(login="timeout")
+    session = _run_for(game, user)
+    session.activated_at = timezone.now() - timedelta(minutes=35)
+    session.max_session_seconds = 3600 if idle else 600
+    if idle:
+        session.last_heartbeat_at = session.activated_at
+    session.save()
+
+    for _ in range(2):
+        with pytest.raises(SessionError) as error:
+            _submit(user, session)
+        assert (error.value.code, error.value.status) == ("E_SESSION_EXPIRED", 410)
+        session.refresh_from_db()
+        assert session.state == GameSession.STATE_EXPIRED
+        assert not GameResult.objects.filter(session=session).exists()
+        assert not LeaderboardEntry.objects.filter(game=game).exists()
+        stats = GameDailyStats.objects.get(game=game)
+        assert (stats.sessions, stats.completions, stats.avg_duration_ms) == (1, 0, 30_000)

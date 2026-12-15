@@ -23,7 +23,13 @@ from apps.catalog.models import Game, GameVersion
 from apps.core.contracts import validate_eventlog_semantics
 from apps.gameplay.models import GameResult, GameSession, LeaderboardEntry
 from apps.gameplay.services.popularity import MIN_CREDIT_DURATION_MS
-from apps.gameplay.services.sessions import SessionError, _now, score_rules_snapshot
+from apps.gameplay.services.sessions import (
+    SessionError,
+    _expire_locked,
+    _is_stale,
+    _now,
+    score_rules_snapshot,
+)
 from apps.gameplay.services.verifier import verify
 
 MAX_IDEMPOTENCY_KEY_LENGTH = 128
@@ -229,86 +235,108 @@ def submit_result(
             game.score_max_value = rules["maximum"]
             game.min_session_seconds = rules["min_seconds"]
             game.leaderboard_enabled = game.leaderboard_enabled and rules["leaderboard"]
-        last = session.last_heartbeat_at or session.activated_at or session.created_at
-        if (
-            session.activated_at is None
-            or (current - session.activated_at).total_seconds() > session.max_session_seconds
-            or (current - last).total_seconds() > 30 * 60
-        ):
-            session.state = GameSession.STATE_EXPIRED
-            session.save(update_fields=["state", "updated_at"])
-            raise SessionError("E_SESSION_EXPIRED", "Session is expired", 410)
-
-        # §2.14.5: preview/autotest are excluded from records and aggregates.
-        is_test = session.mode != GameSession.MODE_USER
-
-        if not (game.score_min_value <= value <= game.score_max_value):
-            raise SessionError("E_SCORE_RANGE", "Score is out of range", 400)
-        if duration_ms < 0 or duration_ms > session.max_session_seconds * 1000:
-            raise SessionError("E_DURATION_INVALID", "Duration is invalid", 400)
-        if not is_test and duration_ms < game.min_session_seconds * 1000:
-            raise SessionError("E_DURATION_INVALID", "Duration is invalid", 400)
-        if session.mode == GameSession.MODE_AUTOTEST and duration_ms > 60_000:
-            raise SessionError("E_DURATION_INVALID", "Duration is invalid", 400)
-        if abs(duration_ms - session.credited_ms) > DURATION_TOLERANCE_MS:
-            raise SessionError("E_DURATION_INVALID", "Duration is invalid", 400)
-
-        verdict = verify(
-            game=game,
-            version=session.game_version,
-            event_log=event_log,
-            value=value,
-            duration_ms=duration_ms,
-            is_test=is_test,
-            seed=seed,
-        )
-        epoch = game.leaderboard_epoch
-        leaderboard_allowed = (
-            game.leaderboard_enabled
-            and not is_test
-            and not verdict.quarantined
-            and (
-                not game.leaderboard_only_verified
-                or verdict.level
-                in {
-                    GameResult.TRUST_HEURISTIC_VALIDATED,
-                    GameResult.TRUST_REPLAY_VERIFIED,
-                    GameResult.TRUST_SERVER_AUTHORITATIVE,
-                }
+        if session.activated_at is None or _is_stale(session, current):
+            _expire_locked(session, current)
+        else:
+            return _write_active_result(
+                session,
+                game,
+                user,
+                current,
+                idempotency_key=idempotency_key,
+                value=value,
+                duration_ms=duration_ms,
+                seed=seed,
+                event_log=event_log,
             )
+
+    # Raising inside atomic() would undo expiration and the play credit.
+    raise SessionError("E_SESSION_EXPIRED", "Session is expired", 410)
+
+
+def _write_active_result(
+    session: GameSession,
+    game: Game,
+    user: User,
+    current: datetime,
+    *,
+    idempotency_key: str,
+    value: int,
+    duration_ms: int,
+    seed: str | None,
+    event_log: object | None,
+) -> dict[str, object]:
+    """Verify and write while the caller holds the session and account locks."""
+    # §2.14.5: preview/autotest are excluded from records and aggregates.
+    is_test = session.mode != GameSession.MODE_USER
+
+    if not (game.score_min_value <= value <= game.score_max_value):
+        raise SessionError("E_SCORE_RANGE", "Score is out of range", 400)
+    if duration_ms < 0 or duration_ms > session.max_session_seconds * 1000:
+        raise SessionError("E_DURATION_INVALID", "Duration is invalid", 400)
+    if not is_test and duration_ms < game.min_session_seconds * 1000:
+        raise SessionError("E_DURATION_INVALID", "Duration is invalid", 400)
+    if session.mode == GameSession.MODE_AUTOTEST and duration_ms > 60_000:
+        raise SessionError("E_DURATION_INVALID", "Duration is invalid", 400)
+    if abs(duration_ms - session.credited_ms) > DURATION_TOLERANCE_MS:
+        raise SessionError("E_DURATION_INVALID", "Duration is invalid", 400)
+
+    verdict = verify(
+        game=game,
+        version=session.game_version,
+        event_log=event_log,
+        value=value,
+        duration_ms=duration_ms,
+        is_test=is_test,
+        seed=seed,
+    )
+    epoch = game.leaderboard_epoch
+    leaderboard_allowed = (
+        game.leaderboard_enabled
+        and not is_test
+        and not verdict.quarantined
+        and (
+            not game.leaderboard_only_verified
+            or verdict.level
+            in {
+                GameResult.TRUST_HEURISTIC_VALIDATED,
+                GameResult.TRUST_REPLAY_VERIFIED,
+                GameResult.TRUST_SERVER_AUTHORITATIVE,
+            }
         )
-        # One round trip for the verified result, conditional best score,
-        # exact idempotency response and daily counters. Never release the
-        # account/session locks between validation and these writes.
-        # Different players can verify in parallel. Serialize just the SQL
-        # leaderboard update and rank calculation for the same game and epoch.
-        board_key = _advisory_key(game.id, epoch) if leaderboard_allowed else None
-        flags = {"verifier": "heuristic_v1", "flags": list(verdict.flags)}
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """
-                SELECT gameplay_write_result(
-                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s
-                )::text
-                """,
-                [
-                    session.id,
-                    user.id,
-                    current,
-                    idempotency_key,
-                    value,
-                    duration_ms,
-                    game.score_unit,
-                    epoch,
-                    game.score_direction == "lower_is_better",
-                    verdict.level,
-                    json.dumps(flags),
-                    verdict.quarantined,
-                    board_key,
-                    MIN_CREDIT_DURATION_MS,
-                ],
-            )
-            return dict(json.loads(cursor.fetchone()[0]))
+    )
+    # One round trip for the verified result, conditional best score,
+    # exact idempotency response and daily counters. Never release the
+    # account/session locks between validation and these writes.
+    # Different players can verify in parallel. Serialize just the SQL
+    # leaderboard update and rank calculation for the same game and epoch.
+    board_key = _advisory_key(game.id, epoch) if leaderboard_allowed else None
+    flags = {"verifier": "heuristic_v1", "flags": list(verdict.flags)}
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT gameplay_write_result(
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s
+            )::text
+            """,
+            [
+                session.id,
+                user.id,
+                current,
+                idempotency_key,
+                value,
+                duration_ms,
+                game.score_unit,
+                epoch,
+                game.score_direction == "lower_is_better",
+                verdict.level,
+                json.dumps(flags),
+                verdict.quarantined,
+                board_key,
+                MIN_CREDIT_DURATION_MS,
+            ],
+        )
+        return dict(json.loads(cursor.fetchone()[0]))
 
 
 def anonymize_user_results(user) -> None:
