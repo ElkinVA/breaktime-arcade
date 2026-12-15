@@ -65,3 +65,52 @@ def test_upstream_retry_keeps_client_time_and_counts_attempts():
 def test_invalid_upstream_sequence(value):
     with pytest.raises(ValueError):
         upstream_timing(value)
+
+
+@pytest.mark.parametrize(
+    ("scenario", "field", "limit"),
+    [
+        ("s1", "through_headers_ms", 300),
+        ("s1", "total_ms", 500),
+        ("s2", "create", 250),
+        ("s2", "activate", 200),
+        ("s2", "heartbeat", 150),
+        ("s3", "http_ms", 400),
+        ("s3", "combined_ms", 400),
+        ("s3", "service_ms", 400),
+        ("s4", "total_ms", 500),
+    ],
+)
+def test_threshold_includes_exact_limit(scenario, field, limit):
+    from .metrics import meets_thresholds
+
+    result = {
+        "scenario": scenario,
+        "overall": {"through_headers_ms": [0, 0], "total_ms": [0, 0]},
+        "by_kind": {k: {"total_ms": [0, 0]} for k in ("create", "activate", "heartbeat")},
+        "http_ms": [0, 0],
+        "service_ms": [0, 0],
+        "combined_ms": [0, 0],
+    }
+    if scenario == "s2":
+        target = result["by_kind"][field]["total_ms"]
+    elif scenario == "s3":
+        target = result[field]
+    else:
+        target = result["overall"][field]
+    target[1] = limit
+    assert meets_thresholds(result)
+    target[1] += 0.001
+    assert not meets_thresholds(result)
+
+
+def test_burst_combines_raw_samples_and_rejects_missing_values():
+    from .metrics import burst_summary
+
+    values = burst_summary([1] * 300, [10] * 90 + [500] * 10)
+    assert values["combined_ms"][1] == 10
+    assert values["service_ms"][1] == 500
+    with pytest.raises(ValueError):
+        burst_summary([1] * 300, [10] * 99)
+    with pytest.raises(ValueError):
+        burst_summary([1] * 300, [float("nan")] * 100)

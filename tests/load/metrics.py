@@ -1,4 +1,4 @@
-"""Closed S4 drill. Clock values are local monotonic seconds unless suffixed by ms."""
+"""Closed load drills. Clock values are local monotonic seconds unless suffixed by ms."""
 
 import re
 from collections import Counter
@@ -47,6 +47,7 @@ def summary(rows: list[Sample]):
     result["upstream_retries"] = sum(r.retries for r in rows)
     for label, values in [
         ("total", total),
+        ("through_headers", [(r.headers - r.due) * 1000 for r in rows]),
         ("dispatch", [(r.dispatched - r.due) * 1000 for r in rows]),
         ("lock", [(r.sent - r.dispatched) * 1000 for r in rows]),
         ("headers", [(r.headers - r.sent) * 1000 for r in rows]),
@@ -60,25 +61,74 @@ def summary(rows: list[Sample]):
     return result
 
 
-def report(rows: list[Sample], minutes: int):
+def report(rows: list[Sample], minutes: int, scenario: str = "s4"):
     """Attribute dependent requests to the scheduled tick of their parent operation."""
     if not 1 <= minutes <= 30:
         raise ValueError("Invalid duration")
+    if scenario not in {"s1", "s2", "s3", "s4"} or (scenario in {"s2", "s3"} and minutes != 1):
+        raise ValueError("Invalid scenario or duration")
     windows = [[] for _ in range(minutes)]
     for r in rows:
         if not 0 <= r.tick < minutes * 3600:
             raise ValueError("Invalid tick")
         windows[r.tick // 3600].append(r)
     expected = {kind: rate * 60 for kind, rate in RATES.items()}
+    if scenario == "s1":
+        expected = {"catalog": 3600}
+    elif scenario == "s2":
+        expected = {"create": 300, "activate": 300, "heartbeat": 300}
+    elif scenario == "s3":
+        expected = {"result": 300}
     for batch in windows:
         if Counter(r.kind for r in batch) != expected:
-            raise ValueError("Incomplete S4 minute")
+            raise ValueError("Incomplete load profile")
     return {
+        "scenario": scenario,
         "quantiles": ["p50", "p95", "p99", "max"],
         "overall": summary(rows),
-        "by_kind": {k: summary([r for r in rows if r.kind == k]) for k in RATES},
+        "by_kind": {k: summary([r for r in rows if r.kind == k]) for k in expected},
         "minutes": [
             {"all": summary(batch), "catalog": summary([r for r in batch if r.kind == "catalog"])}
             for batch in windows
-        ],
+        ]
+        if scenario in {"s1", "s4"}
+        else [],
+    }
+
+
+def meets_thresholds(result):
+    """Apply Appendix G limits. S1 counts the complete headers as an upper bound on TTFB."""
+    scenario = result["scenario"]
+    if scenario == "s1":
+        return (
+            result["overall"]["through_headers_ms"][1] <= 300
+            and result["overall"]["total_ms"][1] <= 500
+        )
+    if scenario == "s2":
+        return all(
+            result["by_kind"][kind]["total_ms"][1] <= limit
+            for kind, limit in (("create", 250), ("activate", 200), ("heartbeat", 150))
+        )
+    if scenario == "s3":
+        return all(result[k][1] <= 400 for k in ("http_ms", "service_ms", "combined_ms"))
+    if scenario == "s4":
+        return result["overall"]["total_ms"][1] <= 500
+    raise ValueError("Unknown scenario")
+
+
+def burst_summary(http, service):
+    if len(http) != 300 or len(service) != 100:
+        raise ValueError("Incomplete S3 sample")
+    joined = http + service
+    if not all(isfinite(t) and t >= 0 for t in joined):
+        raise ValueError("Invalid result timing")
+
+    def quantiles(values):
+        ordered = sorted(values)
+        return [round(ordered[ceil(q * len(ordered)) - 1], 3) for q in (0.5, 0.95, 0.99, 1)]
+
+    return {
+        "http_ms": quantiles(http),
+        "service_ms": quantiles(service),
+        "combined_ms": quantiles(joined),
     }

@@ -3,6 +3,7 @@ umask 077
 
 : "${APP_IMAGE:?}" "${DB_IMAGE:?}" "${CACHE_IMAGE:?}" "${PROXY_IMAGE:?}" "${SOCKET_DIR:?}" "${MINUTES:?}"
 [[ $SOCKET_DIR =~ ^/tmp/ba-s4-[0-9a-f]{24}$ ]]
+[[ $SCENARIO =~ ^s[1234]$ ]]
 [[ $MINUTES =~ ^([1-9]|[12][0-9]|30)$ ]]
 for img in "$APP_IMAGE" "$DB_IMAGE" "$CACHE_IMAGE" "$PROXY_IMAGE"; do
     [[ $img =~ ^sha256:[0-9a-f]{64}$ ]]
@@ -11,33 +12,73 @@ tag=$APP_IMAGE
 db_image=$DB_IMAGE
 redis_img=$CACHE_IMAGE
 nginx_img=$PROXY_IMAGE
-d(){ sudo -n docker "$@"; }
+drill_docker(){ sudo -n docker "$@"; }
 label="ba.s4=${SOCKET_DIR##*/}"
 mkdir -m 700 "$SOCKET_DIR"
 cleanup(){
     for container in "${app:-}" "${proxy:-}" "${cache:-}" "${tmpdb:-}"; do
-        if [ -n "$container" ]; then d stop -t 5 "$container" >/dev/null 2>&1 || true; fi
+        if [ -n "$container" ]; then drill_docker stop -t 5 "$container" >/dev/null 2>&1 || true; fi
     done
     unlink "$SOCKET_DIR/edge/s4.sock" 2>/dev/null || true
     rmdir "$SOCKET_DIR/edge" "$SOCKET_DIR"
-    remaining=$(d ps -aq --filter "label=$label")
+    remaining=$(drill_docker ps -aq --filter "label=$label")
     test -z "$remaining"
-    echo "Temporary S4 containers and sockets removed" >&2
+    echo "Temporary drill containers and sockets removed" >&2
 }
 trap cleanup EXIT
 mkdir -m 733 "$SOCKET_DIR/edge"
-tmpdb=$(d run --label "$label" --rm -d --network none --cpus 1 --memory 640m --tmpfs /var/lib/postgresql:rw,size=300m -e POSTGRES_DB=rank_drill -e POSTGRES_USER=ba -e POSTGRES_HOST_AUTH_METHOD=trust "$db_image")
-cache=$(d run --label "$label" --rm -d --network "container:$tmpdb" --cpus 0.4 --memory 128m "$redis_img" redis-server --bind 127.0.0.1 --save "" --appendonly no)
-for i in $(seq 1 45); do if d exec "$tmpdb" pg_isready -U ba -d rank_drill -h 127.0.0.1 >/dev/null; then break; fi; sleep 1; done
-d exec "$tmpdb" pg_isready -U ba -d rank_drill -h 127.0.0.1 >&2
-proxy=$(d run --label "$label" --mount "type=bind,src=$SOCKET_DIR/edge,dst=/edge" --rm -d --memory 128m --cpus 0.45 --network "container:$tmpdb" --tmpfs /tmp:rw,uid=101,gid=101 --entrypoint sh "$nginx_img" -c 'while [ ! -f /tmp/start ]; do sleep 0.3; done; exec nginx -c /tmp/nginx.conf -g "daemon off;"')
-python3 - <<'PY' | d exec -i "$proxy" sh -c 'cd /tmp && tar -xf - && touch start'
-import tempfile,tarfile,subprocess,sys
+tmpdb=$(drill_docker run --label "$label" --rm -d \
+    --network none --cpus 1 --memory 640m \
+    --tmpfs /var/lib/postgresql:rw,size=300m \
+    -e POSTGRES_DB=rank_drill -e POSTGRES_USER=ba -e POSTGRES_HOST_AUTH_METHOD=trust "$db_image")
+cache=$(drill_docker run --label "$label" --rm -d \
+    --network "container:$tmpdb" --cpus 0.4 --memory 128m \
+    "$redis_img" redis-server --bind 127.0.0.1 --save "" --appendonly no)
+for i in $(seq 1 45); do
+    if drill_docker exec "$tmpdb" pg_isready -U ba -d rank_drill -h 127.0.0.1 >/dev/null; then
+        break
+    fi
+    sleep 1
+done
+drill_docker exec "$tmpdb" pg_isready -U ba -d rank_drill -h 127.0.0.1 >&2
+proxy=$(drill_docker run --label "$label" \
+    --mount "type=bind,src=$SOCKET_DIR/edge,dst=/edge" --rm -d --memory 128m --cpus 0.45 \
+    --network "container:$tmpdb" \
+    --tmpfs /tmp:rw,uid=101,gid=101 \
+    --entrypoint sh "$nginx_img" -c 'while [ ! -f /tmp/start ]; do sleep 0.3; done; exec nginx -c /tmp/nginx.conf -g "daemon off;"')
+python3 - <<'PY' | drill_docker exec -i "$proxy" sh -c 'cd /tmp && tar -xf - && touch start'
+import tempfile, tarfile, subprocess, sys
 from pathlib import Path
+
 with tempfile.TemporaryDirectory() as name:
- p=Path(name)
- subprocess.run(["openssl","req","-new","-x509","-newkey","ec","-pkeyopt","ec_paramgen_curve:P-256","-nodes","-days","1","-subj","/CN=127.0.0.1","-addext","subjectAltName=IP:127.0.0.1","-keyout","key.pem","-out","cert.pem"],cwd=p,check=True,stderr=subprocess.DEVNULL)
- (p/'nginx.conf').write_text("""
+    p = Path(name)
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-new",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=127.0.0.1",
+            "-addext",
+            "subjectAltName=IP:127.0.0.1",
+            "-keyout",
+            "key.pem",
+            "-out",
+            "cert.pem",
+        ],
+        cwd=p,
+        check=True,
+        stderr=subprocess.DEVNULL,
+    )
+    (p / "nginx.conf").write_text("""
 worker_processes 1;
 pid /tmp/pid;
 error_log stderr error;
@@ -76,11 +117,22 @@ http {
     }
 }
 """)
- with tarfile.open(fileobj=sys.stdout.buffer,mode='w|') as tar:
-    for f in p.iterdir():
-        tar.add(f,arcname=f.name)
+    with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as tar:
+        for f in p.iterdir():
+            tar.add(f, arcname=f.name)
 PY
-cert=$(d exec "$proxy" cat /tmp/cert.pem|base64 -w0)
+cert=$(drill_docker exec "$proxy" cat /tmp/cert.pem|base64 -w0)
 
 app=${SOCKET_DIR##*/}
-timeout "$((MINUTES*60+240))" sudo -n docker run --label "$label" --name "$app" -e MINUTES="$MINUTES" --rm -i --network "container:$tmpdb" --memory 1024m --cpus 2 -e CELERY_BROKER_URL=redis://127.0.0.1:6379/2 -e REDIS_CACHE_URL=redis://127.0.0.1:6379/1 -e REDIS_THROTTLE_URL=redis://127.0.0.1:6379/0 --entrypoint python -e TEST_TLS_CERT="$cert" -e DB_POOL_MAX=4 -e CELERY_ZIP_BROKER_URL=redis://127.0.0.1:6379/3 -e DJANGO_SETTINGS_MODULE=config.settings.staging -e DJANGO_ALLOWED_HOSTS=127.0.0.1,portal.test -e DATABASE_URL=postgres://ba:ba@127.0.0.1:5432/rank_drill -e DJANGO_SECRET_KEY="$(openssl rand -hex 48)" "$tag" -uc "$FIXTURE"
+timeout "$((MINUTES*60+240))" sudo -n docker run --label "$label" --name "$app" \
+    -e SCENARIO="$SCENARIO" -e MINUTES="$MINUTES" \
+    --rm -i \
+    --network "container:$tmpdb" --memory 1024m --cpus 2 \
+    -e CELERY_BROKER_URL=redis://127.0.0.1:6379/2 \
+    -e REDIS_CACHE_URL=redis://127.0.0.1:6379/1 -e REDIS_THROTTLE_URL=redis://127.0.0.1:6379/0 \
+    --entrypoint python -e TEST_TLS_CERT="$cert" -e DB_POOL_MAX=4 \
+    -e CELERY_ZIP_BROKER_URL=redis://127.0.0.1:6379/3 \
+    -e DJANGO_SETTINGS_MODULE=config.settings.staging -e DJANGO_ALLOWED_HOSTS=127.0.0.1,portal.test \
+    -e DATABASE_URL=postgres://ba:ba@127.0.0.1:5432/rank_drill \
+    -e DJANGO_SECRET_KEY="$(openssl rand -hex 48)" \
+    "$tag" -uc "$FIXTURE"

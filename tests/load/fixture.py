@@ -171,8 +171,14 @@ def main():
             time.sleep(1)
             check_worker()
             duration = int(os.environ["MINUTES"]) * 60
+            scenario = os.environ["SCENARIO"]
+            assert scenario in {"s1", "s2", "s3", "s4"}
             now = timezone.now()
 
+            subjects = users if scenario == "s4" else []
+            if scenario == "s3":
+                special = User.objects.create(login="simultaneous", password="!")
+                subjects = users + [special] * 100
             entries = GameSession.objects.bulk_create(
                 [
                     GameSession(
@@ -180,19 +186,22 @@ def main():
                         score_rules=score_rules_snapshot(game),
                         game_version=game.current_version,
                         subject_type="user",
-                        subject_id=users[i].pk,
+                        subject_id=subject.pk,
                         mode="user",
                         state="active",
                         seed=f"seed-{i}",
                         max_session_seconds=1800,
-                        credited_ms=30000 if i < 150 else 0,
-                        activated_at=now - timedelta(seconds=60 - i / 5),
-                        last_heartbeat_at=now - timedelta(seconds=30 - (i % 150) / 5),
+                        credited_ms=30000 if scenario == "s3" or i < 150 else 0,
+                        activated_at=now
+                        - timedelta(seconds=30 if scenario == "s3" else 60 - i / 5),
+                        last_heartbeat_at=now
+                        if scenario == "s3"
+                        else now - timedelta(seconds=30 - (i % 150) / 5),
                     )
-                    for i in range(300)
+                    for i, subject in enumerate(subjects)
                 ]
             )
-            ids = [str(entry.pk) for entry in entries]
+            ids = [str(entry.pk) for entry in entries[:300]] if entries else [None] * 300
             connection.close()
             connection.close_pool()
             import select
@@ -209,6 +218,41 @@ def main():
                 }
 
             assert depth() == 0
+            extra = {}
+            if scenario == "s3":
+                from concurrent.futures import ThreadPoolExecutor
+                from threading import Barrier
+
+                from django.db import connections
+                from django.test import RequestFactory
+
+                from apps.gameplay.services.results import submit_result
+
+                barrier = Barrier(101, timeout=40)
+
+                def score(i):
+                    request = RequestFactory().post("/")
+                    request.user = special
+                    try:
+                        barrier.wait()
+                        start = time.perf_counter()
+                        reply = submit_result(
+                            request,
+                            entries[i + 300].pk,
+                            idempotency_key=f"burst-{i}",
+                            value=301 + i,
+                            duration_ms=30000,
+                        )
+                        assert reply["status"] == "saved"
+                        return (time.perf_counter() - start) * 1000
+                    finally:
+                        connections.close_all()
+
+                pool = ThreadPoolExecutor(max_workers=100)
+                spikes = [pool.submit(score, i) for i in range(100)]
+                while barrier.n_waiting != 100 and not barrier.broken:
+                    time.sleep(0.005)
+                assert not barrier.broken
             prev = cpu()
             sys.stdout.write(
                 json.dumps({"headers": headers, "ids": ids, "cert": os.environ["TEST_TLS_CERT"]})
@@ -219,7 +263,13 @@ def main():
             while True:
                 assert time.monotonic() < deadline
                 if select.select([sys.stdin], [], [], max(0, next_sample - time.monotonic()))[0]:
-                    assert sys.stdin.readline().strip() == "DONE"
+                    signal = sys.stdin.readline().strip()
+                    if scenario == "s3" and signal == "BURST" and not extra:
+                        barrier.wait()
+                        extra["service_samples"] = [f.result() for f in spikes]
+                        pool.shutdown()
+                        continue
+                    assert signal == "DONE"
                     break
                 cur = cpu()
                 pending = depth()
@@ -236,15 +286,26 @@ def main():
                 assert pending == 0
                 prev = cur
                 next_sample += 60
-            assert GameSession.objects.count() == duration * 5 + 300
+            active = 0 if scenario in {"s1", "s3"} else 300
+            results = duration * 5 if scenario == "s4" else 400 if scenario == "s3" else 0
+            if scenario == "s2":
+                assert GameSession.objects.filter(state="active", credited_ms__gt=0).count() == 300
+            assert GameSession.objects.count() == results + active
             assert sorted(GameResult.objects.values_list("value", flat=True)) == list(
-                range(1, duration * 5 + 1)
+                range(1, results + 1)
             )
-            assert GameResult.objects.count() == duration * 5
-            assert GameSession.objects.filter(state="active").count() == 300
-            assert dict(LeaderboardEntry.objects.values_list("user_id", "value")) == {
-                users[i % 300].pk: i + 1 for i in range(duration * 5)
-            }
+            assert GameResult.objects.count() == results
+            assert GameSession.objects.filter(state="active").count() == active
+            expected_best = {users[i % 300].pk: i + 1 for i in range(results)}
+            if scenario == "s3":
+                assert len(extra["service_samples"]) == 100
+                assert GameSession.objects.filter(state="finished").count() == 400
+                assert dict(GameResult.objects.values_list("session_id", "value")) == {
+                    entry.pk: i + 1 for i, entry in enumerate(entries)
+                }
+                expected_best = {user.pk: i + 1 for i, user in enumerate(users)}
+                expected_best[special.pk] = 400
+            assert dict(LeaderboardEntry.objects.values_list("user_id", "value")) == expected_best
             with connection.cursor() as c:
                 c.execute("select deadlocks from pg_stat_database where datname=current_database()")
                 assert c.fetchone() == (0,)
@@ -252,7 +313,13 @@ def main():
             assert depth() == 0
             sys.stdout.write(
                 json.dumps(
-                    {"results": duration * 5, "active": 300, "deadlocks": 0, "verified": True}
+                    {
+                        "results": results,
+                        "active": active,
+                        "deadlocks": 0,
+                        "verified": True,
+                        **extra,
+                    }
                 )
                 + "\n"
             )

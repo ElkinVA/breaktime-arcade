@@ -106,3 +106,24 @@ def test_http_error_closes_all_connections(inputs, monkeypatch):
         external.exercise(config, clients, 1)
     assert len(clients) == 301
     assert all(c.closed for c in clients)
+
+
+@pytest.mark.parametrize(
+    ("scenario", "counts", "seconds"),
+    [
+        ("s1", {"catalog": 3600}, 60 - 1 / 60),
+        ("s2", {"create": 300, "activate": 300, "heartbeat": 300}, 299 / 30 + 299 / 10),
+        ("s3", {"result": 300}, 299 / 60),
+    ],
+)
+def test_individual_schedules(inputs, scenario, counts, seconds):
+    config, clients = inputs
+    trigger = Mock()
+    result = external.exercise(config, clients, 1, scenario, trigger)
+    assert result["scenario"] == scenario
+    assert {k: v["count"] for k, v in result["by_kind"].items()} == counts
+    assert result["elapsed_s"] == pytest.approx(seconds)
+    assert trigger.call_count == int(scenario == "s3")
+    assert all(c.closed for c in clients)
+    if scenario == "s3":
+        assert len(result["http_samples"]) == 300

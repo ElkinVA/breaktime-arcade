@@ -1,4 +1,4 @@
-"""Drive the private S4 fixture from a separate host via a Unix socket forwarded by SSH."""
+"""Drive the private load fixture from a separate host via a Unix socket forwarded by SSH."""
 
 import argparse
 import base64
@@ -17,7 +17,7 @@ from http.client import HTTPSConnection
 from pathlib import Path
 from threading import Lock
 
-from .metrics import Sample, report, upstream_timing
+from .metrics import Sample, burst_summary, meets_thresholds, report, upstream_timing
 
 clock = time.perf_counter
 
@@ -40,7 +40,7 @@ class Tunnel(HTTPSConnection):
             raise
 
 
-def exercise(config, path, minutes):
+def exercise(config, path, minutes, scenario="s4", trigger=None):
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     tls.load_verify_locations(cadata=base64.b64decode(config["cert"]).decode())
     clients = [Tunnel(path, tls) for _ in range(300)]
@@ -99,7 +99,10 @@ def exercise(config, path, minutes):
             {"value": tick // 12 + 1, "durationMs": round((clock() - started[i]) * 1000)},
         )
         assert reply["status"] == "saved" and reply["is_personal_best"]
-        created = send(i, "create", api, 201, tick, clock(), {"game_id": "different_users"})
+        start(i, tick, clock())
+
+    def start(i, tick, due):
+        created = send(i, "create", api, 201, tick, due, {"game_id": "different_users"})
         sid = created["sessionId"]
         send(
             i,
@@ -113,6 +116,18 @@ def exercise(config, path, minutes):
         ids[i] = sid
         started[i] = clock()
 
+    def save(i, due):
+        reply = send(
+            i,
+            "result",
+            f"{api}/{ids[i]}/result",
+            200,
+            i,
+            due,
+            {"value": i + 1, "durationMs": 30000},
+        )
+        assert reply["status"] == "saved" and reply["is_personal_best"]
+
     def board(i, tick, due):
         reply = send(i, "api", "/api/v1/games/different_users/leaderboard", 200, tick, due)
         assert "entries" in reply
@@ -124,15 +139,33 @@ def exercise(config, path, minutes):
         started = [begin - 60 + i / 5 for i in range(300)]
         jobs = []
         with ThreadPoolExecutor(max_workers=64) as pool:
-            for tick in range(minutes * 3600):
+            if scenario == "s2":
+                for action, rate in [(start, 30), (beat, 10)]:
+                    phase_start = clock()
+                    tasks = []
+                    for i in range(300):
+                        due = phase_start + i / rate
+                        time.sleep(max(0, due - clock()))
+                        tasks.append(pool.submit(action, i, i, due))
+                    for task in tasks:
+                        task.result()
+                    ping()
+            if scenario == "s3":
+                for i in range(300):
+                    due = begin + i / 60
+                    time.sleep(max(0, due - clock()))
+                    jobs.append(pool.submit(save, i, due))
+                    if i == 120:
+                        trigger()
+            for tick in range(0 if scenario in {"s2", "s3"} else minutes * 3600):
                 due = begin + tick / 60
                 time.sleep(max(0, due - clock()))
                 jobs.append(pool.submit(send, tick % 300, "catalog", "/en/games/", 200, tick, due))
-                if tick % 6 == 0:
+                if scenario == "s4" and tick % 6 == 0:
                     jobs.append(pool.submit(board, tick // 6 % 300, tick, due))
-                if tick % 12 == 0:
+                if scenario == "s4" and tick % 12 == 0:
                     jobs.append(pool.submit(finish, tick // 12 % 300, tick, due))
-                if tick % 12 == 6:
+                if scenario == "s4" and tick % 12 == 6:
                     jobs.append(pool.submit(beat, (tick // 12 + 150) % 300, tick, due))
                 if tick % 600 == 599:
                     jobs = [j for j in jobs if not j.done() or j.exception() is not None]
@@ -150,13 +183,15 @@ def exercise(config, path, minutes):
                 job.result()
         elapsed = clock() - begin
         used = time.process_time() - cpu
-        result = report(rows, minutes)
+        result = report(rows, minutes, scenario)
         result.update(
             elapsed_s=elapsed,
             client_cpu_s=used,
             connections=sum(c.opens for c in clients),
             ping_ms=pings,
         )
+        if scenario == "s3":
+            result["http_samples"] = [(r.finished - r.due) * 1000 for r in rows]
         return result
     finally:
         probe.close()
@@ -170,12 +205,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("host")
     parser.add_argument("--minutes", type=int, choices=range(1, 31), default=1)
+    parser.add_argument("--scenario", choices=("s1", "s2", "s3", "s4"), default="s4")
     args = parser.parse_args()
+    if args.scenario in {"s2", "s3"} and args.minutes != 1:
+        parser.error("S2 and S3 use fixed schedules. Omit --minutes.")
     folder = Path(__file__).parent
     remote = "/tmp/ba-s4-" + secrets.token_hex(12)
     variables = {
         "SOCKET_DIR": remote,
         "MINUTES": str(args.minutes),
+        "SCENARIO": args.scenario,
         "FIXTURE": (folder / "fixture.py").read_text(),
     }
     for key in ("APP_IMAGE", "DB_IMAGE", "CACHE_IMAGE", "PROXY_IMAGE"):
@@ -210,21 +249,31 @@ def main():
             line = proc.stdout.readline()
             if not line:
                 raise RuntimeError("Fixture failed to start")
-            result = exercise(json.loads(line), path, args.minutes)
+
+            def trigger():
+                proc.stdin.write("BURST\n")
+                proc.stdin.flush()
+
+            result = exercise(json.loads(line), path, args.minutes, args.scenario, trigger)
             proc.stdin.write("DONE\n")
             proc.stdin.flush()
             checks = [json.loads(line) for line in proc.stdout]
             if (
                 proc.wait() != 0
-                or len(checks) < args.minutes + 1
+                or len(checks) < (1 if args.scenario in {"s2", "s3"} else args.minutes + 1)
                 or not checks[-1].get("verified")
                 or any(check.get("queue") != 0 for check in checks[:-1])
             ):
                 raise RuntimeError("Incomplete server verification")
+            if args.scenario == "s3":
+                result.update(
+                    burst_summary(result.pop("http_samples"), checks[-1].pop("service_samples"))
+                )
             result["checks"] = checks
+            result["app_image"] = variables["APP_IMAGE"]
             json.dump(result, sys.stdout, indent=2)
             sys.stdout.write("\n")
-            if result["overall"]["total_ms"][1] > 500:
+            if not meets_thresholds(result):
                 raise SystemExit(1)
 
 
