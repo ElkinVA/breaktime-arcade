@@ -12,7 +12,7 @@ CRM нет; неавторизованные и не-персонал напра
 from __future__ import annotations
 
 import mimetypes
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID, uuid4
@@ -193,7 +193,7 @@ from apps.pipeline.services.review import (
     record_manual_review,
 )
 from apps.pipeline.services.rollback import rollback_version
-from apps.pipeline.services.scheduling import cancel_schedule
+from apps.pipeline.services.scheduling import MAX_ATTEMPTS, cancel_schedule
 from apps.pipeline.services.snapshot import (
     SnapshotError,
     cancel_candidate,
@@ -377,15 +377,46 @@ def game_detail(request: HttpRequest, game_id: UUID) -> TemplateResponse:
         epoch=request.GET.get("epoch"),
         page=request.GET.get("page"),
     )
+    schedule = (
+        GameScheduledPublication.objects.filter(game_id=game_id).order_by("-created_at").first()
+    )
+    delayed = False
+    if schedule:
+        now = datetime.now(UTC)
+        if schedule.status == GameScheduledPublication.Status.PENDING:
+            delayed = (schedule.next_attempt_at or schedule.publish_at) < now - timedelta(minutes=2)
+        elif schedule.status == GameScheduledPublication.Status.RUNNING:
+            delayed = bool(schedule.claim_expires_at and schedule.claim_expires_at <= now)
+    schedule_message = ""
+    if schedule and schedule.status in {
+        GameScheduledPublication.Status.FAILED,
+        GameScheduledPublication.Status.EXPIRED,
+    }:
+        reasons = {
+            "V_SCHEDULE_EXPIRED": "Выпуск просрочен более чем на 6 часов. Назначьте новое время.",
+            "V_SCHEDULE_UNAUTHORIZED": "Проверьте права владельца и двухфакторную аутентификацию.",
+            "V_PUBLISH_STATE_CHANGED": "Изменились версия, статус игры или таблица рекордов. "
+            "Проверьте игру и назначьте выпуск заново.",
+            "V_CANDIDATE_OVERRIDE_CHANGED": "После планирования изменились данные версии. "
+            "Проверьте их и назначьте выпуск заново.",
+            "V_SCHEDULE_INTERRUPTED": "Попытки публикации исчерпаны. "
+            "Проверьте журнал и очередь задач.",
+            "V_SCHEDULE_LEASE_EXPIRED": "Обработчик не завершил публикацию. "
+            "Проверьте очередь задач и журнал.",
+        }
+        schedule_message = reasons.get(schedule.result_reason) or _ACTION_ERRORS.get(
+            schedule.result_reason, "Проверьте отчёт версии и журнал перед повторным планированием."
+        )
     return TemplateResponse(
         request,
         "crm/games/detail.html",
         {
             "title": f"{card.title} · CRM",
             "card": card,
-            "schedule": GameScheduledPublication.objects.filter(game_id=game_id)
-            .order_by("-created_at")
-            .first(),
+            "schedule": schedule,
+            "schedule_message": schedule_message,
+            "schedule_delayed": delayed,
+            "schedule_max_attempts": MAX_ATTEMPTS,
             "records": records,
             # Keep the selected archive epoch while paging; the current epoch
             # is the default and needs no extra query parameter.

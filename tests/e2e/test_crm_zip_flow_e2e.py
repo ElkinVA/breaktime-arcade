@@ -572,19 +572,48 @@ def test_real_zip_upload_publish_publish_next_rollback(
     expect(page.get_by_test_id("game-schedule")).to_contain_text("Отменена")
     assert _state(second_draft)["current_version_id"] == v1_state["version_id"]
 
-    # Explicit step-up, then publish v2 from the standard game card.
-    step_up_counter = _step_up(
-        page,
-        zip_flow_seed,
-        f"/crm/games/{game_id}/",
-        after=schedule_counter,
-    )
-    page.goto(f"{BASE_URL}/crm/games/{game_id}/", wait_until="domcontentloaded")
-    v2_row = page.locator('[data-testid="crm-version-row"]').filter(has_text="v1.1.0")
-    expect(v2_row).to_be_visible()
-    with page.expect_navigation(wait_until="domcontentloaded", timeout=120_000):
-        v2_row.locator('[data-testid="crm-publish-form"] button[type="submit"]').click()
-    page.wait_for_url(f"**/crm/games/{game_id}/", wait_until="domcontentloaded")
+    if os.environ.get("BA_E2E_SCHEDULED_RELEASE") == "1":
+        # Require a real Beat tick and default worker. Never fast-forward the
+        # database, call the task inline or substitute a manual publication.
+        page.goto(f"{BASE_URL}/crm/wizard/{second_draft}/publish/")
+        code, step_up_counter = _totp_value(zip_flow_seed["secret"], after=schedule_counter)
+        due = (datetime.now(UTC) + timedelta(minutes=2)).replace(second=0, microsecond=0)
+        page.locator("#publish-at").fill(due.strftime("%Y-%m-%dT%H:%M"))
+        page.get_by_test_id("crm-step-up-password").fill(zip_flow_seed["password"])
+        page.get_by_test_id("crm-step-up-totp").fill(code)
+        page.get_by_test_id("crm-schedule-submit").click()
+        page.wait_for_url(f"**/crm/games/{game_id}/")
+        schedule = page.get_by_test_id("game-schedule")
+        expect(schedule).to_contain_text("Запланирована")
+        expect(schedule).to_contain_text(due.strftime("%d.%m.%Y %H:%M UTC"))
+        expect(page.get_by_test_id("crm-card-current-version")).to_contain_text("1.0.0")
+        assert _anonymous_runtime(browser, marker="v1-marker")[0] == v1_hash
+        remaining = (due - datetime.now(UTC)).total_seconds()
+        if remaining > 0:
+            page.wait_for_timeout(remaining * 1000)
+        deadline = time.monotonic() + 150
+        while time.monotonic() < deadline:
+            page.reload(wait_until="domcontentloaded")
+            if schedule.get_attribute("data-status") not in {"pending", "running"}:
+                break
+            page.wait_for_timeout(5000)
+        expect(schedule).to_have_attribute("data-status", "published")
+        expect(schedule).to_contain_text("Опубликована")
+        expect(schedule.get_by_test_id("schedule-cancel")).to_have_count(0)
+    else:
+        # Explicit step-up, then publish v2 from the standard game card.
+        step_up_counter = _step_up(
+            page,
+            zip_flow_seed,
+            f"/crm/games/{game_id}/",
+            after=schedule_counter,
+        )
+        page.goto(f"{BASE_URL}/crm/games/{game_id}/", wait_until="domcontentloaded")
+        v2_row = page.locator('[data-testid="crm-version-row"]').filter(has_text="v1.1.0")
+        expect(v2_row).to_be_visible()
+        with page.expect_navigation(wait_until="domcontentloaded", timeout=120_000):
+            v2_row.locator('[data-testid="crm-publish-form"] button[type="submit"]').click()
+        page.wait_for_url(f"**/crm/games/{game_id}/", wait_until="domcontentloaded")
     expect(page.locator('[data-testid="crm-card-current-version"]')).to_contain_text("1.1.0")
     v2_hash, _v2_url = _anonymous_runtime(browser, marker="v2-marker")
     assert v2_hash != v1_hash

@@ -231,3 +231,31 @@ def test_only_one_worker_claims_a_release(setup_release):
         results = list(pool.map(lambda _: claim(), range(2)))
     assert sorted(map(len, results)) == [0, 1]
     assert Schedule.objects.get().attempts == 1
+
+
+def test_owner_sees_retry_delay_and_failure(setup_release):
+    owner, client, game, target, when = setup_release
+    assert _schedule(owner, game, target, when).ok
+    url = reverse("crm:game_detail", args=[game.pk])
+    row = Schedule.objects.get()
+    page = client.get(url).content.decode()
+    assert "МСК" in page and "UTC" in page
+    assert "schedule-delayed" not in page
+    Schedule.objects.update(publish_at=timezone.now() - timedelta(minutes=5))
+    assert "schedule-delayed" in client.get(url).content.decode()
+    assert len(service.claim_due(timezone.now())) == 1
+    assert "Выполняется проверка" in client.get(url).content.decode()
+    Schedule.objects.update(claim_expires_at=timezone.now() - timedelta(seconds=1))
+    assert "schedule-delayed" in client.get(url).content.decode()
+    assert service.claim_due(timezone.now()) == []
+    page = client.get(url).content.decode()
+    assert "schedule-retry" in page and "schedule-delayed" not in page
+    assert f"1 из {service.MAX_ATTEMPTS}" in page
+    assert "schedule-cancel" in page
+    row.refresh_from_db()
+    Game.objects.filter(pk=game.pk).update(leaderboard_epoch=game.leaderboard_epoch + 1)
+    [claim] = service.claim_due(row.next_attempt_at)
+    service.execute_claim(*claim, row.next_attempt_at)
+    page = client.get(url).content.decode()
+    assert "schedule-failure" in page and "назначьте выпуск заново" in page
+    assert "schedule-cancel" not in page and "schedule-retry" not in page

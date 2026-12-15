@@ -23,11 +23,24 @@
 </div>
 
 {% if schedule and 'games.publish' in crm_caps %}
-<section class="mb-6 p-4 bg-surface rounded-card border border-text/10" data-testid="game-schedule">
+<section class="mb-6 p-4 bg-surface rounded-card border border-text/10" data-testid="game-schedule" data-status="{{ schedule.status }}">
     <h2 class="font-semibold">Публикация по расписанию · {{ schedule.get_status_display }}</h2>
-    <p>Версия {{ schedule.gate_snapshot.semver }} · {{ schedule.publish_at|utc|date:"d.m.Y H:i" }} UTC</p>
+    <p>Версия {{ schedule.gate_snapshot.semver }} · {{ schedule.publish_at|utc|date:"d.m.Y H:i" }} UTC
+        ({{ schedule.publish_at|timezone:"Europe/Moscow"|date:"d.m.Y H:i" }} МСК)</p>
+    {% if schedule_delayed %}
+        <p role="alert" data-testid="schedule-delayed">Публикация задерживается. Проверьте планировщик и очередь задач, затем обновите страницу.</p>
+    {% elif schedule.next_attempt_at and schedule.status == 'pending' %}
+        <p role="status" data-testid="schedule-retry">Не удалось завершить публикацию. Следующая попытка не раньше {{ schedule.next_attempt_at|utc|date:"d.m.Y H:i:s" }} UTC.</p>
+    {% elif schedule.status == 'running' %}
+        <p role="status">Выполняется проверка и переключение версии. Обновите страницу, чтобы увидеть результат.</p>
+    {% elif schedule.status == 'failed' or schedule.status == 'expired' %}
+        <p role="alert" data-testid="schedule-failure">{{ schedule_message }}</p>
+    {% endif %}
+    {% if schedule.attempts %}<p class="text-sm text-muted">Попыток — {{ schedule.attempts }} из {{ schedule_max_attempts }}.</p>{% endif %}
+    {% if schedule.finished_at %}<p class="text-sm text-muted">Завершено {{ schedule.finished_at|utc|date:"d.m.Y H:i:s" }} UTC.</p>{% endif %}
     <p class="text-sm text-muted">Эпоха рекордов на момент планирования — {{ schedule.expected_leaderboard_epoch }}.
-        {% if schedule.epoch_decision %}При выпуске начнётся новая эпоха.{% endif %}</p>
+        {% if schedule.epoch_decision and schedule.status == 'published' %}При выпуске началась новая эпоха.
+        {% elif schedule.epoch_decision and schedule.status == 'pending' or schedule.epoch_decision and schedule.status == 'running' %}При выпуске начнётся новая эпоха.{% endif %}</p>
     {% if schedule.result_reason %}<p role="status">Код результата — {{ schedule.result_reason }}</p>{% endif %}
     {% if schedule.status == 'pending' %}
         <form method="post" action="{% url 'crm:game_cancel_schedule' card.game.id schedule.id %}">

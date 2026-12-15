@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, integration/BA-LAUNCH-INTEGRATION-BASELINE-001, feat/BA-LAUNCH-LEGAL-CRM-001, feat/BA-GAME-SCHEDULE-001, feat/BA-LAUNCH-MONITORING-001, feat/BA-LAUNCH-DOMAINS-001, integration/BA-LAUNCH-ACCOUNTS-001, feat/BA-LAUNCH-MOBILE-001, feat/BA-LAUNCH-PLAY-001, feat/BA-LAUNCH-PLAYER-001, feat/BA-BACKUP-PREFLIGHT-001, feat/BA-LIVE-RECOVERY-001, feat/BA-GUEST-JOURNEY-001, feat/BA-PLAYER-RECORDS-001, feat/BA-LIVE-REJOIN-002, feat/BA-CATALOG-RECOVERY-001, feat/BA-PLAYER-RETURN-001]
+    branches: [main, integration/BA-LAUNCH-INTEGRATION-BASELINE-001, feat/BA-LAUNCH-LEGAL-CRM-001, feat/BA-GAME-SCHEDULE-001, feat/BA-LAUNCH-MONITORING-001, feat/BA-LAUNCH-DOMAINS-001, integration/BA-LAUNCH-ACCOUNTS-001, feat/BA-LAUNCH-MOBILE-001, feat/BA-LAUNCH-PLAY-001, feat/BA-LAUNCH-PLAYER-001, feat/BA-BACKUP-PREFLIGHT-001, feat/BA-LIVE-RECOVERY-001, feat/BA-GUEST-JOURNEY-001, feat/BA-PLAYER-RECORDS-001, feat/BA-LIVE-REJOIN-002, feat/BA-CATALOG-RECOVERY-001, feat/BA-PLAYER-RETURN-001, feat/BA-OWNER-SCHEDULE-002]
   pull_request:
 
 jobs:
@@ -161,6 +161,14 @@ jobs:
         run: |
           set -o pipefail
           make e2e 2>&1 | tee /tmp/e2e.log
+      - name: Check scheduled ZIP publication through Beat and worker
+        env:
+          BA_E2E: "1"
+          BA_E2E_SCHEDULED_RELEASE: "1"
+        run: |
+          set -o pipefail
+          docker compose -f compose.yml -f compose.dev-lite.yml up -d --wait --wait-timeout 240 worker beat
+          .venv/bin/python -m pytest tests/e2e/test_crm_zip_flow_e2e.py -m e2e 2>&1 | tee -a /tmp/e2e.log
       - name: Publish E2E failure summary
         if: failure()
         run: |
