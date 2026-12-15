@@ -1,6 +1,6 @@
 # Production readiness checklist и обязательные переменные
 
-Дата: 2026-12-12. Исходный commit для проверки: `8f1d7aa6e197ca59b79e31056087bcb32e02069f`.
+Обновлено 15 декабря 2026 года. Исходная проверка выполнена на коммите `8f1d7aa6e197ca59b79e31056087bcb32e02069f`.
 Статус: **не Production Ready**. Production не разворачивался, DNS/TLS/public
 80/443 не открывались. Документ фиксирует технические ворота, которые нужно
 закрыть до публичного запуска, и не заменяет продуктовую/юридическую приёмку
@@ -150,10 +150,10 @@ python3 infra/scripts/render_prod_nginx.py --check-domains skipster.games runtim
 | Доступ | Basic Auth на портале + IP allowlist; игровой origin без Basic Auth | публичный портал и игровые origin |
 | Email | Mailpit sandbox | production SMTP + TLS |
 | Browser gate | по умолчанию `False/False` (portal Basic Auth мешает harness) | по умолчанию `True/True` |
-| Backup | локальный dump, retention 14 дней | encryption + off-site + restore verification обязательны по env-контракту, но реализация на целевом SHA отсутствует |
-| HSTS | выключен/короткий | 63 072 000 секунд, includeSubDomains/preload |
+| Backup | локальная зашифрованная копия, внешняя загрузка по настройке | обязательны шифрование, внешнее хранение и проверка восстановления из внешнего источника |
+| HSTS | Django наследует настройки production, проверить заголовок на HTTPS-ответе | 63 072 000 секунд, includeSubDomains/preload |
 | Игровой домен | `games.staging.test`, loopback/allowlist | `GAMES_DOMAIN`, wildcard TLS |
-| Наблюдаемость | Sentry staging, Mailpit | Sentry production (optional), SMTP/S3 alerts |
+| Наблюдаемость | Mailpit, Sentry при наличии DSN | Sentry production (optional), SMTP/S3 alerts |
 | Секреты | отдельные staging-секреты | отдельные production-секреты, другой secret store |
 
 Staging нельзя считать доказательством production browser gate: текущий
@@ -252,7 +252,7 @@ lifecycle/object lock и production restore drill ещё не предостав
 
 | Переменная | Назначение | Обяз. | Безопасное создание/хранение | Staging | Owner |
 |---|---|---|---|---|---|
-| `RELEASE_GIT_REF` | clean release ref | да | `main`, `release/*` или tag; HEAD совпадает | не production | нет |
+| `RELEASE_GIT_REF` | clean release ref | да | ветка `main` или `release/*`, для detached HEAD требуется имя тега или `refs/tags/<имя>`. Ссылка должна указывать на HEAD | не production | нет |
 | `UV_VERSION` | uv pin | да | конкретная версия, не floating | свой | нет |
 | `PYTHON_IMAGE` | Python base | да | `image@sha256:<digest>`, не `latest` | может быть tag | да (digest) |
 | `NODE_IMAGE` | Node base | да | `image@sha256:<digest>`, не `latest` | может быть tag | да (digest) |
@@ -297,10 +297,9 @@ Supply chain на целевом SHA:
 
 ## 8. Runtime gate: измерения staging и обязательная e2e-проверка
 
-Измерено на staging, который работает на commit `8f1d7aa`, через
-`auth_request` + Nginx + Django. Новый host-bound код из этого diff на staging
-не разворачивался; измерение относится к текущей gate-реализации, а новая
-строковая проверка не меняет порядок latency.
+Исторические замеры на staging для коммита `8f1d7aa` через
+`auth_request` + Nginx + Django. Для каждого кандидата в релиз повторить
+замеры на его сборке и сохранить результат вместе с идентификатором коммита.
 
 - 200 последовательных запросов существующего asset: p50 ≈ 6.0 ms,
   p95 ≈ 8.5 ms, p99 ≈ 11.9 ms.
@@ -311,10 +310,10 @@ Supply chain на целевом SHA:
 - 50 повторов одного asset: каждый запрос дал отдельный gate 204; approval
   cache отсутствует. Счётчик gate-запросов вырос ровно на 771 при 771
   запросе, то есть один gate на asset.
-- Redis не участвует в gate. E2E-тест
-  `tests/e2e/test_production_runtime_gate_e2e.py` останавливает Redis и
-  PostgreSQL и требует fail-closed; в этом пакете он не запускался, результат
-  должен быть получен в CI/e2e и приложен к релизу.
+- В изолированном тесте `tests/e2e/test_production_runtime_gate_e2e.py`
+  при остановке Redis текущая игра должна оставаться доступной, а старая
+  версия должна возвращать HTTP 403. При остановке PostgreSQL или Gunicorn
+  Nginx должен прекратить выдачу игры. Приложить результат CI к релизу.
 - Кэширование не включено: безопасная инвалидация при publish/unpublish/
   rollback/rights изменениях не доказана. Оставляем fail-closed и измеренную
   capacity; кэш — отдельное решение после нагрузочного теста.
@@ -352,7 +351,11 @@ credential store, quarterly restore drill with checksum and app-level smoke.
 
 ## 10. Остаточные blockers
 
-1. Off-site encryption/upload не реализованы на целевом SHA (см. §6).
+1. Для внешних копий требуется подключить хранилище и проверить его политику
+   через `backup_policy_check`. Затем загрузить зашифрованную копию и подтвердить
+   восстановление из внешнего источника в отдельную БД по
+   [инструкции](production_backup_offsite.md). Локальная проверка подтверждает
+   только восстановление локального файла.
 2. Production browser gate не проверялся на production-топологии; staging
    flags намеренно `False`.
 3. Production SMTP/DNS/TLS/owner credentials не предоставлены.

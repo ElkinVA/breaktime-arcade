@@ -477,7 +477,16 @@ validate_git() {
     [[ "$sha" == "$ref" ]] || die "HEAD does not match RELEASE_GIT_REF"
     branch="$("$GIT_BIN" symbolic-ref --short -q HEAD || true)"
     case "$branch" in
-        ""|main|release/*) ;;
+        main|release/*) ;;
+        "")
+            # A commit expression can resolve to HEAD without naming a release.
+            local tag_ref tag_sha
+            tag_ref="refs/tags/${RELEASE_GIT_REF#refs/tags/}"
+            "$GIT_BIN" check-ref-format "$tag_ref" || die "invalid release tag"
+            tag_sha="$("$GIT_BIN" rev-parse --verify "${tag_ref}^{commit}" 2>/dev/null)" \
+                || die "detached HEAD requires a release tag"
+            [[ "$sha" == "$tag_sha" ]] || die "release tag does not match detached HEAD"
+            ;;
         *) die "refusing production release from branch $branch (use main, release/*, or a detached release tag)" ;;
     esac
     RELEASE_SHA="$sha"

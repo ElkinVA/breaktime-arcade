@@ -3323,3 +3323,54 @@ def test_release_rejects_shared_site_before_deployment(tmp_path: Path) -> None:
     assert "separate registrable domains" in result.stderr
     assert not (tmp_path / "prod.conf").exists()
     assert "docker " not in _calls(tmp_path)
+
+
+def test_release_detached_head_requires_matching_tag(tmp_path: Path) -> None:
+    """Run only the Git preflight in a disposable repository, without Docker."""
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "BA_REPO_ROOT": str(tmp_path),
+    }
+
+    def git(*args: str) -> str:
+        return subprocess.check_output(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
+            cwd=tmp_path,
+            env=env,
+            text=True,
+        ).strip()
+
+    def check(ref: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                "bash",
+                "-euc",
+                'source "$1"; validate_git; echo "$IMAGE_TAG"',
+                "test",
+                str(ROOT / "infra/scripts/production_lib.sh"),
+            ],
+            cwd=tmp_path,
+            env={**env, "RELEASE_GIT_REF": ref},
+            capture_output=True,
+            text=True,
+        )
+
+    git("init", "-b", "main")
+    git("commit", "--allow-empty", "-m", "base")
+    git("tag", "previous")
+    git("commit", "--allow-empty", "-m", "candidate")
+    sha = git("rev-parse", "HEAD")
+    assert check("main").stdout.strip() == f"sha-{sha}"
+    git("switch", "-c", "release/next")
+    assert check("release/next").returncode == 0
+    git("switch", "--detach")
+    for ref in ("HEAD", sha, "main", "release/next", "previous"):
+        assert check(ref).returncode != 0, ref
+    git("tag", "candidate")
+    git("tag", "-a", "v1", "-m", "version 1")
+    for ref in ("candidate", "v1", "refs/tags/v1"):
+        assert check(ref).stdout.strip() == f"sha-{sha}"
+    for ref in ("HEAD", sha, "v1^0", "refs/heads/main", "previous"):
+        assert check(ref).returncode != 0, ref
