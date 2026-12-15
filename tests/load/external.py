@@ -17,7 +17,7 @@ from http.client import HTTPSConnection
 from pathlib import Path
 from threading import Lock
 
-from .metrics import Sample, report
+from .metrics import Sample, report, upstream_timing
 
 clock = time.perf_counter
 
@@ -77,8 +77,8 @@ def exercise(config, path, minutes):
         if response.status != expected:
             raise RuntimeError(f"{kind} HTTP {response.status} at tick {tick}")
         assert response.getheader("X-Drill-Secure") in ("TLSv1.2", "TLSv1.3")
-        upstream = float(response.getheader("X-Upstream-Headers")) * 1000
-        rows.append(Sample(kind, tick, due, dispatched, sent, received, done, upstream))
+        upstream, retries = upstream_timing(response.getheader("X-Upstream-Headers"))
+        rows.append(Sample(kind, tick, due, dispatched, sent, received, done, upstream, retries))
         if kind == "catalog":
             assert b"Drill 0" in raw
             return None

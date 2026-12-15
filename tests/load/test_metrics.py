@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from .metrics import RATES, Sample, report, summary
+from .metrics import RATES, Sample, report, summary, upstream_timing
 
 
 def sample(kind="catalog", tick=0):
@@ -46,3 +46,22 @@ def test_delayed_response_stays_in_original_window():
         report(rows[:-1], 2)
     with pytest.raises(ValueError):
         report([*rows[:-1], sample("api", 3599)], 2)
+
+
+def test_upstream_retry_keeps_client_time_and_counts_attempts():
+    ms, retries = upstream_timing("-, 0.047")
+    assert (ms, retries) == (47, 1)
+    assert upstream_timing("0.120, - : 0.007") == (7, 2)
+    row = replace(sample(), headers=0.2, finished=0.3, upstream_ms=ms, retries=retries)
+    stats = summary([row])
+    assert stats["upstream_retries"] == 1
+    assert stats["upstream_headers_ms"][1] == 47
+    assert stats["total_ms"][1] == 300
+
+
+@pytest.mark.parametrize(
+    "value", [None, "", "-", "0.027, -", "bad, 0.025", "-0.002", "nan", "inf", "0.1,,0.2"]
+)
+def test_invalid_upstream_sequence(value):
+    with pytest.raises(ValueError):
+        upstream_timing(value)

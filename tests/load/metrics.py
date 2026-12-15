@@ -1,10 +1,22 @@
 """Closed S4 drill. Clock values are local monotonic seconds unless suffixed by ms."""
 
+import re
 from collections import Counter
 from dataclasses import dataclass
 from math import ceil, isfinite
 
 RATES = {"catalog": 60, "api": 10, "heartbeat": 10, "result": 5, "create": 5, "activate": 5}
+
+
+def upstream_timing(value: str | None) -> tuple[float, int]:
+    """Return final upstream header latency and number of earlier attempts."""
+    attempts = re.split(r"\s*[:,]\s*", (value or "").strip())
+    for i, part in enumerate(attempts):
+        if part == "-" and i < len(attempts) - 1:
+            continue
+        if not re.fullmatch(r"[0-9]+(?:[.][0-9]+)?", part) or not isfinite(float(part) * 1000):
+            raise ValueError("Missing or invalid upstream timing")
+    return float(attempts[-1]) * 1000, len(attempts) - 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,6 +29,7 @@ class Sample:
     headers: float
     finished: float
     upstream_ms: float
+    retries: int = 0
 
     def __post_init__(self):
         times = self.due, self.dispatched, self.sent, self.headers, self.finished
@@ -31,6 +44,7 @@ def summary(rows: list[Sample]):
         raise ValueError("Empty window")
     total = [(r.finished - r.due) * 1000 for r in rows]
     result = {"count": len(rows), "over500": sum(ms > 500 for ms in total)}
+    result["upstream_retries"] = sum(r.retries for r in rows)
     for label, values in [
         ("total", total),
         ("dispatch", [(r.dispatched - r.due) * 1000 for r in rows]),
