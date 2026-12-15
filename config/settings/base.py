@@ -195,10 +195,8 @@ LOGOUT_REDIRECT_URL = "catalog:home"
 # В dev допускается draft; production должен задать реальные версии.
 TERMS_VERSION = env("TERMS_VERSION", "draft")
 PRIVACY_VERSION = env("PRIVACY_VERSION", "draft")
-# Legal pages are advertised only for locales whose full texts exist. English
-# is primary; other locales become ready only after both translations are
-# complete and the code below is updated in the same reviewed change.
-LEGAL_READY_LANGUAGES = ("en",)
+# Keep English as the fallback. Additional CRM locales require both approved texts.
+LEGAL_READY_LANGUAGES = tuple(env_list("LEGAL_READY_LANGUAGES", "en"))
 # Development and staging may render drafts with a visible banner. Production
 # overrides this to True; Django checks and WSGI/ASGI startup then fail closed
 # until both version labels are non-draft and match the release label format.

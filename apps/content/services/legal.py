@@ -191,22 +191,26 @@ def missing_translation_languages(version: LegalDocumentVersion) -> list[str]:
     return missing
 
 
-def approved_translation(code: str, language: str) -> LegalDocumentVersionTranslation | None:
-    """Never serve an archived, unapproved or empty translation."""
+def approved_translations(
+    code: str, languages: tuple[str, ...]
+) -> dict[str, LegalDocumentVersionTranslation]:
+    """Resolve the page and its alternates from the same published version."""
     label = configured_version(code)
     if is_draft_version(label) or not _VERSION_RE.fullmatch(label):
-        return None
-    translation = LegalDocumentVersionTranslation.objects.filter(
+        return {}
+    rows = LegalDocumentVersionTranslation.objects.filter(
         version__document__code=code,
         version__document__is_active=True,
         version__status=LegalDocumentVersion.STATUS_PUBLISHED,
         version__version=label,
-        language__code=language,
+        language__code__in=languages,
         language__is_active=True,
-    ).first()
-    if translation and translation_complete(translation):
-        return translation
-    return None
+    ).select_related("language")
+    return {row.language.code.lower(): row for row in rows if translation_complete(row)}
+
+
+def approved_translation(code: str, language: str) -> LegalDocumentVersionTranslation | None:
+    return approved_translations(code, (language,)).get(language.lower())
 
 
 def _registration_documents(*, for_update: bool) -> dict[str, LegalDocument]:

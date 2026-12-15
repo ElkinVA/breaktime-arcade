@@ -4,8 +4,7 @@
 <section class="auth-page max-w-lg mx-auto px-4 py-6">
     <h1 class="text-3xl font-display font-bold mb-2">{% if current_language_code == 'ru' %}Создать аккаунт{% else %}Create account{% endif %}</h1>
     <p class="text-muted mb-6">
-        {% if current_language_code == 'ru' %}Укажите логин, никнейм и пароль. Почта необязательна, но без неё вы не сможете восстановить пароль.{% else %}Login, nickname and password are required. Email is optional and is the
-        only way to recover a password.{% endif %}
+        {% if current_language_code == 'ru' %}Укажите логин, никнейм и пароль. Почта необязательна. Для восстановления пароля нужен подтверждённый адрес.{% else %}Login, nickname and password are required. Email is optional. You need a verified address to reset your password.{% endif %}
     </p>
     <form method="post" class="space-y-2">
         {% csrf_token %}
@@ -14,10 +13,12 @@
         {% include "accounts/_form.html" with form=form %}
         <p class="text-xs text-muted mb-2">
             {% if current_language_code == 'ru' %}Регистрируясь, вы принимаете{% else %}By registering you accept the{% endif %}
-            <a class="text-accent" href="{{ terms_url }}" data-testid="terms-link">{% if current_language_code == 'ru' %}условия и правила игр{% else %}Terms &amp; Game Rules{% endif %}</a>
+            <a class="text-accent" href="{{ terms_url }}" hreflang="{{ legal_terms_language }}" data-testid="terms-link">{% if current_language_code == 'ru' %}условия и правила игр{% else %}Terms &amp; Game Rules{% endif %}</a>
             {% if current_language_code == 'ru' %}и{% else %}and{% endif %}
-            <a class="text-accent" href="{{ privacy_url }}" data-testid="privacy-link">{% if current_language_code == 'ru' %}политику конфиденциальности{% else %}Privacy Notice{% endif %}</a>.
-            {% if current_language_code == 'ru' %}Для восстановления пароля потребуется подтверждённая почта.{% else %}Without a confirmed email, password recovery is impossible.{% endif %}
+            <a class="text-accent" href="{{ privacy_url }}" hreflang="{{ legal_privacy_language }}" data-testid="privacy-link">{% if current_language_code == 'ru' %}политику конфиденциальности{% else %}Privacy Notice{% endif %}</a>.
+            {% if current_language_code == 'ru' and legal_terms_language == 'en' %}
+                <span data-testid="legal-language-note">Документы на английском языке.</span>
+            {% endif %}
         </p>
         <p class="text-xs text-muted mb-4" data-testid="registration-legal-versions">
             {% if current_language_code == 'ru' %}Версия условий{% else %}Terms version:{% endif %} <span data-testid="terms-version">{{ terms_version }}</span>;

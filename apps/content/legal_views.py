@@ -7,7 +7,7 @@ from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
 
 from apps.catalog.services.seo import OG_LOCALES, SeoAlternate, SeoMeta
-from apps.content.services.legal import approved_translation
+from apps.content.services.legal import approved_translations
 from apps.content.services.sanitize import sanitize_html
 from apps.core.legal import (
     LEGAL_DOCUMENTS,
@@ -20,6 +20,7 @@ from apps.core.legal import (
     uses_legal_crm,
 )
 from apps.i18n.services.accept_language import select_language
+from apps.i18n.services.language_registry import get_ready_language_codes_safely
 
 
 def _requested_language(request: HttpRequest) -> str:
@@ -56,8 +57,15 @@ def legal_document(request: HttpRequest, document_slug: str) -> HttpResponse:
     title = document.title
     body = None
     if uses_legal_crm():
-        translation = approved_translation(document.slug, language)
+        published = approved_translations(document.slug, ready)
+        ready = tuple(code for code in ready if code in published)
+        translation = published.get(language)
         if translation is None:
+            fallback = fallback_language_code()
+            if fallback in published:
+                redirect_response = _redirect_to(document.slug, fallback)
+                redirect_response["Cache-Control"] = "no-store"
+                return redirect_response
             return HttpResponse(
                 "Legal document unavailable.", status=503, headers={"Cache-Control": "no-store"}
             )
@@ -66,22 +74,27 @@ def legal_document(request: HttpRequest, document_slug: str) -> HttpResponse:
 
     origin = settings.PORTAL_ORIGIN.rstrip("/")
     path = f"/{language}/legal/{document.slug}/"
-    fallback = fallback_language_code()
+    indexable = set(get_ready_language_codes_safely())
     alternates = tuple(
-        SeoAlternate(hreflang=code, url=f"{origin}/{code}/legal/{document.slug}/") for code in ready
-    ) + (
-        SeoAlternate(
-            hreflang="x-default",
-            url=f"{origin}/{fallback}/legal/{document.slug}/",
-        ),
+        SeoAlternate(hreflang=code, url=f"{origin}/{code}/legal/{document.slug}/")
+        for code in ready
+        if code in indexable
     )
+    fallback = fallback_language_code()
+    if fallback in ready and fallback in indexable:
+        alternates += (
+            SeoAlternate(
+                hreflang="x-default",
+                url=f"{origin}/{fallback}/legal/{document.slug}/",
+            ),
+        )
     seo = SeoMeta(
         title=title,
         description=title if body is not None else document.description,
         canonical_url=f"{origin}{path}",
         alternates=alternates,
         og_locale=OG_LOCALES.get(language, language),
-        noindex=draft or bool(getattr(settings, "BA_NOINDEX", False)),
+        noindex=draft or language not in indexable or bool(getattr(settings, "BA_NOINDEX", False)),
     )
     response = TemplateResponse(
         request,
@@ -108,6 +121,10 @@ def legacy_legal_redirect(request: HttpRequest, document_slug: str) -> HttpRespo
     if document_slug not in LEGAL_DOCUMENTS:
         raise Http404("Legal document not found")
     ready = ready_language_codes()
+    if uses_legal_crm():
+        published = approved_translations(document_slug, ready)
+        if published:
+            ready = tuple(code for code in ready if code in published)
     cookie_name = getattr(settings, "LANGUAGE_COOKIE_NAME", "django_language")
     cookie_language = str(request.COOKIES.get(cookie_name, "")).lower()
     chosen = cookie_language if cookie_language in ready else None

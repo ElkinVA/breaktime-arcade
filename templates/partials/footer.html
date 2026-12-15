@@ -16,13 +16,13 @@
             </div>
         </div>
         <nav class="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm"
-             aria-label="Legal">
+             aria-label="{% if current_language_code == 'ru' %}Документы{% else %}Legal{% endif %}">
             <a class="text-accent hover:underline" href="{{ legal_terms_url }}"
-               lang="{{ legal_terms_language }}" hreflang="{{ legal_terms_language }}"
-               data-testid="footer-terms-link">Terms &amp; Game Rules</a>
+               hreflang="{{ legal_terms_language }}"
+               data-testid="footer-terms-link">{% if current_language_code == 'ru' %}Условия и правила игр{% if legal_terms_language != 'ru' %} ({{ legal_terms_language|upper }}){% endif %}{% else %}Terms &amp; Game Rules{% endif %}</a>
             <a class="text-accent hover:underline" href="{{ legal_privacy_url }}"
-               lang="{{ legal_privacy_language }}" hreflang="{{ legal_privacy_language }}"
-               data-testid="footer-privacy-link">Privacy Notice</a>
+               hreflang="{{ legal_privacy_language }}"
+               data-testid="footer-privacy-link">{% if current_language_code == 'ru' %}Политика конфиденциальности{% if legal_privacy_language != 'ru' %} ({{ legal_privacy_language|upper }}){% endif %}{% else %}Privacy Notice{% endif %}</a>
         </nav>
         <div class="mt-6 pt-4 border-t border-text/10 text-center text-muted text-sm">
             © 2026 Breaktime Arcade. {% ba_t "footer.rights" %}

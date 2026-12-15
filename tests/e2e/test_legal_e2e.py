@@ -251,3 +251,20 @@ def test_metadata_sitemap_and_draft_signals(page: Page) -> None:
     assert "/legal/terms/" not in english_sitemap
     assert "/legal/privacy/" not in english_sitemap
     assert "/de/legal/" not in german_sitemap
+
+
+def test_russian_registration_identifies_english_drafts_on_mobile(page: Page) -> None:
+    page.set_viewport_size({"width": 320, "height": 720})
+    page.goto(f"{BASE_URL}/ru/auth/register/", wait_until="domcontentloaded")
+    assert page.get_by_test_id("legal-language-note").is_visible()
+    assert page.get_by_test_id("registration-legal-draft").is_visible()
+    for slug in ("terms", "privacy"):
+        link = page.get_by_test_id(f"{slug}-link")
+        footer = page.get_by_test_id(f"footer-{slug}-link")
+        assert link.get_attribute("href") == f"/en/legal/{slug}/"
+        assert link.get_attribute("hreflang") == "en"
+        assert footer.get_attribute("href") == link.get_attribute("href")
+        assert "(EN)" in footer.inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.get_by_test_id("terms-link").click()
+    assert page.get_by_test_id("legal-draft-banner").is_visible()

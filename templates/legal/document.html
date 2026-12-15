@@ -27,13 +27,13 @@
     <dl class="mb-8 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-muted"
         data-testid="legal-metadata">
         <div>
-            <dt class="font-semibold">Document version</dt>
+            <dt class="font-semibold">{% if current_language_code == 'ru' %}Версия документа{% else %}Document version{% endif %}</dt>
             <dd data-testid="legal-version">{{ legal_version }}</dd>
         </div>
         <div>
-            <dt class="font-semibold">Status</dt>
+            <dt class="font-semibold">{% if current_language_code == 'ru' %}Статус{% else %}Status{% endif %}</dt>
             <dd data-testid="legal-status">
-                {% if legal_is_draft %}Draft — not legally approved{% else %}Published version{% endif %}
+                {% if legal_is_draft %}Draft — not legally approved{% elif current_language_code == 'ru' %}Опубликовано{% else %}Published version{% endif %}
             </dd>
         </div>
     </dl>
