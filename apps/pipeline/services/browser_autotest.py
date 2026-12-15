@@ -75,10 +75,19 @@ def _context(*, game_id: str, game_version: str) -> dict[str, Any]:
 def _resolver_rules(resolver: str, *, portal_origin: str, games_domain: str) -> str | None:
     if not resolver:
         return None
+    # Chromium remaps the connection endpoint only. Host, SNI, the
+    # browser origin and the signed URL retain the external HTTPS port.
+    name, separator, port = resolver.partition(":")
+    if separator and (
+        not port.isascii() or not port.isdecimal() or len(port) > 5 or not 1 <= int(port) <= 65535
+    ):
+        raise BrowserAutotestUnavailable("Invalid browser gateway port")
     try:
-        ip = socket.gethostbyname(resolver)
-    except OSError:
-        return None
+        ip = socket.gethostbyname(name)
+    except OSError as exc:
+        raise BrowserAutotestUnavailable("Browser gateway unavailable") from exc
+    if separator:
+        ip = f"{ip}:{port}"
     portal = urlparse(portal_origin).hostname
     if not portal:
         return None
@@ -262,8 +271,8 @@ def _redact_runtime_url(value: object) -> str:
     return _redact_runtime_text(str(value or "").split("?", 1)[0])
 
 
-def merge_autotest_reports(static: dict[str, Any], browser: dict[str, Any]) -> dict[str, Any]:
-    """Combine static and browser checks; browser provenance stays visible."""
+def redact_browser_report(browser: dict[str, Any]) -> dict[str, Any]:
+    """Remove preview credentials before transport and again before persistence."""
     browser = dict(browser)
     if "runtime_url" in browser:
         # Preview/autotest URLs carry a short-lived capability in the path or
@@ -274,6 +283,12 @@ def merge_autotest_reports(static: dict[str, Any], browser: dict[str, Any]) -> d
         browser["error"] = _redact_runtime_text(browser.get("error"))
     if isinstance(browser.get("errors"), list):
         browser["errors"] = [_redact_runtime_text(item) for item in browser["errors"]]
+    return browser
+
+
+def merge_autotest_reports(static: dict[str, Any], browser: dict[str, Any]) -> dict[str, Any]:
+    """Combine static and browser checks; browser provenance stays visible."""
+    browser = redact_browser_report(browser)
     raw_static = static.get("checks")
     raw_browser = browser.get("checks")
     static_checks: list[Any] = raw_static if isinstance(raw_static, list) else []

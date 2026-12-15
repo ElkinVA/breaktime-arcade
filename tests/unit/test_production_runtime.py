@@ -785,6 +785,24 @@ def test_compose_config_does_not_inherit_dev_env(tmp_path: Path) -> None:
         "restore-check",
     ):
         assert not data["services"][name].get("ports"), name
+    gateway = data["services"]["autotest-gateway"]
+    assert not gateway.get("ports") and not gateway.get("profiles")
+    assert set(gateway["networks"]) == {"autotestnet"}
+    assert data["networks"]["autotestnet"]["internal"]
+    assert gateway["read_only"] is True
+    assert set(gateway["environment"]) == {
+        "GATE_PORTAL",
+        "GATE_PREVIEW",
+        "GATE_PORTAL_CERT",
+        "GATE_PORTAL_KEY",
+        "GATE_GAMES_CERT",
+        "GATE_GAMES_KEY",
+    }
+    assert gateway["environment"]["GATE_PREVIEW"] == f"preview.{GAMES_DOMAIN}"
+    runner = data["services"]["browser-autotest"]
+    assert runner["environment"]["BROWSER_AUTOTEST_RESOLVER"] == "autotest-gateway:9443"
+    assert "BROWSER_AUTOTEST_CERT_SPKI" not in runner["environment"]
+    assert runner["depends_on"]["autotest-gateway"]["condition"] == "service_healthy"
     nginx_ports = data["services"]["nginx"]["ports"]
     assert {str(port["target"]) for port in nginx_ports} == {"8080", "8443"}
     assert {str(port["published"]) for port in nginx_ports} == {HTTP_PORT, HTTPS_PORT}

@@ -120,12 +120,26 @@ services:
   zip-worker:
     image: ba/app:${IMAGE_TAG:?IMAGE_TAG is required (release.sh sets sha-<git-sha>)}
 
+  autotest-gateway:
+    profiles: !reset []
+    environment:
+      GATE_PORTAL: "${PROD_DOMAIN:?PROD_DOMAIN is required}"
+      GATE_PREVIEW: "${CANDIDATE_PREVIEW_HOST:-preview.${GAMES_DOMAIN:?GAMES_DOMAIN is required}}"
+      GATE_PORTAL_CERT: "${SSL_CERT:?SSL_CERT is required}"
+      GATE_PORTAL_KEY: "${SSL_KEY:?SSL_KEY is required}"
+      GATE_GAMES_CERT: "${GAMES_SSL_CERT:?GAMES_SSL_CERT is required}"
+      GATE_GAMES_KEY: "${GAMES_SSL_KEY:?GAMES_SSL_KEY is required}"
+    volumes:
+      - ${TLS_CERT_DIR:?TLS_CERT_DIR is required}:/etc/nginx/certs:ro
+
   # Secretless browser runner: explicit non-secret environment only.
   browser-autotest:
     image: ba/app:${IMAGE_TAG:?IMAGE_TAG is required (release.sh sets sha-<git-sha>)}
     environment:
       BROWSER_AUTOTEST_INSECURE_TLS: "false"
-      BROWSER_AUTOTEST_RESOLVER: "nginx"
+      BROWSER_AUTOTEST_RESOLVER: "autotest-gateway:9443"
+    depends_on:
+      autotest-gateway: { condition: service_healthy }
 
   db:
     # Digest-pinned production database image.

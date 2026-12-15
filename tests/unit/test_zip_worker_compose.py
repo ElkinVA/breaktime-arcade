@@ -206,17 +206,20 @@ def test_zip_broker_is_isolated_from_default_broker() -> None:
         assert value == "${CELERY_ZIP_BROKER_URL:-redis://redis-zip:6379/0}"
 
 
-def test_worker_healthcheck_allows_celery_control_latency() -> None:
+@pytest.mark.parametrize("service", ["worker", "zip-worker"])
+def test_worker_healthcheck_allows_celery_control_latency(service: str) -> None:
     """The dev-lite solo worker needs a realistic control-queue round trip.
 
     A 5 s ``celery inspect ping`` deadline produced false unhealthy states
     although the worker was alive and the broker queues were empty.
     """
-    healthcheck = _load("compose.yml")["services"]["worker"]["healthcheck"]
+    healthcheck = _load("compose.yml")["services"][service]["healthcheck"]
 
     command = healthcheck["test"][1]
     assert "celery -A config inspect ping" in command
     assert "-t 10" in command
+    if service == "zip-worker":
+        assert "-d zip@$$HOSTNAME" in command
     assert healthcheck["timeout"] == "25s"
 
 

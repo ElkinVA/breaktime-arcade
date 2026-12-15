@@ -185,14 +185,44 @@ services:
     mem_limit: 512m
     stop_grace_period: 30s
     healthcheck:
-      test: ["CMD-SHELL", "timeout -k 2 8 celery -A config inspect ping -d zip@$$HOSTNAME -t 5 | grep -q pong"]
+      test: ["CMD-SHELL", "timeout -k 2 20 celery -A config inspect ping -d zip@$$HOSTNAME -t 10 | grep -q pong"]
       interval: 30s
-      timeout: 15s
+      timeout: 25s
       retries: 3
       start_period: 30s
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+
+  # Private TLS endpoint for signed imports. No host ports, app secrets,
+  # public runtime volume or database network. Enabled by the release overlay.
+  autotest-gateway:
+    profiles: ["browser-autotest"]
+    image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        envsubst '$$GATE_PORTAL $$GATE_PREVIEW $$GATE_PORTAL_CERT $$GATE_PORTAL_KEY $$GATE_GAMES_CERT $$GATE_GAMES_KEY' < /etc/nginx/autotest.template > /tmp/gateway.conf
+        exec nginx -c /tmp/gateway.conf -g 'daemon off;'
+    networks: [autotestnet]
+    depends_on:
+      web: { condition: service_healthy }
+    group_add: ["10002"]
+    read_only: true
+    tmpfs: ["/tmp:rw,size=32m,mode=1777"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    mem_limit: 96m
+    cpus: "0.25"
+    restart: unless-stopped
+    volumes:
+      - ./infra/nginx/autotest.conf.template:/etc/nginx/autotest.template:ro
+      - static_data:/app/staticfiles:ro
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z -w 3 127.0.0.1 9443"]
+      interval: 5s
+      timeout: 4s
+      retries: 5
 
   # ARCADE-BROWSER-AUTOTEST-001: untrusted game JavaScript runs here, never in
   # web. No env_file, no database/Redis credentials, no edge/egress network.

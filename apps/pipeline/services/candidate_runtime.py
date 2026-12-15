@@ -75,11 +75,13 @@ def make_draft_token(
     host_label: str,
     *,
     ttl: int | None = None,
+    stored_runtime: bool = False,
 ) -> str:
     lifetime = settings.CANDIDATE_PREVIEW_TOKEN_TTL_SECONDS if ttl is None else ttl
     return signing.dumps(
         {
             "kind": "draft",
+            "stored_runtime": stored_runtime,
             "runtime_hash": runtime_hash,
             "host_label": host_label,
             "exp": time.time() + lifetime,
@@ -117,17 +119,24 @@ def draft_runtime_file(payload: dict[str, object], asset_path: str) -> Path | No
     host_label = str(payload.get("host_label") or "")
     if not _HASH_RE.fullmatch(runtime_hash) or not _HOST_RE.fullmatch(host_label):
         return None
-    root = Path(settings.ZIP_CANDIDATE_RUNTIME_ROOT).resolve()
-    target = runtime_path(root, runtime_hash, host_label) / asset_path
-    target = target.resolve()
-    if root not in target.parents and target != root:
+    # A second import for an unpublished card uses the ordinary runtime
+    # store, still outside the public current-version gate. Only the signed
+    # ticket selects the store. Never search another version for an asset.
+    store = Path(
+        settings.ZIP_PUBLIC_RUNTIME_ROOT
+        if payload.get("stored_runtime") is True
+        else settings.ZIP_CANDIDATE_RUNTIME_ROOT
+    ).resolve()
+    root = runtime_path(store, runtime_hash, host_label)
+    if root.resolve() != root:
         return None
-    if not target.is_file() or target.is_symlink():
+    target = root / asset_path
+    if target.resolve() != target or root not in target.parents or not target.is_file():
         return None
     return target
 
 
-def draft_runtime_url(runtime_hash: str, host_label: str) -> str:
-    token = make_draft_token(runtime_hash, host_label)
+def draft_runtime_url(runtime_hash: str, host_label: str, *, stored_runtime: bool = False) -> str:
+    token = make_draft_token(runtime_hash, host_label, stored_runtime=stored_runtime)
     path = reverse("draft_runtime", args=[token, "index.html"])
     return f"{preview_origin()}{path}"

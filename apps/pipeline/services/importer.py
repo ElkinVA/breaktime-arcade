@@ -514,10 +514,8 @@ def _import_package(
                 runtime_url=(
                     candidate_preview_url
                     if candidate_stub is not None
-                    else (
-                        draft_runtime_url(bundle.runtime_hash, runtime_label)
-                        if new_game_mode
-                        else None
+                    else draft_runtime_url(
+                        bundle.runtime_hash, runtime_label, stored_runtime=not candidate_mode
                     )
                 ),
             )

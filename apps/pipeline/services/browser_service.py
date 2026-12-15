@@ -18,6 +18,7 @@ from typing import Any
 
 from apps.pipeline.services.browser_autotest import (
     BrowserAutotestUnavailable,
+    redact_browser_report,
     run_browser_autotest,
 )
 
@@ -135,7 +136,7 @@ def run_payload(
                 "error": str(exc)[:500],
                 "checks": [],
             }
-        return 200, result.report
+        return 200, redact_browser_report(result.report)
     finally:
         _SLOTS.release()
 

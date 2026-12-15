@@ -764,3 +764,73 @@ def test_scheduled_zip_update_retains_live_game_until_due(pipeline_env: Path) ->
     game.refresh_from_db()
     assert game.current_version_id == update.version.id
     assert game.translations.get().name == "Scheduled Release"
+
+
+@pytest.mark.django_db
+def test_signed_preview_stays_in_one_bundle_and_storage_tree(pipeline_env, settings):
+    from apps.pipeline.services.candidate_runtime import (
+        draft_runtime_file,
+        make_draft_token,
+        validate_draft_token,
+    )
+
+    digest = "a" * 64
+
+    def payload(**options):
+        return validate_draft_token(make_draft_token(digest, "test-game", **options))
+
+    for root in [settings.ZIP_CANDIDATE_RUNTIME_ROOT, settings.ZIP_PUBLIC_RUNTIME_ROOT]:
+        target = Path(root) / "test-game" / digest
+        target.mkdir(parents=True)
+        (target / "index.html").write_text("game")
+        (target.parent / "other.html").write_text("other")
+    assert draft_runtime_file(payload(), "../other.html") is None
+    for stored in (True, False):
+        path = draft_runtime_file(payload(stored_runtime=stored), "index.html")
+        assert path is not None
+        expected = (
+            settings.ZIP_PUBLIC_RUNTIME_ROOT if stored else settings.ZIP_CANDIDATE_RUNTIME_ROOT
+        )
+        assert path == Path(expected) / "test-game" / digest / "index.html"
+        assert payload(stored_runtime=stored, ttl=-1) is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("published", [False, True])
+def test_browser_import_can_read_only_signed_version_before_publish(
+    pipeline_env, monkeypatch, settings, published
+):
+    from apps.pipeline.services import importer
+    from apps.pipeline.services.browser_autotest import BrowserAutotestResult
+
+    first = _run(pipeline_env, _package())
+    game = first.game
+    if published:
+        assert publish_version(game, first.version).ok
+    game.refresh_from_db()
+    before = game.current_version_id
+    settings.BROWSER_AUTOTEST_ENABLED = True
+    seen = []
+
+    def preview(**kwargs):
+        url = urlparse(kwargs["runtime_url"])
+        assert url.hostname == settings.CANDIDATE_PREVIEW_HOST
+        assert url.path.startswith("/candidate-runtime/" if published else "/draft-runtime/")
+        client = Client()
+        response = client.get(url.path, HTTP_HOST=url.hostname)
+        assert response.status_code == 200
+        assert b"html" in b"".join(response.streaming_content).lower()
+        assert response["Cache-Control"] == "private, no-store"
+        assert response["Referrer-Policy"] == "no-referrer"
+        assert client.get(url.path).status_code == 404
+        seen.append(url.path)
+        return BrowserAutotestResult(
+            passed=True, report={"passed": True, "playwright": True, "runtime_url": url.geturl()}
+        )
+
+    monkeypatch.setattr(importer, "run_browser_autotest", preview)
+    second = _run(pipeline_env, _package(version="1.1.0", name="New Draft"))
+    assert second.version is not None and len(seen) == 1
+    assert seen[0] not in str(second.version.e2e_report)
+    game.refresh_from_db()
+    assert game.current_version_id == before

@@ -321,3 +321,38 @@ def test_browser_service_has_no_secret_env_or_edge_network() -> None:
     assert "networks: [autotestnet]" in block
     assert "read_only: true" in block
     assert "BROWSER_AUTOTEST_URL" not in block
+
+
+def test_internal_gateway_maps_https_port_without_changing_origin(monkeypatch):
+    monkeypatch.setattr(
+        "socket.gethostbyname", lambda name: {"autotest-gateway": "172.25.0.8"}[name]
+    )
+    rules = _resolver_rules(
+        "autotest-gateway:9443",
+        portal_origin="https://staging.test:18444",
+        games_domain="games.staging.test",
+    )
+    assert rules == "MAP staging.test 172.25.0.8:9443, MAP *.games.staging.test 172.25.0.8:9443"
+
+
+def test_internal_gateway_resolution_failure_never_uses_public_dns(monkeypatch):
+    def unavailable(name):
+        raise OSError("no resolver")
+
+    monkeypatch.setattr("socket.gethostbyname", unavailable)
+    with pytest.raises(browser_service.BrowserAutotestUnavailable):
+        _resolver_rules(
+            "autotest-gateway:9443", portal_origin="https://portal.test", games_domain="games.test"
+        )
+
+
+def test_service_redacts_preview_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    url = "https://preview.games.test/draft-runtime/secret-ticket/index.html"
+    raw = {"runtime_url": url, "errors": [f"failed at {url}"], "error": url}
+    monkeypatch.setattr(
+        browser_service, "run_browser_autotest", lambda **kwargs: SimpleNamespace(report=raw)
+    )
+    status, report = browser_service.run_payload(dict(PAYLOAD, runtime_url=url))
+    assert status == 200
+    assert "secret-ticket" not in json.dumps(report)
+    assert "secret-ticket" in raw["runtime_url"]

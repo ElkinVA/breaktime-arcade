@@ -17,10 +17,28 @@
 #   - отдельные секреты (.env.staging) и отдельный PostgreSQL volume
 
 services:
-  # Browser autotest is opt-in for staging; the closed staging contour
-  # runs the static publish gate and keeps the Chromium container off.
+  # Set COMPOSE_PROFILES=browser-autotest in .env.staging to start both
+  # private services. See docs/runbook/publish_version.md for the TLS pin.
+  autotest-gateway:
+    environment:
+      GATE_PORTAL: "${STAGING_DOMAIN:-staging.test}"
+      GATE_PREVIEW: "${CANDIDATE_PREVIEW_HOST:-preview.${GAMES_DOMAIN:-games.staging.test}}"
+      GATE_PORTAL_CERT: /etc/nginx/portal.crt
+      GATE_PORTAL_KEY: /etc/nginx/portal.key
+      GATE_GAMES_CERT: /etc/nginx/portal.crt
+      GATE_GAMES_KEY: /etc/nginx/portal.key
+    volumes:
+      - ./certs/${STAGING_DOMAIN:-staging.test}.pem:/etc/nginx/portal.crt:ro
+      - ./certs/${STAGING_DOMAIN:-staging.test}-key.pem:/etc/nginx/portal.key:ro
+
   browser-autotest:
     profiles: ["browser-autotest"]
+    environment:
+      BROWSER_AUTOTEST_RESOLVER: "autotest-gateway:9443"
+      BROWSER_AUTOTEST_INSECURE_TLS: "false"
+      BROWSER_AUTOTEST_CERT_SPKI: "${BROWSER_AUTOTEST_CERT_SPKI:-}"
+    depends_on:
+      autotest-gateway: { condition: service_healthy }
 
   web:
     env_file: [.env.staging]

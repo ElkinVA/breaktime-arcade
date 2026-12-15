@@ -73,7 +73,7 @@ prepare_backup_secret
 collect_static_previous
 
 compose --profile beat up -d --no-deps --force-recreate --wait --wait-timeout 300 \
-    --scale beat=1 web worker zip-worker browser-autotest beat
+    --scale beat=1 web worker zip-worker autotest-gateway browser-autotest beat
 
 smoke_rollback_health
 if (( pending_recovery )); then

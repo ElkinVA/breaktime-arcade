@@ -230,51 +230,55 @@ Storage quota учитывает public и candidate roots (runtime и assets), 
 случай, когда candidate roots вложены в общий pipeline storage; вложенные
 корни не считаются дважды.
 
-## 8. Deployment contract for private preview and runtime gate
+## 8. Проверка игр до публикации
 
-- `CANDIDATE_PREVIEW_HOST` must resolve to the game-domain nginx server
-  (default `preview.<GAMES_DOMAIN>`) and use the same certificate/wildcard as
-  game hosts.
-- `BA_GAMES_FRAME_SRC` (default `https://*.<GAMES_DOMAIN>:8443`) must include
-  the preview origin and its actual port; portal CSP `frame-src` must allow it.
-- The game-domain nginx block must proxy both `/candidate-runtime/` and
-  `/draft-runtime/` to Django; the portal block must not expose them (Django
-  rejects non-preview hosts).
-- The game-domain `/v/<hash>/` location must call `auth_request
-  /_runtime_gate`; `/_runtime_gate` is `internal`, proxies to
-  `http://django/internal/runtime-gate`, sends `X-Internal-Runtime-Gate`,
-  `X-Original-Host`, `X-Original-URI` (raw `$request_uri`), request ID and
-  logs nothing. Django rejects any dot-segment, encoded separator or
-  backslash in the raw path before matching, so nginx URI normalization
-  cannot serve a different hash than the one the gate approved; it then
-  requires the exact current published runtime hash. Without this location
-  the deployment fails closed for runtime serving (403) but is unsupported;
-  production template must add it in its own change.
-- Portal nginx blocks return 404 for `^~ /internal/`, `^~ /candidate-runtime/`
-  and `^~ /draft-runtime/`; the candidate/draft 404 locations also use
-  `ba_runtime`, so capability tokens never enter portal access logs.
-  nginx `error_log` can still include the request line on an upstream error;
-  this cannot be redacted by `log_format`. Keep capabilities short-lived and
-  treat nginx error-log access as trusted; this is residual R-089.
-- Candidate/draft locations use `log_format ba_runtime` with
-  `"uri":"[redacted]"`; Gunicorn access log uses a JSON format with
-  `"uri":"[redacted]"`; Django logging applies `redact_capability` to the
-  console handler. Request ID is preserved. Capability tokens never appear in
-  access logs or Django request warnings.
-- Portal session/CSRF cookies stay host-only; do not set a shared cookie
-  domain for the portal or preview origin.
-- Candidate runtime tokens are carried in the URL path so relative runtime
-  assets inherit the capability without a third-party cookie; keep
-  `Referrer-Policy: no-referrer` and the runtime CSP from the views/nginx.
+В staging и production внешний nginx закрывает `/candidate-runtime/` и
+`/draft-runtime/` на портале и на домене игр. Ссылки для внутреннего Chromium
+не открываются во внешнем браузере администратора. Не снимайте Basic Auth
+и не добавляйте публичный прокси для предварительного просмотра.
 
-## 9. Ограничения Part A
+Chromium обращается к порталу и `CANDIDATE_PREVIEW_HOST` через
+`autotest-gateway:9443` в изолированной сети Docker. Адрес в браузере
+и имя узла TLS сохраняются. Шлюз принимает GET для `/en/`, статики портала
+и подписанных файлов игры. Он отбрасывает заголовки авторизации и cookies.
+Для относительных файлов подпись передаётся в пути. Не записывайте такие
+URL в журналы и отчёты. Сохраняйте `Referrer-Policy: no-referrer` и CSP.
+Укажите в `BA_GAMES_FRAME_SRC` домен игр с поддоменами и нужным портом.
 
-Не реализованы: `GameScheduledPublication`, Celery Beat scheduled publish,
-claim/lease/reaper/retry, schedule cancel UI, автоматическое использование
-`Game.publish_at`, новые production overlays, AI HQ и несвязанная аналитика.
-`Game.publish_at` остаётся legacy/deprecated; старые значения не мигрируют в
-расписания. Публикация и откат по-прежнему выполняются только явным
-действием авторизованного владельца/CRM.
+В production шлюз запускается вместе с приложением. Используйте доверенные
+сертификаты портала и игр, включая имя preview. В staging для включения
+проверки добавьте в `.env.staging` следующие настройки.
+
+```dotenv
+COMPOSE_PROFILES=browser-autotest
+BROWSER_AUTOTEST_ENABLED=True
+PUBLISH_REQUIRE_BROWSER_AUTOTEST=True
+BROWSER_AUTOTEST_TIMEOUT_SECONDS=45
+```
+
+Если используется локальный сертификат staging, запишите результат команды
+в `BROWSER_AUTOTEST_CERT_SPKI` в том же файле. Подставьте имя своего стенда.
+
+```bash
+openssl x509 -in certs/staging.test.pem -pubkey -noout |
+  openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64 -w0
+```
+
+При замене ключа обновите значение. После замены сертификата пересоздайте
+шлюз и Chromium, проверьте их состояние и повторите импорт. Для проверки
+на временной базе с локальным образом `ba/app:ci` выполните
+`bash tests/e2e/private_import.sh` из корня проекта. Нужны Docker Compose,
+Python 3, OpenSSL, htpasswd, envsubst и uv.
+
+Для публичных файлов `/v/<hash>/` сохраняйте `auth_request /_runtime_gate`.
+Django сверяет исходный путь, хост и хеш текущей опубликованной версии.
+Проверка черновика не открывает к нему публичный доступ.
+
+## 9. Публикация по расписанию
+
+Используйте задание `GameScheduledPublication` и запущенный Celery Beat.
+Старое поле `Game.publish_at` не создаёт задание автоматически.
+Перед выпуском проверьте актуальность отчёта для выбранной версии.
 
 ## 10. Проверки
 
