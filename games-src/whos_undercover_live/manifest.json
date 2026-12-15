@@ -1,7 +1,7 @@
 {
   "cartridge": 1,
   "id": "whos_undercover_live",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "sdkVersion": "^1.2",
   "protocol": 1,
   "name": "Who's Undercover? Live",
@@ -51,7 +51,7 @@
       "js/live.js",
       "locales/en.json"
     ],
-    "criticalPathBytes": 39036
+    "criticalPathBytes": 39681
   },
   "credits": [
     {"author": "Breaktime Arcade", "license": "CC0-1.0", "aiGenerated": true}

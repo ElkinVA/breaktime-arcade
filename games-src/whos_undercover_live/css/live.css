@@ -3,6 +3,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   min-height: 34px;
   margin-bottom: 8px;
@@ -26,7 +27,7 @@
 .code-input { letter-spacing: 0.22em; text-transform: uppercase; font-weight: 750; }
 .live-field-row { display: grid; grid-template-columns: 1fr 110px; align-items: center; gap: 10px; }
 .live-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
-.live-player-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.live-player-list { grid-template-columns: minmax(0, 1fr); list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
 .live-player-list li {
   display: flex;
   align-items: center;
@@ -38,16 +39,25 @@
   background: rgba(255, 255, 255, 0.025);
 }
 .live-player-list li.is-you { border-color: rgba(102, 214, 196, 0.42); }
-.live-player-list .player-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-player-list .player-name { min-width: 0; overflow-wrap: anywhere; }
 .live-player-list .player-meta { color: var(--muted); font-size: 0.8rem; white-space: nowrap; }
 .vote-list li { cursor: pointer; }
 .vote-list button { width: 100%; display: flex; justify-content: space-between; }
 .live-secret { width: min(560px, 100%); margin: 8vh auto 0; }
 .live-over-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .live-over-grid .panel { text-align: center; }
-.live-error { position: sticky; bottom: 12px; background: rgba(35, 8, 10, 0.92); border: 1px solid rgba(255, 123, 114, 0.4); border-radius: 12px; padding: 10px 12px; }
+.live-error { position: sticky; bottom: max(12px, env(safe-area-inset-bottom)); background: rgba(35, 8, 10, 0.92); border: 1px solid rgba(255, 123, 114, 0.4); border-radius: 12px; padding: 10px 12px; }
 .live-role-badge { color: var(--gold); font-weight: 750; }
 @media (max-width: 720px) {
   .live-entry-grid, .live-over-grid { grid-template-columns: 1fr; }
   .live-field-row { grid-template-columns: 1fr 90px; }
+}
+#lobby-hint { margin: 12px 0; }
+#lobby-screen .panel { min-width: 0; }
+#reconnecting { position: static; color: var(--text); margin: 8px 0; }
+@media (max-width: 440px) {
+  .live-topbar { justify-content: flex-start; }
+  #claim-host { order: 1; padding-inline: 0; }
+  #leave-room { margin-inline-start: auto; }
+  #lobby-screen .live-actions .btn { flex: 1; }
 }

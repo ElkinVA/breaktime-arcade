@@ -11,6 +11,7 @@ const ROOM_POLL_MS = 1200;
 
 const STRINGS = {
     en: {
+        room_label: "Live room",
         connection_idle: "Not in a room",
         restoring: "Checking for a saved room…",
         restore_failed: "Could not connect. Check your connection and try again.",
@@ -22,7 +23,6 @@ const STRINGS = {
         connection_online: "live",
         entry_lede: "Play with friends on their own screens. Create a room or join with a code.",
         create_warning: "Choose more civilians or fewer infiltrators for this table size.",
-        need_civilians: "Add more players: civilians must outnumber the infiltrators.",
         create_title: "Create a room",
         join_title: "Join a room",
         name: "Your name",
@@ -39,6 +39,11 @@ const STRINGS = {
         not_ready: "Not ready",
         start: "Start game",
         claim: "Claim host",
+        host_active: "You can take over once the host has been offline for 2 minutes.",
+        minimum: "Players needed to start: {count}. Share the room code with friends.",
+        mark_ready: "Tap “I'm ready” when you are ready to start.",
+        table_ready: "Everyone is ready. Start the game.",
+        reconnecting: "Connection lost. Reconnecting to the room…",
         waiting_host: "Waiting for the host to start.",
         waiting_table: "Waiting for the table.",
         your_role: "Your secret role",
@@ -96,6 +101,7 @@ const STRINGS = {
         copy_failed: "Copy failed",
     },
     ru: {
+        room_label: "Онлайн-комната",
         connection_idle: "Вне комнаты",
         restoring: "Проверяем, есть ли сохранённая комната…",
         restore_failed: "Не удалось подключиться. Проверьте связь и попробуйте снова.",
@@ -104,10 +110,9 @@ const STRINGS = {
         storage_failed: "Не удалось сохранить данные комнаты. Вернуться в игру может не получиться.",
         connection_offline: "нет связи",
         connection_connecting: "подключение",
-        connection_online: "в эфире",
+        connection_online: "на связи",
         entry_lede: "Играйте с друзьями на их экранах. Создайте комнату или войдите по коду.",
         create_warning: "Выберите больше мирных или меньше нарушителей для этого размера стола.",
-        need_civilians: "Нужно больше игроков: мирных должно быть больше, чем нарушителей.",
         create_title: "Создать комнату",
         join_title: "Войти в комнату",
         name: "Ваше имя",
@@ -123,7 +128,12 @@ const STRINGS = {
         ready: "Я готов",
         not_ready: "Не готов",
         start: "Начать игру",
-        claim: "Забрать роль ведущего",
+        claim: "Стать ведущим",
+        host_active: "Стать ведущим можно, если текущий ведущий не на связи 2 минуты.",
+        minimum: "Минимум игроков для старта — {count}. Отправьте друзьям код комнаты.",
+        mark_ready: "Нажмите «Я готов», когда будете готовы начать.",
+        table_ready: "Все готовы. Начинайте игру.",
+        reconnecting: "Связь прервалась. Пробуем вернуться в комнату…",
         waiting_host: "Ждём, когда ведущий начнёт.",
         waiting_table: "Ждём остальных.",
         your_role: "Ваша секретная роль",
@@ -252,7 +262,14 @@ function showScreen(name) {
 
 function setConnection(value) {
     const node = $("live-connection");
+    if (node.dataset.state === value) {
+        return;
+    }
+    if (value === "offline" && state.roomId) {
+        clearError();
+    }
     node.dataset.state = value;
+    $("reconnecting").hidden = value !== "offline" || !state.roomId;
     node.textContent = t(`connection_${value}`);
 }
 
@@ -325,15 +342,17 @@ function renderLobby(snapshot) {
     const unready = snapshot.players.filter((player) => !player.isHost && !player.ready).length;
     const undercover = Number(snapshot.setup?.undercoverCount || 1);
     const infiltrators = undercover + (snapshot.setup?.mrWhite ? 1 : 0);
-    const balanced = snapshot.players.length - infiltrators > infiltrators;
-    $("lobby-start").disabled = snapshot.players.length < 4 || unready > 0 || !balanced;
-    $("lobby-hint").textContent = !you.isHost
-        ? t("waiting_host")
-        : !balanced
-          ? t("need_civilians")
-          : unready
-            ? t("waiting_table")
-            : t("lobby_title");
+    const minimum = Math.max(4, infiltrators * 2 + 1);
+    $("lobby-start").disabled = count < minimum || unready > 0;
+    let hint = "";
+    if (count < minimum) {
+        hint = t("minimum", { count: minimum });
+    } else if (you.isHost) {
+        hint = t(unready ? "waiting_table" : "table_ready");
+    } else {
+        hint = t(you.ready ? "waiting_host" : "mark_ready");
+    }
+    $("lobby-hint").textContent = hint;
 }
 
 function renderReveal(snapshot) {
@@ -550,6 +569,11 @@ function roomGone(error) {
 
 function handleRoomError(error) {
     const code = roomErrorCode(error);
+    if (code === "E_HOST_ACTIVE") {
+        setConnection("online");
+        showError(t("host_active"));
+        return;
+    }
     if (code === "E_ROOM_STALE" || code === "E_PHASE" || code === "E_ALREADY_VOTED") {
         showError(t("stale"));
         // The command's finally block clears state.busy after this handler;
@@ -564,7 +588,11 @@ function handleRoomError(error) {
         showError(t("closed"));
         return;
     }
-    setConnection("offline");
+    if (state.roomId && ["E_INTERNAL", "E_TIMEOUT", "E_NETWORK"].includes(code)) {
+        setConnection("offline");
+        return;
+    }
+    setConnection(state.roomId ? "online" : "idle");
     showError(error?.message || t("error"));
 }
 
@@ -578,7 +606,6 @@ async function refresh() {
     state.polling = true;
     const epoch = state.pollEpoch;
     const roomId = state.roomId;
-    setConnection("connecting");
     try {
         const snapshot = await state.sdk.room.state(roomId);
         if (
@@ -608,11 +635,14 @@ async function command(name, payload = {}) {
     }
     const roomId = state.roomId;
     const requestId = globalThis.crypto.randomUUID();
+    // Ignore any poll begun before this command, including a late network failure.
+    state.pollEpoch += 1;
+    state.polling = false;
+    $("lobby-ready").disabled = true;
     let staleRetries = 0;
     state.busy = true;
     try {
         for (;;) {
-            setConnection("connecting");
             try {
                 const snapshot = await state.sdk.room.command(
                     roomId,
@@ -655,6 +685,7 @@ async function command(name, payload = {}) {
         }
     } finally {
         state.busy = false;
+        $("lobby-ready").disabled = false;
     }
 }
 
@@ -937,6 +968,7 @@ function wire() {
     });
     $("over-restart").addEventListener("click", () => void command("restart"));
     $("leave-room").addEventListener("click", () => void leaveRoom());
+    globalThis.addEventListener("online", () => void refresh());
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {
             void refresh();

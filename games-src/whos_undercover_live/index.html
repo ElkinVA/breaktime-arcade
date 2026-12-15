@@ -17,6 +17,7 @@
   </div>
 
   <main id="live-app" class="app">
+    <p id="reconnecting" class="live-error" role="status" data-i18n="reconnecting" hidden></p>
     <div class="live-topbar">
       <span id="live-language" class="pill" hidden></span>
       <span id="live-connection" class="pill" data-state="connecting">connecting</span>
@@ -26,7 +27,7 @@
 
     <section id="restore-screen" class="screen">
       <div class="panel">
-        <p class="eyebrow">Live Room</p>
+        <p class="eyebrow" data-i18n="room_label">Live Room</p>
         <h2 id="restore-status" role="status">Connecting…</h2>
         <button id="retry-restore" class="btn btn-primary" type="button" data-i18n="retry" hidden></button>
       </div>
@@ -34,7 +35,7 @@
 
     <section id="entry-screen" class="screen live-entry" hidden>
       <header class="screen-head">
-        <p class="eyebrow">Live Room</p>
+        <p class="eyebrow" data-i18n="room_label">Live Room</p>
         <h1>Who's Undercover? <span>Live</span></h1>
         <p id="entry-lede" class="lede"></p>
       </header>
@@ -78,7 +79,7 @@
 
     <section id="lobby-screen" class="screen" hidden>
       <header class="screen-head">
-        <p class="eyebrow">Live Room</p>
+        <p class="eyebrow" data-i18n="room_label">Live Room</p>
         <h1 data-i18n="lobby_title"></h1>
         <p class="lede"><span data-i18n="code"></span>: <strong id="lobby-code" class="code-text"></strong></p>
       </header>

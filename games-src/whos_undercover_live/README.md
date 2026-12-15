@@ -60,7 +60,7 @@ usage. Persistence of the current room id goes through `sdk.storage`.
 ## Build
 
 ```bash
-python3 pack.py --output dist/whos_undercover_live-1.0.1.zip
+python3 pack.py --output dist/whos_undercover_live-1.0.2.zip
 ```
 
 The ZIP is deterministic: sorted entries, fixed timestamps, normalized modes,

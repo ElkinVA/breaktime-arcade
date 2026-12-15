@@ -480,3 +480,57 @@ def test_live_expired_room_clears_saved_key_and_resets_entry(browser: Browser) -
         assert "whos_undercover.live.room" not in cleared.value.request.post_data_json
     finally:
         context.close()
+
+
+def test_guest_reconnect_preserves_ready_seat_and_host(browser: Browser) -> None:
+    """A failed poll and a reload must not duplicate a guest or reset readiness."""
+    host_ctx, host_page, host = _open_player(browser)
+    try:
+        guest_ctx, page, guest = _open_player(browser)
+        try:
+            page.set_viewport_size({"width": 320, "height": 660})
+            host.locator("#create-name").fill("Host")
+            host.locator("#create-room").click()
+            _wait_for_frame(host, "#lobby-screen")
+            code = host.locator("#lobby-code").inner_text()
+            guest.locator("#join-code").fill(code)
+            guest.locator("#join-name").fill("ReturningGuest")
+            guest.locator("#join-room").click()
+            _wait_for_frame(guest, "#lobby-screen")
+            expect(guest.locator("#lobby-hint")).to_contain_text("4")
+            guest.locator("#lobby-ready").click()
+            expect(guest.locator("#lobby-ready")).to_have_text("Not ready", timeout=15000)
+            guest.locator("#claim-host").click()
+            expect(guest.locator("#live-error")).to_contain_text("2 minutes", timeout=15000)
+            connection = guest.locator("#live-connection")
+            expect(connection).to_have_attribute("data-state", "online")
+            assert connection.evaluate("el => el.getBoundingClientRect().left >= 0")
+
+            poll = re.compile(r"/api/v1/rooms/[a-f0-9-]+$")
+            page.route(poll, lambda route: route.abort())
+            _wait_for_frame(guest, "#reconnecting")
+            expect(connection).to_have_attribute("data-state", "offline")
+            expect(guest.locator("#live-error")).to_be_hidden()
+            page.unroute(poll)
+            expect(connection).to_have_attribute("data-state", "online", timeout=20000)
+            expect(guest.locator("#reconnecting")).to_be_hidden()
+
+            page.reload(wait_until="domcontentloaded")
+            _wait_for_frame(guest, "#lobby-screen")
+            expect(guest.locator("#lobby-code")).to_have_text(code)
+            expect(guest.locator("#lobby-ready")).to_have_text("Not ready")
+            expect(guest.locator("#lobby-players li")).to_have_count(2)
+            host_page.bring_to_front()
+            expect(host.locator("#lobby-players li")).to_have_count(2, timeout=15000)
+            expect(host.locator("#lobby-start")).to_be_disabled()
+            page.bring_to_front()
+            guest.locator("#leave-room").click()
+            _wait_for_frame(guest, "#entry-screen")
+            host_page.bring_to_front()
+            expect(host.locator("#lobby-players li")).to_have_count(1, timeout=15000)
+            host.locator("#leave-room").click()
+            _wait_for_frame(host, "#entry-screen")
+        finally:
+            guest_ctx.close()
+    finally:
+        host_ctx.close()
