@@ -3,7 +3,7 @@
 The result is stored only for authenticated users; guests receive
 ``E_GUEST_FORBIDDEN`` and nothing is written (§2.12.5). Session completion,
 result insert and leaderboard upsert happen in one transaction, guarded by an
-advisory lock per (game, epoch, user).
+advisory lock per (game, epoch) for public ranking.
 """
 
 from __future__ import annotations
@@ -30,8 +30,8 @@ MAX_IDEMPOTENCY_KEY_LENGTH = 128
 DURATION_TOLERANCE_MS = 5000
 
 
-def _advisory_key(game_id: UUID, epoch: int, user_id: UUID) -> int:
-    raw = f"result:{game_id}:{epoch}:{user_id}".encode()
+def _advisory_key(game_id: UUID, epoch: int) -> int:
+    raw = f"leaderboard:{game_id}:{epoch}".encode()
     return int.from_bytes(hashlib.blake2b(raw, digest_size=8).digest(), "big", signed=True)
 
 
@@ -65,11 +65,10 @@ def _partial_model[T: Model](model: type[T], fields: dict[str, Any]) -> T:
 
 
 def _lock_run(session_id: UUID) -> tuple[GameSession, str | None, str | None]:
-    """Lock the same rows as select_related(...).select_for_update().
+    """Serialize only the session, sharing the rule locks with other players.
 
-    Read just the fields needed by the verifier and the previous response.
-    Keep the account lock in a separate, earlier statement so a concurrent
-    retry sees the committed result at READ COMMITTED.
+    A concurrent publication still waits for the game and version locks.
+    The joined response is a fast path for retries committed before this SELECT.
     """
     with connection.cursor() as cursor:
         cursor.execute(
@@ -88,7 +87,7 @@ def _lock_run(session_id: UUID) -> tuple[GameSession, str | None, str | None]:
             JOIN catalog_game_version v ON v.id=s.game_version_id
             LEFT JOIN gameplay_result r ON r.session_id=s.id
             WHERE s.id=%s
-            FOR UPDATE OF s,g,v
+            FOR UPDATE OF s FOR SHARE OF g,v
             """,
             [session_id],
         )
@@ -150,7 +149,7 @@ def submit_result(
         if request_user is not None and request_user.is_authenticated:
             with connection.cursor() as cursor:
                 cursor.execute(
-                    "SELECT is_active FROM accounts_user WHERE id = %s FOR UPDATE",
+                    "SELECT is_active FROM accounts_user WHERE id = %s FOR SHARE",
                     [request_user.id],
                 )
                 account = cursor.fetchone()
@@ -164,6 +163,20 @@ def submit_result(
         subject_type, user, _identity = _subject(request, session)
         if subject_type != GameResult.SUBJECT_USER or user is None:
             raise SessionError("E_GUEST_FORBIDDEN", "Guest results are not stored", 403)
+
+        if session.state == GameSession.STATE_FINISHED and existing_key is None:
+            # READ COMMITTED may return the updated session after waiting on its
+            # row lock while the joined insert was invisible at statement start.
+            # Read again under the session lock, only for this ambiguous case.
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT idempotency_key,response::text FROM gameplay_result "
+                    "WHERE session_id=%s",
+                    [session.pk],
+                )
+                previous = cursor.fetchone()
+                if previous is not None:
+                    existing_key, existing_response = previous
 
         if existing_key is not None:
             if existing_key == idempotency_key and existing_response is not None:
@@ -267,7 +280,9 @@ def submit_result(
         # One round trip for the verified result, conditional best score,
         # exact idempotency response and daily counters. Never release the
         # account/session locks between validation and these writes.
-        board_key = _advisory_key(game.id, epoch, user.id) if leaderboard_allowed else None
+        # Different players can verify in parallel. Serialize just the SQL
+        # leaderboard update and rank calculation for the same game and epoch.
+        board_key = _advisory_key(game.id, epoch) if leaderboard_allowed else None
         flags = {"verifier": "heuristic_v1", "flags": list(verdict.flags)}
         with connection.cursor() as cursor:
             cursor.execute(

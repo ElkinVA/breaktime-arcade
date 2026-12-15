@@ -170,8 +170,10 @@ def test_three_application_queries_without_deferred_model_reads():
         q["sql"] for q in queries.captured_queries if q["sql"].strip().startswith("SELECT")
     ]
     assert len(statements) == 3
-    assert "accounts_user" in statements[0] and "FOR UPDATE" in statements[0]
-    assert "gameplay_session" in statements[1] and "FOR UPDATE" in statements[1]
+    assert "accounts_user" in statements[0] and "FOR SHARE" in statements[0]
+    assert (
+        "gameplay_session" in statements[1] and "FOR UPDATE OF s FOR SHARE OF g,v" in statements[1]
+    )
     assert "gameplay_write_result" in statements[2]
     assert _submit(user, session) == response
 
@@ -196,3 +198,74 @@ def test_hidden_best_has_no_public_rank_on_non_improving_attempt(direction, wors
     improved = _submit(user, _run_for(game, user), better)
     assert improved["rank"] == 1 and improved["is_personal_best"]
     assert LeaderboardEntry.objects.get(user=user, is_public=True).value == better
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("same_user", [True, False])
+def test_distinct_runs_verify_concurrently_and_rank_consistently(monkeypatch, same_user):
+    from apps.gameplay.services import results
+
+    game = _game()
+    first = User.objects.create(login="first")
+    second = first if same_user else User.objects.create(login="second")
+    sessions = [_run_for(game, first), _run_for(game, second)]
+    verify = results.verify
+    barrier = Barrier(2, timeout=10)
+
+    def synchronize(*args, **kwargs):
+        barrier.wait()
+        return verify(*args, **kwargs)
+
+    def finish(i):
+        try:
+            return _submit((first, second)[i], sessions[i], value=10 + i)
+        finally:
+            connections.close_all()
+
+    monkeypatch.setattr(results, "verify", synchronize)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        replies = list(pool.map(finish, [0, 1]))
+    assert replies[1]["rank"] == 1
+    assert LeaderboardEntry.objects.get(user=second).value == 11
+    assert LeaderboardEntry.objects.count() == (1 if same_user else 2)
+    stats = GameDailyStats.objects.get(game=game)
+    assert (stats.sessions, stats.completions, stats.unique_sessions) == (
+        2,
+        2,
+        1 if same_user else 2,
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_retry_waiting_on_session_observes_previously_uncommitted_response():
+    import time
+    from queue import Queue
+
+    game = _game()
+    user = User.objects.create(login="waiter")
+    session = _run_for(game, user)
+    pid = Queue()
+
+    def retry():
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid()")
+                pid.put(cursor.fetchone()[0])
+            return _submit(user, session)
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with transaction.atomic(), connection.cursor() as cursor:
+            saved = _submit(user, session)
+            job = pool.submit(retry)
+            waiter = pid.get(timeout=10)
+            deadline = time.monotonic() + 10
+            while True:
+                cursor.execute("SELECT pg_backend_pid() = ANY(pg_blocking_pids(%s))", [waiter])
+                if cursor.fetchone()[0]:
+                    break
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
+        assert job.result(timeout=10) == saved
+    assert GameDailyStats.objects.get(game=game).sessions == 1
