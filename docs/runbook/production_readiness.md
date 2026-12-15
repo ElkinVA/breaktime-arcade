@@ -117,10 +117,14 @@ python3 infra/scripts/render_prod_nginx.py --check-domains skipster.games runtim
       candidate/draft/hidden/archived и чужой hash недоступны.
 - [ ] Internal header `X-Internal-Runtime-Gate` и forwarded headers не
       позволяют обойти gate; host привязан к `GAMES_DOMAIN`.
-- [ ] Runtime gate fail-closed при недоступности БД/Redis; свойство должен
-      подтвердить изолированный e2e-тест
-      `tests/e2e/test_production_runtime_gate_e2e.py` (в этом пакете он не
-      запускался, его выполняет CI/e2e-прогон).
+- [ ] Пройден изолированный тест
+      `tests/e2e/test_production_runtime_gate_e2e.py` на образе кандидата.
+      При остановке Redis Cache текущая игра загружается, предыдущая версия
+      возвращает 403. При остановке PostgreSQL или Gunicorn выдача прекращается.
+      Подробности в §8. Останавливать сервисы можно только в тестовом контуре.
+- [ ] До импорта проверены [жанры и языки стартовых пакетов](publish_version.md#first-import).
+      После публикации проверены главная, поиск и старт каждой игры в гостевом
+      браузере. Сохранены замеры первого и повторного запросов.
 - [ ] Production browser gate: `BROWSER_AUTOTEST_ENABLED=True`,
       `PUBLISH_REQUIRE_BROWSER_AUTOTEST=True`, browser service доступен, TLS
       проверяется, отчёт привязан к точному `runtime_hash` и свежий.
