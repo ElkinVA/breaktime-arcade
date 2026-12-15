@@ -42,7 +42,7 @@ def _manifest() -> dict[str, Any]:
 def test_manifest_declares_the_live_room_sdk() -> None:
     manifest = _manifest()
     assert manifest["id"] == "whos_undercover_live"
-    assert manifest["version"] == "1.0.0"
+    assert manifest["version"] == "1.0.1"
     assert manifest["sdkVersion"] == "^1.2"
     assert manifest["supportedLanguages"] == LANGUAGES
     assert manifest["defaultLanguage"] == "en"

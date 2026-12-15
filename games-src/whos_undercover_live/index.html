@@ -19,12 +19,20 @@
   <main id="live-app" class="app">
     <div class="live-topbar">
       <span id="live-language" class="pill" hidden></span>
-      <span id="live-connection" class="pill" data-state="offline">offline</span>
+      <span id="live-connection" class="pill" data-state="connecting">connecting</span>
       <button id="claim-host" class="btn btn-quiet" type="button" data-i18n="claim" hidden></button>
       <button id="leave-room" class="btn btn-quiet" type="button" hidden>Leave</button>
     </div>
 
-    <section id="entry-screen" class="screen live-entry">
+    <section id="restore-screen" class="screen">
+      <div class="panel">
+        <p class="eyebrow">Live Room</p>
+        <h2 id="restore-status" role="status">Connecting…</h2>
+        <button id="retry-restore" class="btn btn-primary" type="button" data-i18n="retry" hidden></button>
+      </div>
+    </section>
+
+    <section id="entry-screen" class="screen live-entry" hidden>
       <header class="screen-head">
         <p class="eyebrow">Live Room</p>
         <h1>Who's Undercover? <span>Live</span></h1>

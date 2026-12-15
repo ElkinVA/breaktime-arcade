@@ -386,3 +386,97 @@ def test_host_loss_requires_the_real_120_second_window(browser: Browser) -> None
     finally:
         for context in contexts:
             context.close()
+
+
+def test_live_retry_restores_same_room_and_failed_leave_keeps_membership(browser: Browser) -> None:
+    context, page, frame = _open_player(browser)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(error.name))
+    try:
+        page.set_viewport_size({"width": 360, "height": 740})
+        expect(frame.locator("#live-connection")).to_have_text("Not in a room")
+        frame.locator("#create-name").fill("Reconnect")
+        with page.expect_response(
+            lambda response: (
+                response.request.method == "PUT"
+                and response.url.endswith("/storage")
+                and "whos_undercover.live.room" in (response.request.post_data or "")
+                and response.ok
+            )
+        ):
+            frame.locator("#create-room").click()
+        _wait_for_frame(frame, "#lobby-screen")
+        code = frame.locator("#lobby-code").inner_text()
+        assert code
+
+        # Simulate loss of the response during re-entry, including the portal's retries.
+        room_state = re.compile(r"/api/v1/rooms/[a-f0-9-]+$")
+        page.route(room_state, lambda route: route.abort())
+        page.reload(wait_until="domcontentloaded")
+        _wait_for_frame(frame, "#retry-restore")
+        expect(frame.locator("#entry-screen")).to_be_hidden()
+        expect(frame.locator("#live-connection")).to_have_attribute("data-state", "offline")
+        page.unroute(room_state)
+        with page.expect_response(room_state) as restored:
+            frame.locator("#retry-restore").evaluate("(b) => { b.click(); b.click(); }")
+        assert restored.value.ok
+        _wait_for_frame(frame, "#lobby-screen")
+        expect(frame.locator("#lobby-code")).to_have_text(code)
+        expect(frame.locator("#lobby-players li")).to_have_count(1)
+        expect(frame.locator("#lobby-count")).to_have_text("1 player")
+
+        # An unconfirmed leave must not discard the room or the saved key.
+        leave = "**/api/v1/rooms/*/leave"
+        page.route(leave, lambda route: route.abort())
+        frame.locator("#leave-room").click()
+        expect(frame.locator("#live-error")).to_contain_text("Could not confirm")
+        expect(frame.locator("#lobby-screen")).to_be_visible()
+        page.unroute(leave)
+        page.reload(wait_until="domcontentloaded")
+        _wait_for_frame(frame, "#lobby-screen")
+        expect(frame.locator("#lobby-code")).to_have_text(code)
+        with page.expect_response(leave) as left:
+            frame.locator("#leave-room").click()
+        assert left.value.status == 204
+        _wait_for_frame(frame, "#entry-screen")
+        expect(frame.locator("#live-connection")).to_have_attribute("data-state", "idle")
+        assert not errors
+    finally:
+        context.close()
+
+
+def test_live_expired_room_clears_saved_key_and_resets_entry(browser: Browser) -> None:
+    context = _context(browser)
+    try:
+        page = context.new_page()
+        page.set_viewport_size({"width": 320, "height": 568})
+        storage = "**/api/v1/games/*/storage"
+        room_id = "a3f4ff6d-bb25-46f5-b7a1-552390ac68fe"
+        page.route(
+            storage,
+            lambda route: route.fulfill(
+                json={"data": {"whos_undercover.live.room": room_id}, "revision": 1}
+            ),
+            times=1,
+        )
+        page.route(
+            f"**/api/v1/rooms/{room_id}",
+            lambda route: route.fulfill(status=404, json={"code": "E_ROOM_NOT_FOUND"}),
+        )
+        with page.expect_response(
+            lambda response: (
+                response.url.endswith("/storage")
+                and response.request.method == "PUT"
+                and response.ok
+            )
+        ) as cleared:
+            page.goto(GAME_URL.replace("/en/", "/ru/"), wait_until="domcontentloaded")
+            frame = page.frame_locator("#game-frame")
+            _wait_for_frame(frame, "#entry-screen")
+            expect(frame.locator("#live-error")).to_have_text("Комната закрыта.")
+            expect(frame.locator("#live-connection")).to_have_text("Вне комнаты")
+            expect(frame.locator("#create-max option:checked")).to_have_text("8")
+            expect(frame.locator("#retry-restore")).to_be_hidden()
+        assert "whos_undercover.live.room" not in cleared.value.request.post_data_json
+    finally:
+        context.close()

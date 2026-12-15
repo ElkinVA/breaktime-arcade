@@ -30,6 +30,11 @@ top-bar Claim host control after the host has been silent for the configured
 120-second window. Role words, other players' roles and the vote choices
 never reach a player who is not entitled to them.
 
+If a saved room cannot be loaded, Retry checks the saved room again. A
+confirmed closed room returns the player to the entry screen. If leaving
+fails, the player can retry from the room. The client keeps the saved room
+until the server confirms the exit or reports that membership has ended.
+
 ## Package
 
 ```text
@@ -55,7 +60,7 @@ usage. Persistence of the current room id goes through `sdk.storage`.
 ## Build
 
 ```bash
-python3 pack.py --output dist/whos_undercover_live-1.0.0.zip
+python3 pack.py --output dist/whos_undercover_live-1.0.1.zip
 ```
 
 The ZIP is deterministic: sorted entries, fixed timestamps, normalized modes,

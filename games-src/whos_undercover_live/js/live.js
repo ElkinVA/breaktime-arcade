@@ -11,6 +11,12 @@ const ROOM_POLL_MS = 1200;
 
 const STRINGS = {
     en: {
+        connection_idle: "Not in a room",
+        restoring: "Checking for a saved room…",
+        restore_failed: "Could not connect. Check your connection and try again.",
+        retry: "Try again",
+        leave_failed: "Could not confirm that you left. Try leaving again.",
+        storage_failed: "Room data could not be saved. Reconnecting may fail.",
         connection_offline: "offline",
         connection_connecting: "connecting",
         connection_online: "live",
@@ -84,11 +90,18 @@ const STRINGS = {
         role_undercover: "Undercover",
         role_mr_white: "Mr. White",
         fallback_language: "English fallback",
-        players_count: "{count} players",
+        players_one: "{count} player",
+        players_other: "{count} players",
         copy_done: "Copied",
         copy_failed: "Copy failed",
     },
     ru: {
+        connection_idle: "Вне комнаты",
+        restoring: "Проверяем, есть ли сохранённая комната…",
+        restore_failed: "Не удалось подключиться. Проверьте связь и попробуйте снова.",
+        retry: "Повторить",
+        leave_failed: "Выход не подтверждён. Попробуйте выйти ещё раз.",
+        storage_failed: "Не удалось сохранить данные комнаты. Вернуться в игру может не получиться.",
         connection_offline: "нет связи",
         connection_connecting: "подключение",
         connection_online: "в эфире",
@@ -162,7 +175,9 @@ const STRINGS = {
         role_undercover: "Под прикрытием",
         role_mr_white: "Мистер Белый",
         fallback_language: "Английский fallback",
-        players_count: "{count} игроков",
+        players_one: "{count} игрок",
+        players_few: "{count} игрока",
+        players_many: "{count} игроков",
         copy_done: "Скопировано",
         copy_failed: "Не удалось скопировать",
     },
@@ -174,6 +189,7 @@ const state = {
     roomId: "",
     busy: false,
     polling: false,
+    pollEpoch: 0,
     lang: "en",
     phase: "",
     createRequestId: "",
@@ -198,7 +214,7 @@ function fillPlayerOptions() {
     for (let count = 4; count <= 12; count += 1) {
         const option = document.createElement("option");
         option.value = String(count);
-        option.textContent = t("players_count", { count });
+        option.textContent = String(count);
         select.append(option);
     }
     select.value = current;
@@ -283,6 +299,7 @@ function appendPlayerRow(list, player, extra = "") {
 }
 
 function renderEntry() {
+    setConnection("idle");
     showScreen("entry");
     $("leave-room").hidden = true;
     $("claim-host").hidden = true;
@@ -294,7 +311,9 @@ function renderLobby(snapshot) {
     const room = snapshot.room;
     const you = snapshot.you;
     $("lobby-code").textContent = room.code;
-    $("lobby-count").textContent = t("players_count", { count: snapshot.players.length });
+    const count = snapshot.players.length;
+    const form = new Intl.PluralRules(state.lang).select(count);
+    $("lobby-count").textContent = t(`players_${form}`, { count });
     const list = $("lobby-players");
     list.textContent = "";
     for (const player of snapshot.players) {
@@ -473,9 +492,7 @@ function render() {
         return;
     }
     if (["abandoned", "expired"].includes(snapshot.room.status)) {
-        state.snapshot = null;
-        void state.sdk?.storage.remove(STORAGE_KEY);
-        renderEntry();
+        forgetRoom();
         showError(t("closed"));
         return;
     }
@@ -503,24 +520,32 @@ function render() {
 function rememberRoom(snapshot) {
     state.roomId = snapshot.room.id;
     state.snapshot = snapshot;
-    void state.sdk?.storage.set(STORAGE_KEY, state.roomId);
+    void state.sdk.storage.set(STORAGE_KEY, state.roomId).catch(storageFailed);
     setConnection("online");
     render();
 }
 
+function storageFailed() {
+    showError(t("storage_failed"));
+}
+
 function forgetRoom() {
+    state.createRequestId = "";
     stopPolling();
     state.roomId = "";
     state.snapshot = null;
     state.phase = "";
-    void state.sdk?.storage.remove(STORAGE_KEY);
-    void state.sdk?.storage.remove(CREATE_INTENT_KEY);
-    setConnection("offline");
+    void state.sdk.storage.remove(STORAGE_KEY).catch(storageFailed);
+    void state.sdk.storage.remove(CREATE_INTENT_KEY).catch(storageFailed);
     renderEntry();
 }
 
 function roomErrorCode(error) {
     return error?.code || "E_INTERNAL";
+}
+
+function roomGone(error) {
+    return ["E_NOT_MEMBER", "E_ROOM_NOT_FOUND", "E_ROOM_CLOSED"].includes(roomErrorCode(error));
 }
 
 function handleRoomError(error) {
@@ -534,11 +559,7 @@ function handleRoomError(error) {
         }, 0);
         return;
     }
-    if (
-        code === "E_NOT_MEMBER" ||
-        code === "E_ROOM_NOT_FOUND" ||
-        code === "E_ROOM_CLOSED"
-    ) {
+    if (roomGone(error)) {
         forgetRoom();
         showError(t("closed"));
         return;
@@ -555,22 +576,29 @@ async function refresh() {
         return;
     }
     state.polling = true;
+    const epoch = state.pollEpoch;
     const roomId = state.roomId;
     setConnection("connecting");
     try {
         const snapshot = await state.sdk.room.state(roomId);
-        if (state.roomId !== roomId) {
+        if (
+            state.roomId !== roomId ||
+            state.pollEpoch !== epoch ||
+            snapshot.room.version < state.snapshot?.room.version
+        ) {
             return;
         }
         state.snapshot = snapshot;
         setConnection("online");
         render();
     } catch (error) {
-        if (state.roomId === roomId) {
+        if (state.roomId === roomId && state.pollEpoch === epoch) {
             handleRoomError(error);
         }
     } finally {
-        state.polling = false;
+        if (state.pollEpoch === epoch) {
+            state.polling = false;
+        }
     }
 }
 
@@ -632,7 +660,7 @@ async function command(name, payload = {}) {
 
 function resetCreateIntent() {
     state.createRequestId = "";
-    void state.sdk?.storage.remove(CREATE_INTENT_KEY);
+    void state.sdk.storage.remove(CREATE_INTENT_KEY).catch(storageFailed);
 }
 
 function createIntentPayload(settings) {
@@ -753,27 +781,35 @@ async function joinRoom() {
 }
 
 async function leaveRoom() {
-    if (!state.roomId) {
+    if (!state.roomId || state.busy) {
         return;
     }
-    const room = state.roomId;
+    state.busy = true;
+    $("leave-room").disabled = true;
+    clearError();
     stopPolling();
-    state.roomId = "";
-    state.snapshot = null;
-    state.phase = "";
-    state.createRequestId = "";
-    void state.sdk?.storage.remove(STORAGE_KEY);
-    void state.sdk?.storage.remove(CREATE_INTENT_KEY);
+    setConnection("connecting");
     try {
-        await state.sdk.room.leave(room);
-    } catch {
-        /* leaving is best-effort */
+        await state.sdk.room.leave(state.roomId);
+        forgetRoom();
+    } catch (error) {
+        if (roomGone(error)) {
+            forgetRoom();
+        } else {
+            setConnection("offline");
+            showError(t("leave_failed"));
+            startPolling();
+        }
+    } finally {
+        state.busy = false;
+        $("leave-room").disabled = false;
     }
-    setConnection("offline");
-    renderEntry();
 }
 
 function startPolling() {
+    if (!state.roomId) {
+        return;
+    }
     globalThis.clearInterval(startPolling.timer);
     startPolling.timer = globalThis.setInterval(() => {
         void refresh();
@@ -781,6 +817,8 @@ function startPolling() {
 }
 
 function stopPolling() {
+    state.pollEpoch += 1;
+    state.polling = false;
     globalThis.clearInterval(startPolling.timer);
     startPolling.timer = undefined;
 }
@@ -820,46 +858,53 @@ async function restoreCreateIntent() {
 }
 
 async function boot() {
-    if (!SDK || typeof SDK.init !== "function") {
-        showError("BA SDK is unavailable.");
+    if (state.busy || state.snapshot) {
         return;
     }
+    state.busy = true;
+    $("retry-restore").hidden = true;
+    setConnection("connecting");
+    $("restore-status").textContent = t("restoring");
     try {
-        state.sdk = await SDK.init({ timeoutMs: 5000 });
-        const language = String(state.sdk.context?.language || "en").slice(0, 2).toLowerCase();
-        state.lang = ["en", "ru"].includes(language) ? language : "en";
-        applyLanguage();
-        if (state.lang !== language) {
-            $("live-language").hidden = false;
-            $("live-language").textContent = t("fallback_language");
+        if (!state.sdk) {
+            state.sdk = await SDK.init({ timeoutMs: 5000 });
+            const language = String(state.sdk.context?.language || "en").slice(0, 2).toLowerCase();
+            state.lang = ["en", "ru"].includes(language) ? language : "en";
+            applyLanguage();
+            if (state.lang !== language) {
+                $("live-language").hidden = false;
+                $("live-language").textContent = t("fallback_language");
+            }
+            $("restore-status").textContent = t("restoring");
         }
         const stored = await state.sdk.storage.get(STORAGE_KEY);
-        if (stored) {
-            state.roomId = String(stored);
-            setConnection("connecting");
-            try {
-                state.snapshot = await state.sdk.room.state(stored);
-                setConnection("online");
-                render();
-                startPolling();
-            } catch (error) {
-                if (["E_NOT_MEMBER", "E_ROOM_NOT_FOUND", "E_ROOM_CLOSED"].includes(roomErrorCode(error))) {
-                    forgetRoom();
-                } else {
-                    showError(error?.message || t("error"));
-                    renderEntry();
-                }
-            }
-        } else {
+        if (!stored) {
             await restoreCreateIntent();
             renderEntry();
+            return;
         }
+        const snapshot = await state.sdk.room.state(stored);
+        state.roomId = String(stored);
+        state.snapshot = snapshot;
+        setConnection("online");
+        render();
+        startPolling();
     } catch (error) {
-        showError(error?.message || "Could not start the game.");
+        if (state.sdk && roomGone(error)) {
+            forgetRoom();
+            showError(t("closed"));
+        } else {
+            setConnection("offline");
+            $("restore-status").textContent = t("restore_failed");
+            $("retry-restore").hidden = false;
+        }
+    } finally {
+        state.busy = false;
     }
 }
 
 function wire() {
+    $("retry-restore").addEventListener("click", () => void boot());
     $("create-warning").hidden = true;
     $("create-name").addEventListener("input", resetCreateIntent);
     $("create-max").addEventListener("change", () => {
