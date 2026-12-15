@@ -44,6 +44,14 @@ services:
     env_file: [.env.staging]
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.staging
+    healthcheck:
+      # Staging redirects plain HTTP. A redirect must not count as a healthy worker.
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS -o /dev/null -w '%{http_code}' -H 'X-Forwarded-Proto: https'
+          http://127.0.0.1:8000/healthz | grep -qx 200
+      start_period: 60s
     # порт 8000 не публикуется (доступ только через nginx)
 
   worker:

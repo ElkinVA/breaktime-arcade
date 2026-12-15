@@ -32,6 +32,7 @@ http {
     map $uri $ba_log_uri {
         default $uri;
         ~*/auth/ "[redacted]";
+        ~*/(candidate|draft)-runtime/ "[redacted]";
     }
     log_format ba_json escape=json '{"time":"$time_iso8601","request_id":"$request_id",'
         '"host":"$host","method":"$request_method","uri":"$ba_log_uri","status":$status,'

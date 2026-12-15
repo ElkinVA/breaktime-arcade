@@ -74,6 +74,35 @@ services=json.load(sys.stdin)["services"]
 assert all(not service.get("ports") for service in services.values())
 '
 stack up -d --no-build --wait --wait-timeout 300 web zip-worker nginx autotest-gateway browser-autotest
+# Use loopback in nginx's namespace so the probe also exercises the IP allowlist.
+docker run --rm -i --network "container:$(stack ps -q nginx)" \
+    -v "$work/certs/staging.test.pem:/test.pem:ro" --entrypoint python "ba/app:$IMAGE_TAG" - <<'PY'
+import http.client
+import socket
+import ssl
+
+context = ssl.create_default_context(cafile="/test.pem")
+def fetch(host, path):
+    c = http.client.HTTPSConnection(host, 8443, context=context, timeout=5)
+    c._create_connection = lambda addr, *args: socket.create_connection(("127.0.0.1", addr[1]), 5)
+    c.request("GET", path)
+    response = c.getresponse()
+    response.read()
+    c.close()
+    return response.status
+
+assert fetch("staging.test", "/en/") == 401
+for host in ("staging.test", "preview.games.staging.test", "neon-snake.games.staging.test"):
+    for prefix in ("draft-runtime", "candidate-runtime/00000000-0000-4000-8000-000000000000"):
+        assert fetch(host, f"/{prefix}/DRILL_TICKET_42/index.html") == 404
+print("Portal protected and six external preview requests denied")
+PY
+stack logs --no-log-prefix nginx | python3 -c '
+import sys
+logs = sys.stdin.read()
+assert logs.count("\"status\":404") >= 6, "missing nginx access records"
+assert "DRILL_TICKET_42" not in logs, "preview ticket in nginx logs"
+'
 stack exec -T web python manage.py shell -c "$(cat <<'PY'
 import hashlib
 from copy import deepcopy
