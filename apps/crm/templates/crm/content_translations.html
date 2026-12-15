@@ -6,7 +6,7 @@
 <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
     <div>
         <h1 class="text-3xl font-display font-bold">Переводы интерфейса</h1>
-        <p class="text-sm text-muted mt-1">Значения рендерятся как текст; HTML и сломанные плейсхолдеры отклоняются.</p>
+        <p class="text-sm text-muted mt-1">Переводы выводятся как текст. Сохраните имена переменных в фигурных скобках.</p>
     </div>
     <a href="{% url 'crm:content_translation_new' %}"
        class="px-4 py-2 rounded bg-accent text-bg font-semibold"
@@ -27,6 +27,7 @@
         <span class="block text-muted mb-1">Статус</span>
         <select name="status" class="bg-bg border border-text/20 rounded px-3 py-2">
             <option value="">Все</option>
+            <option value="missing" {% if missing %}selected{% endif %}>Нет перевода</option>
             {% for value, label in statuses %}
                 <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
@@ -38,6 +39,25 @@
     </label>
     <button type="submit" class="px-4 py-2 rounded border border-text/20">Фильтровать</button>
 </form>
+
+<div class="flex flex-wrap items-center gap-4 mb-4">
+    {% if coverage %}<span data-testid="translation-coverage">Опубликовано для {{ filters.language }} — {{ coverage.published }} из {{ coverage.total }} ({{ coverage.percent }}%)</span>{% endif %}
+    <span>Найдено строк — {{ page_obj.paginator.count }}</span>
+    <a class="text-accent" href="?{{ pagination_query }}&amp;export=json">Скачать выборку JSON</a>
+    <a class="text-accent" href="?{{ pagination_query }}&amp;export=csv">Скачать выборку CSV</a>
+</div>
+{% if missing %}
+    <p class="mb-4">{% if coverage %}Показаны английские оригиналы без перевода на {{ filters.language }}. Скачайте файл, замените оригиналы переводами и загрузите черновики.{% else %}Выберите язык перевода, отличный от английского.{% endif %}</p>
+{% endif %}
+<details class="mb-6">
+    <summary class="cursor-pointer">Импорт черновиков</summary>
+    <p class="text-sm text-muted mt-2" id="import-help">Используйте поля выгрузки CSV или JSON и код языка перевода. Для каждой строки нужен опубликованный английский оригинал и статус draft. Отметьте машинный перевод в is_machine_translated. Файл UTF-8 до 2 МиБ и 1000 строк. Если ключ уже есть или строка содержит ошибку, весь импорт отменится.</p>
+    <form method="post" enctype="multipart/form-data" class="flex flex-wrap items-center gap-4 mt-2">
+        {% csrf_token %}
+        <label>Файл переводов <input type="file" required name="translations" accept=".json,.csv" aria-describedby="import-help"></label>
+        <button type="submit" class="px-4 py-2 rounded border border-text/20">Добавить черновики</button>
+    </form>
+</details>
 
 <div class="overflow-x-auto">
     <table class="w-full text-sm" data-testid="crm-translations-table">
@@ -55,10 +75,10 @@
                 <tr class="border-b border-text/5" data-testid="crm-translation-row">
                     <td class="py-2 pr-3" data-testid="crm-translation-language">{{ entry.language.code }}</td>
                     <td class="py-2 pr-3 font-mono">{{ entry.namespace }}.{{ entry.key }}</td>
-                    <td class="py-2 pr-3" data-testid="crm-translation-status">{{ entry.get_status_display }}</td>
+                    <td class="py-2 pr-3" data-testid="crm-translation-status">{{ entry.get_status_display }}{% if entry.is_machine_translated %} · Машинный перевод{% endif %}</td>
                     <td class="py-2 pr-3" data-testid="crm-translation-value">{{ entry.value }}</td>
                     <td class="py-2 text-right">
-                        <a href="{% url 'crm:content_translation' entry.id %}" class="text-accent">Изменить</a>
+                        {% if not missing %}<a href="{% url 'crm:content_translation' entry.id %}" class="text-accent">Изменить</a>{% endif %}
                     </td>
                 </tr>
             {% empty %}
@@ -69,4 +89,5 @@
         </tbody>
     </table>
 </div>
+{% include "components/pagination.html" %}
 {% endblock %}

@@ -23,7 +23,7 @@ from django.contrib.auth import logout as auth_logout
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import DatabaseError, IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.http import (
     FileResponse,
     Http404,
@@ -136,6 +136,12 @@ from apps.crm.services.taxonomy import (
     delete_tag,
     update_genre,
     update_tag,
+)
+from apps.crm.services.translation_files import (
+    TranslationFileError,
+    export_entries,
+    import_drafts,
+    read_rows,
 )
 from apps.crm.services.users import (
     MIN_SEARCH_LENGTH,
@@ -1585,9 +1591,41 @@ def _translation_form_initial(entry: TranslationEntry | None) -> dict[str, objec
 
 
 @role_required(CONTENT_MANAGE)
-@require_GET
-def content_translations(request: HttpRequest) -> TemplateResponse:
-    """Filterable list of localization entries."""
+@require_http_methods(["GET", "POST"])
+def content_translations(request: HttpRequest) -> HttpResponse:
+    """Import new drafts or list and export the current selection."""
+    if request.method == "POST":
+        refused = _content_write_guard(request)
+        if refused is not None:
+            return refused
+        upload = request.FILES.get("translations")
+        if upload is None:
+            messages.error(request, "Выберите файл переводов.")
+            return redirect("crm:content_translations")
+        actor = _staff_user(request)
+        if actor is None:
+            return HttpResponse(status=403)
+        try:
+            rows = read_rows(upload)
+            with transaction.atomic():
+                count = import_drafts(rows, actor)
+                record_audit(
+                    actor=actor,
+                    action=AdminAuditLog.ACTION_TRANSLATION_DRAFTS_IMPORTED,
+                    object_type="translation_batch",
+                    object_id=uuid4(),
+                    after={"count": count, "languages": sorted({row["language"] for row in rows})},
+                    ip=request.META.get("REMOTE_ADDR"),
+                )
+        except TranslationFileError as exc:
+            messages.error(request, str(exc))
+        except IntegrityError:
+            messages.error(request, "Импорт отменён. Проверьте, нет ли уже таких переводов.")
+        else:
+            messages.success(request, f"Добавлено черновиков — {count}.")
+            return redirect(reverse("crm:content_translations") + "?status=draft")
+        return redirect("crm:content_translations")
+
     language_code = str(request.GET.get("language") or "").strip()
     status = str(request.GET.get("status") or "").strip()
     query = str(request.GET.get("q") or "").strip()
@@ -1595,21 +1633,62 @@ def content_translations(request: HttpRequest) -> TemplateResponse:
     entries = TranslationEntry.objects.select_related("language").order_by(
         "language__sort_order", "namespace", "key"
     )
-    if language_code:
-        entries = entries.filter(language__code=language_code)
-    if status in {choice for choice, _label in TranslationEntry.STATUS_CHOICES}:
-        entries = entries.filter(status=status)
+    languages = _active_languages()
+    missing = status == "missing"
+    coverage = None
+    if (
+        language_code
+        and language_code != "en"
+        and any(lang.code == language_code for lang in languages)
+    ):
+        sources = entries.filter(language__code="en", status=TranslationEntry.STATUS_PUBLISHED)
+        matching = TranslationEntry.objects.filter(
+            language__code=language_code, namespace=OuterRef("namespace"), key=OuterRef("key")
+        )
+        total = sources.count()
+        published = sources.filter(
+            Exists(matching.filter(status=TranslationEntry.STATUS_PUBLISHED).exclude(value=""))
+        ).count()
+        coverage = {
+            "total": total,
+            "published": published,
+            "percent": published * 100 // total if total else 0,
+        }
+        if missing:
+            entries = sources.exclude(Exists(matching))
+    if missing and coverage is None:
+        entries = entries.none()
+    if not missing:
+        if language_code:
+            entries = entries.filter(language__code=language_code)
+        if status in {choice for choice, _label in TranslationEntry.STATUS_CHOICES}:
+            entries = entries.filter(status=status)
     if query:
         entries = entries.filter(
             Q(namespace__icontains=query) | Q(key__icontains=query) | Q(value__icontains=query)
         )
+    fmt = request.GET.get("export")
+    if fmt in ("csv", "json"):
+        response = HttpResponse(
+            export_entries(entries, fmt, target=language_code if missing else None),
+            content_type="application/json" if fmt == "json" else "text/csv; charset=utf-8",
+        )
+        response["Content-Disposition"] = f'attachment; filename="translations.{fmt}"'
+        response["Cache-Control"] = "private, no-store"
+        return response
+    page = Paginator(entries, 100).get_page(request.GET.get("page"))
+    params = urlencode({"language": language_code, "status": status, "q": query})
     return TemplateResponse(
         request,
         "crm/content_translations.html",
         {
             "title": "Переводы · CRM",
-            "entries": entries[:200],
-            "languages": _active_languages(),
+            "entries": page,
+            "page_obj": page,
+            "pagination_query": params,
+            "coverage": coverage,
+            "missing": missing,
+            "languages": languages,
             "statuses": TranslationEntry.STATUS_CHOICES,
             "filters": {
                 "language": language_code,

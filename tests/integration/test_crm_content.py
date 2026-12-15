@@ -299,3 +299,132 @@ def test_content_and_analytics_role_boundaries() -> None:
     response = anonymous.get(reverse("crm:content_translations"))
     assert response.status_code == 302
     assert response.url == reverse("crm:login")
+
+
+def _draft(key="welcome", value="Hallo {name}"):
+    return {
+        "namespace": "batch",
+        "key": key,
+        "language": "de",
+        "value": value,
+        "is_machine_translated": True,
+        "status": "draft",
+    }
+
+
+def _upload(client, rows):
+    import json
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    upload = SimpleUploadedFile("drafts.json", json.dumps(rows).encode())
+    return client.post(reverse("crm:content_translations"), {"translations": upload})
+
+
+@pytest.mark.django_db
+def test_draft_import_requires_elevation_and_is_atomic():
+    from apps.crm.models import AdminAuditLog
+
+    editor = _staff("batch_editor", StaffRole.EDITOR)
+    client = _client(editor)
+    _source("batch", "welcome", "Welcome {name}")
+    _source("batch", "farewell", "Bye {name}")
+    drafts = TranslationEntry.objects.filter(namespace="batch", language__code="de")
+    events = AdminAuditLog.objects.filter(action=AdminAuditLog.ACTION_TRANSLATION_DRAFTS_IMPORTED)
+    assert _upload(client, [_draft()]).url.startswith(reverse("crm:step_up"))
+    assert not drafts.exists()
+    _elevate(client)
+    for invalid in [
+        _draft(),
+        _draft("farewell", "Bye {other}"),
+        _draft("farewell", "<b>{name}</b>"),
+        _draft("missing"),
+        {**_draft("farewell"), "language": "en"},
+        {**_draft("farewell"), "status": "published"},
+        {**_draft("farewell"), "is_machine_translated": "false"},
+    ]:
+        assert _upload(client, [_draft(), invalid]).url == reverse("crm:content_translations")
+        assert not drafts.exists()
+        assert not events.exists()
+    assert _upload(client, [_draft()]).url.endswith("?status=draft")
+    entry = drafts.get()
+    assert entry.status == "draft" and entry.updated_by == editor and entry.is_machine_translated
+    assert events.get().after_data == {"count": 1, "languages": ["de"]}
+    assert "batch" not in get_dictionary(entry.language)
+    _upload(client, [_draft("farewell"), _draft(value="Hi {name}")])
+    assert drafts.get().value == "Hallo {name}"
+    assert events.count() == 1
+
+
+@pytest.mark.django_db
+def test_translation_download_uses_all_filtered_pages_and_escapes_csv():
+    import json
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.crm.services.translation_files import read_rows
+
+    editor = _staff("file_editor", StaffRole.EDITOR)
+    client = _client(editor)
+    en = Language.objects.get(code="en")
+    TranslationEntry.objects.bulk_create(
+        [
+            TranslationEntry(namespace="many", key=f"string{i:03}", language=en, value="=1+2")
+            for i in range(205)
+        ]
+    )
+    params = {"q": "many", "language": "en", "status": "draft", "page": 3}
+    path = reverse("crm:content_translations")
+    page = client.get(path, params)
+    assert page.status_code == 200
+    assert b"many.string204" in page.content and b"many.string000" not in page.content
+    assert b"status=draft" in page.content
+    data = client.get(path, {**params, "export": "json"})
+    assert data["Cache-Control"] == "private, no-store"
+    rows = json.loads(data.content)
+    assert len(rows) == 205
+    assert rows[0]["value"] == "=1+2"
+    csv = client.get(path, {**params, "export": "csv"})
+    assert b'"\'=1+2"' in csv.content
+    assert read_rows(SimpleUploadedFile("list.csv", csv.content)) == rows
+    assert Client().get(path, {**params, "export": "json"}).status_code != 200
+
+
+@pytest.mark.django_db
+def test_csv_import_keeps_existing_published_translations_and_handles_quotes():
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    _source("batch", "welcome", "Welcome {name}")
+    client = _client(_staff("csv_editor", StaffRole.EDITOR))
+    _elevate(client)
+    path = reverse("crm:content_translations")
+    header = "namespace,key,language,value,status,is_machine_translated\r\n"
+    text = 'batch,welcome,de,"Hallo, {name}!",draft,false\r\n'
+    for contents in (header + text + "batch,welcome,en,Hello,draft,false", header + text + text):
+        assert (
+            client.post(path, {"translations": SimpleUploadedFile("a.csv", contents.encode())}).url
+            == path
+        )
+        assert not TranslationEntry.objects.filter(namespace="batch", language__code="de").exists()
+    upload = SimpleUploadedFile("a.csv", (header + text).encode("utf-8-sig"))
+    assert client.post(path, {"translations": upload}).url.endswith("?status=draft")
+    entry = TranslationEntry.objects.get(namespace="batch", language__code="de")
+    assert entry.value == "Hallo, {name}!" and not entry.is_machine_translated
+
+
+@pytest.mark.django_db
+def test_missing_export_only_targets_absent_keys_and_drafts_do_not_count_as_published():
+    _source("batch", "welcome", "Welcome {name}")
+    _source("batch", "farewell", "Farewell {name}")
+    client = _client(_staff("absent_editor", StaffRole.EDITOR))
+    _elevate(client)
+    path = reverse("crm:content_translations")
+    params = {"language": "de", "status": "missing", "q": "batch"}
+    before = client.get(path, params).context["coverage"]
+    assert _upload(client, [_draft()]).url.endswith("?status=draft")
+    page = client.get(path, params)
+    assert page.context["coverage"] == before
+    assert b"batch.farewell" in page.content and b"batch.welcome" not in page.content
+    rows = client.get(path, {**params, "export": "json"}).json()
+    assert rows == [{**_draft("farewell", "Farewell {name}"), "is_machine_translated": False}]
+    assert not client.get(path, {**params, "language": "en", "export": "json"}).json()

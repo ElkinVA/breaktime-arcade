@@ -37,6 +37,7 @@ class AdminAuditLog(models.Model):
     ACTION_COMPLAINT_RESOLVED = "complaint.resolved"
     ACTION_COMPLAINT_REJECTED = "complaint.rejected"
     ACTION_TRANSLATION_PUBLISHED = "content.translation_published"
+    ACTION_TRANSLATION_DRAFTS_IMPORTED = "content.translation_drafts_imported"
     ACTION_PAGE_PUBLISHED = "content.page_published"
     ACTION_LEGAL_VERSION_PUBLISHED = "content.legal_version_published"
     ACTION_USER_BLOCKED = "user.blocked"
@@ -84,6 +85,7 @@ class AdminAuditLog(models.Model):
         (ACTION_COMPLAINT_RESOLVED, "Решение по жалобе"),
         (ACTION_COMPLAINT_REJECTED, "Отклонение жалобы"),
         (ACTION_TRANSLATION_PUBLISHED, "Публикация перевода"),
+        (ACTION_TRANSLATION_DRAFTS_IMPORTED, "Импорт черновиков перевода"),
         (ACTION_PAGE_PUBLISHED, "Публикация контентной страницы"),
         (ACTION_LEGAL_VERSION_PUBLISHED, "Публикация версии юридического документа"),
         (ACTION_USER_BLOCKED, "Блокировка аккаунта"),
