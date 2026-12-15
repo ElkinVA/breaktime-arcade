@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, integration/BA-LAUNCH-INTEGRATION-BASELINE-001, feat/BA-LAUNCH-LEGAL-CRM-001, feat/BA-GAME-SCHEDULE-001, feat/BA-LAUNCH-MONITORING-001, feat/BA-LAUNCH-DOMAINS-001, integration/BA-LAUNCH-ACCOUNTS-001, feat/BA-LAUNCH-MOBILE-001, feat/BA-LAUNCH-PLAY-001, feat/BA-LAUNCH-PLAYER-001, feat/BA-BACKUP-PREFLIGHT-001, feat/BA-LIVE-RECOVERY-001, feat/BA-GUEST-JOURNEY-001, feat/BA-PLAYER-RECORDS-001, feat/BA-LIVE-REJOIN-002, feat/BA-CATALOG-RECOVERY-001, feat/BA-PLAYER-RETURN-001, feat/BA-OWNER-SCHEDULE-002, feat/BA-PROFILE-PREFERENCES-001]
+    branches: [main, integration/BA-LAUNCH-INTEGRATION-BASELINE-001, feat/BA-LAUNCH-LEGAL-CRM-001, feat/BA-GAME-SCHEDULE-001, feat/BA-LAUNCH-MONITORING-001, feat/BA-LAUNCH-DOMAINS-001, integration/BA-LAUNCH-ACCOUNTS-001, feat/BA-LAUNCH-MOBILE-001, feat/BA-LAUNCH-PLAY-001, feat/BA-LAUNCH-PLAYER-001, feat/BA-BACKUP-PREFLIGHT-001, feat/BA-LIVE-RECOVERY-001, feat/BA-GUEST-JOURNEY-001, feat/BA-PLAYER-RECORDS-001, feat/BA-LIVE-REJOIN-002, feat/BA-CATALOG-RECOVERY-001, feat/BA-PLAYER-RETURN-001, feat/BA-OWNER-SCHEDULE-002, feat/BA-PROFILE-PREFERENCES-001, feat/BA-RELEASE-PREFLIGHT-002]
   pull_request:
 
 jobs:
@@ -188,3 +188,16 @@ jobs:
           python-version: "3.14"
       - run: uv lock --check
       - run: docker build --build-arg UV_VERSION=$(uv --version | awk '{print $2}') -t ba/app:ci .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Compare portal CSS with the release image
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:css
+          docker run --rm --network none --entrypoint cat ba/app:ci /app/static/dist/app.css > /tmp/image.css
+          cmp static/dist/app.css /tmp/image.css
+      - name: Verify local publication alert and recovery email
+        timeout-minutes: 6
+        run: bash infra/monitoring/drill/run.sh

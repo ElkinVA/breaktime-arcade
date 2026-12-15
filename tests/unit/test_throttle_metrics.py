@@ -465,3 +465,20 @@ def test_metrics_import_before_gunicorn_start(tmp_path: Path) -> None:
         check=True,
     )
     assert not directory.exists()
+
+
+def test_delivery_drill_keeps_synthetic_mail_isolated() -> None:
+    directory = ROOT / "infra/monitoring/drill"
+    stack = yaml.safe_load((directory / "compose.yml").read_text())
+    assert stack["networks"] == {"default": {"internal": True}}
+    for service in stack["services"].values():
+        assert not ({"ports", "network_mode", "networks", "env_file"} & service.keys())
+        assert "@sha256:" in service["image"]
+    assert (
+        "../alerts.yml:/etc/prometheus/alerts.yml:ro" in stack["services"]["prometheus"]["volumes"]
+    )
+    router = yaml.safe_load((directory / "alertmanager.yml").read_text())
+    assert router["global"]["smtp_smarthost"] == "mail:1025"
+    (email,) = router["receivers"][0]["email_configs"]
+    assert email["to"] == "operator@example.invalid"
+    assert email["send_resolved"] is True

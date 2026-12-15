@@ -1,0 +1,18 @@
+# Disposable internal network only. No production credentials or destinations.
+global:
+  smtp_smarthost: mail:1025
+  smtp_from: alerts@example.invalid
+  smtp_require_tls: false
+route:
+  receiver: capture
+  group_by: [alertname]
+  group_wait: 1s
+  group_interval: 2s
+  repeat_interval: 1h
+receivers:
+  - name: capture
+    email_configs:
+      - to: operator@example.invalid
+        send_resolved: true
+        headers:
+          Subject: '{{ .Status }} {{ .GroupLabels.alertname }}'

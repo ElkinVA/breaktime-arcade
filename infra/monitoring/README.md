@@ -73,3 +73,20 @@ The thresholds are temporary technical defaults, not owner-approved SLOs.
 `MONITORING_SUBNET` (default `172.30.254.0/28`) must not collide with an
 existing Docker bridge or host route; a collision fails Compose loudly, so
 override it explicitly on hosts with many networks.
+
+## Rehearse email delivery locally
+
+Run `bash infra/monitoring/drill/run.sh` with Docker Compose and Python 3.
+CI also runs this check in the image job. The script starts an isolated
+Compose project with no host ports on an internal network. A fixture serves
+a synthetic publication failure count, then clears it. Prometheus evaluates
+the repository's actual `BreaktimePublicationFailed` rule at a shorter
+interval. Alertmanager sends both the firing and resolved notifications to
+Mailpit. The check requires both subjects and the test recipient, then
+removes the temporary project and volumes.
+
+The fixture uses a local capture mailbox and a reserved invalid address.
+Keep the drill configuration separate from the monitoring overlay. Before
+launch, verify delivery and recovery through the selected external channel
+with the designated operator. This drill covers neither production SMTP
+authentication and TLS nor receipt by a person.
