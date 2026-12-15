@@ -670,3 +670,29 @@ def test_restore_wrapper_is_nonempty_and_executable() -> None:
     assert "manage.py restore_backup" in text
     assert "--passphrase" not in text
     assert "$BACKUP_PASSPHRASE" not in text
+
+
+@pytest.mark.django_db(transaction=True)
+def test_restore_unlock_failure_discards_session() -> None:
+    from apps.crm.services.backup import _with_restore_lock
+
+    run = BackupRun.objects.create(
+        type=BackupRun.TYPE_RESTORE_CHECK, status=BackupRun.STATUS_RUNNING
+    )
+
+    def interrupt_unlock(execute, sql, params, many, context):
+        if "pg_advisory_unlock" in sql:
+            raise TimeoutError
+        return execute(sql, params, many, context)
+
+    with connection.execute_wrapper(interrupt_unlock):
+        assert _with_restore_lock(run, lambda: run) is run
+    other = connection.copy()
+    try:
+        with other.cursor() as cursor:
+            cursor.execute(
+                "SELECT pg_try_advisory_xact_lock(%s)", [RESTORE_CHECK_ADVISORY_LOCK_KEY]
+            )
+            assert cursor.fetchone() == (True,)
+    finally:
+        other.close()

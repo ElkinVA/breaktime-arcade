@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.mail import send_mail
+from django.db import transaction
 from django.http import HttpRequest
 from django.urls import reverse
 from django.utils import timezone
@@ -20,20 +21,34 @@ from apps.accounts.services.tokens import (
 
 
 def send_verification_email(user: User, request: HttpRequest) -> None:
-    email = EmailAddress.objects.filter(user=user).first()
-    if email is None or email.verified_at is not None:
-        return
-    invalidate_tokens(user, AccountToken.PURPOSE_EMAIL_VERIFY)
-    raw = issue_token(
-        user,
-        AccountToken.PURPOSE_EMAIL_VERIFY,
-        ttl_seconds=settings.EMAIL_VERIFICATION_TIMEOUT,
-        email=email.email,
-    )
+    purpose = AccountToken.PURPOSE_EMAIL_VERIFY
+    with transaction.atomic():
+        User.objects.select_for_update().get(pk=user.pk)
+        email = EmailAddress.objects.filter(user=user).first()
+        if email is None or email.verified_at is not None:
+            return
+        active = AccountToken.objects.filter(user=user, purpose=purpose, used_at__isnull=True)
+        previous = list(active.values_list("pk", flat=True))
+        raw = issue_token(
+            user, purpose, ttl_seconds=settings.EMAIL_VERIFICATION_TIMEOUT, email=email.email
+        )
+
+    # SMTP must not hold a database lock. Retire only tokens that predate this
+    # attempt, and only after the backend accepts the replacement.
+    try:
+        _deliver_verification(email.email, raw, request)
+    except Exception:
+        with transaction.atomic():
+            consume_token(raw, purpose)
+        raise
+    active.filter(pk__in=previous).update(used_at=timezone.now())
+
+
+def _deliver_verification(recipient: str, raw: str, request: HttpRequest) -> None:
     path = reverse("accounts:verify_email", args=[raw])
     # Mail links must always lead to the configured portal, including behind a proxy.
     url = settings.PORTAL_ORIGIN.rstrip("/") + path
-    send_mail(
+    sent = send_mail(
         subject="Подтверждение почты Breaktime Arcade"
         if getattr(request, "LANGUAGE_CODE", "en") == "ru"
         else "Confirm your Breaktime Arcade email",
@@ -41,9 +56,11 @@ def send_verification_email(user: User, request: HttpRequest) -> None:
         if getattr(request, "LANGUAGE_CODE", "en") == "ru"
         else f"Confirm your email: {url}",
         from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[email.email],
+        recipient_list=[recipient],
         fail_silently=False,
     )
+    if sent != 1:
+        raise RuntimeError("Mail backend did not accept the message")
 
 
 def verify_email_token(raw: str) -> EmailAddress | None:
@@ -104,7 +121,7 @@ def send_password_reset_email(delivery: PasswordResetDelivery, request: HttpRequ
     path = reverse("accounts:password_reset_confirm", args=[delivery.raw_token])
     # Mail links must always lead to the configured portal, including behind a proxy.
     url = settings.PORTAL_ORIGIN.rstrip("/") + path
-    send_mail(
+    sent = send_mail(
         subject="Восстановление пароля Breaktime Arcade"
         if getattr(request, "LANGUAGE_CODE", "en") == "ru"
         else "Reset your Breaktime Arcade password",
@@ -115,6 +132,8 @@ def send_password_reset_email(delivery: PasswordResetDelivery, request: HttpRequ
         recipient_list=[delivery.recipient],
         fail_silently=False,
     )
+    if sent != 1:
+        raise RuntimeError("Mail backend did not accept the message")
 
 
 def send_2fa_change_notice(user: User, *, enabled: bool) -> None:

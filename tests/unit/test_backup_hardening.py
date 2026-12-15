@@ -1204,3 +1204,56 @@ def test_restore_truncated_archive_is_rejected_before_database_work(
     assert run.status == BackupRun.STATUS_FAILED
     assert "Архив" in run.error_message
     assert str(full.id) == run.meta.get("backup_run_id")
+
+
+@pytest.mark.parametrize("timeout", [True, False])
+def test_download_does_not_remove_concurrent_file(tmp_path: Path, timeout: bool) -> None:
+    destination = tmp_path / "backup"
+
+    class ConcurrentClient:
+        def get_object(self, **kwargs):
+            destination.write_bytes(b"other writer")
+            if timeout:
+                raise TimeoutError
+            return {"Body": io.BytesIO(b"remote")}
+
+    target = S3BackupTarget("s3://bucket/prefix", client=ConcurrentClient())
+    with pytest.raises(BackupRemoteError):
+        target.download(
+            "artifact", destination, expected_sha256=hashlib.sha256(b"remote").hexdigest()
+        )
+    assert destination.read_bytes() == b"other writer"
+    assert list(tmp_path.iterdir()) == [destination]
+
+
+def test_download_requires_independent_digest(tmp_path: Path) -> None:
+    class NoChecksum:
+        def get_object(self, **kwargs):
+            return {"Body": io.BytesIO(b"remote")}
+
+    target = S3BackupTarget("s3://bucket/prefix", client=NoChecksum())
+    with pytest.raises(BackupRemoteError, match="SHA-256"):
+        target.download("artifact", tmp_path / "backup")
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.django_db(transaction=True)
+def test_rotation_skips_files_during_restore_before_source_selected(tmp_path: Path) -> None:
+    from apps.crm.services.backup import RESTORE_CHECK_ADVISORY_LOCK_KEY
+
+    path = tmp_path / "ba-source.dump"
+    path.write_bytes(b"dump")
+    os.utime(path, (1, 1))
+    other = connection.copy()
+    try:
+        with other.cursor() as cursor, override_settings(BACKUP_MIN_LOCAL_BACKUPS=0):
+            cursor.execute("SELECT pg_advisory_lock(%s)", [RESTORE_CHECK_ADVISORY_LOCK_KEY])
+            try:
+                _rotate(tmp_path, retention_days=1)
+                assert path.exists()
+            finally:
+                cursor.execute("SELECT pg_advisory_unlock(%s)", [RESTORE_CHECK_ADVISORY_LOCK_KEY])
+            _rotate(tmp_path, retention_days=1)
+            assert not path.exists()
+    finally:
+        other.close()

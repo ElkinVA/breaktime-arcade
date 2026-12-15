@@ -694,13 +694,16 @@ def test_account_links_use_portal_and_are_not_cached() -> None:
 
 @pytest.mark.django_db
 @override_settings(CACHES=LOCMEM_CACHES)
-def test_smtp_timeout_keeps_account_and_neutral_response(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize("timeout", [True, False])
+def test_smtp_failure_keeps_account_and_neutral_response(
+    timeout: bool, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     monkeypatch.setattr(logging.getLogger("apps"), "propagate", True)
 
-    def unavailable(**kwargs: object) -> None:
-        raise TimeoutError("private SMTP response")
+    def unavailable(**kwargs: object) -> int:
+        if timeout:
+            raise TimeoutError("private SMTP response")
+        return 0
 
     monkeypatch.setattr("apps.accounts.services.email.send_mail", unavailable)
     client = Client()
@@ -818,3 +821,41 @@ def test_profile_preferences_and_consent_history() -> None:
     profile.refresh_from_db()
     assert profile.marketing_consent_at is None
     assert profile.theme == "dark"
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+@pytest.mark.parametrize("timeout", [False, True])
+def test_failed_resend_keeps_last_delivered_link(monkeypatch, caplog, timeout):
+    monkeypatch.setattr(logging.getLogger("apps"), "propagate", True)
+    client = Client()
+    assert client.post("/en/auth/register/", payload()).status_code == 302
+    link = mail.outbox[0].body.split()[-1]
+
+    def unavailable(**kwargs):
+        if timeout:
+            raise TimeoutError("SMTP unavailable")
+        return 0
+
+    monkeypatch.setattr("apps.accounts.services.email.send_mail", unavailable)
+    assert client.post("/en/auth/resend-verification/").status_code == 302
+    assert "account.email.resend_failed" in caplog.text
+    from urllib.parse import urlsplit
+
+    client.get(urlsplit(link).path)
+    assert EmailAddress.objects.get(user__login="alice").verified_at is not None
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_successful_resend_retires_only_previous_link() -> None:
+    from urllib.parse import urlsplit
+
+    client = Client()
+    assert client.post("/en/auth/register/", payload()).status_code == 302
+    assert client.post("/en/auth/resend-verification/").status_code == 302
+    first, second = (urlsplit(msg.body.split()[-1]).path for msg in mail.outbox)
+    client.get(first)
+    assert EmailAddress.objects.get(user__login="alice").verified_at is None
+    client.get(second)
+    assert EmailAddress.objects.get(user__login="alice").verified_at is not None

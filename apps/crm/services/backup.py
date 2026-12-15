@@ -23,7 +23,7 @@ from urllib.parse import unquote, urlparse
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db import connection
+from django.db import connection, transaction
 from django.utils import timezone
 
 from apps.crm.models.backup import BackupRun
@@ -496,6 +496,16 @@ def run_full_backup(
 
 
 def _rotate(directory: Path, retention_days: int) -> None:
+    # Cover source selection and verification too, before the restore records
+    # its source in the database. Defer cleanup if another session is restoring.
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_xact_lock(%s)", [RESTORE_CHECK_ADVISORY_LOCK_KEY])
+        row = cursor.fetchone()
+        if row and row[0]:
+            _rotate_locked(directory, retention_days)
+
+
+def _rotate_locked(directory: Path, retention_days: int) -> None:
     """Remove expired local artifacts without deleting the last recovery set.
 
     Retention never removes a source referenced by an active restore (RUNNING,
@@ -640,7 +650,14 @@ def _with_restore_lock(run: BackupRun, callback: Callable[[], BackupRun]) -> Bac
                         [RESTORE_CHECK_ADVISORY_LOCK_KEY],
                     )
                 except Exception as exc:  # noqa: BLE001 - снятие не скрывает результат
-                    logger.warning("restore: не удалось освободить advisory lock: %s", exc)
+                    logger.warning(
+                        "restore: не удалось освободить advisory lock: %s", type(exc).__name__
+                    )
+                    # Returning a live session to the pool would retain its lock.
+                    raw = connection.connection
+                    if raw is not None:
+                        raw.close()
+                    connection.close()
     except Exception as exc:  # noqa: BLE001 - ошибка пула/соединения
         run.status = BackupRun.STATUS_FAILED
         run.error_message = _safe_error(exc)
@@ -971,6 +988,7 @@ def _run_restore_locked(
             ),
         }
 
+        run.save(update_fields=["meta"])
         restore_path = backup_path
         if encrypted:
             header, _offset = read_header_or_legacy(backup_path)

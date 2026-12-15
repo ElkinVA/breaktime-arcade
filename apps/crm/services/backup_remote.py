@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import hashlib
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, cast
@@ -405,37 +406,37 @@ class S3BackupTarget:
                     raise
                 response = client.get_object(Bucket=self.bucket, Key=remote_key)
             body = response["Body"]
-            total = 0
-            with destination.open("xb") as stream:
-                for chunk in iter(lambda: body.read(1 << 20), b""):
-                    total += len(chunk)
-                    if expected_size is not None and total > expected_size:
-                        raise BackupRemoteError("Размер скачанного объекта превышает ожидаемый")
-                    stream.write(chunk)
-                stream.flush()
-            size = destination.stat().st_size
-            digest = _sha256_file(destination)
-            checksum = _checksum_hex(response.get("ChecksumSHA256"))
+            # Publish only a verified file. A concurrent writer may have claimed
+            # destination during the download. Never unlink or replace its file.
+            with tempfile.TemporaryDirectory(dir=destination.parent) as directory:
+                partial = Path(directory) / "payload"
+                total = 0
+                with partial.open("xb") as stream:
+                    for chunk in iter(lambda: body.read(1 << 20), b""):
+                        total += len(chunk)
+                        if expected_size is not None and total > expected_size:
+                            raise BackupRemoteError("Размер скачанного объекта превышает ожидаемый")
+                        stream.write(chunk)
+                size = partial.stat().st_size
+                if size == 0:
+                    raise BackupRemoteError("Скачанный объект пуст")
+                if expected_size is not None and size != expected_size:
+                    raise BackupRemoteError("Размер скачанного объекта не совпадает")
+                checksum = _checksum_hex(response.get("ChecksumSHA256"))
+                if expected_sha256 is None and checksum is None:
+                    raise BackupRemoteError("Нет контрольной суммы SHA-256 для проверки")
+                digest = _sha256_file(partial)
+                if expected_sha256 is not None and digest != expected_sha256:
+                    raise BackupRemoteError("SHA-256 скачанного объекта не совпадает")
+                if checksum is not None and checksum != digest:
+                    raise BackupRemoteError("SHA-256 скачанного объекта не совпадает с S3 checksum")
+                destination.hardlink_to(partial)
         except BackupRemoteError:
-            destination.unlink(missing_ok=True)
             raise
         except Exception as exc:
-            destination.unlink(missing_ok=True)
             raise BackupRemoteError(f"Ошибка S3-скачивания: {_error_code(exc)}") from exc
         finally:
             _close_body(body)
-        if size == 0:
-            destination.unlink(missing_ok=True)
-            raise BackupRemoteError("Скачанный объект пуст")
-        if expected_size is not None and size != expected_size:
-            destination.unlink(missing_ok=True)
-            raise BackupRemoteError("Размер скачанного объекта не совпадает")
-        if expected_sha256 is not None and digest != expected_sha256:
-            destination.unlink(missing_ok=True)
-            raise BackupRemoteError("SHA-256 скачанного объекта не совпадает")
-        if checksum is not None and checksum != digest:
-            destination.unlink(missing_ok=True)
-            raise BackupRemoteError("SHA-256 скачанного объекта не совпадает с S3 checksum")
         return RemoteObject(
             uri=f"s3://{self.bucket}/{remote_key}",
             bucket=self.bucket,
