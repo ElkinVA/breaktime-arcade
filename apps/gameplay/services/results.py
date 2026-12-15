@@ -9,17 +9,21 @@ advisory lock per (game, epoch, user).
 from __future__ import annotations
 
 import hashlib
+import json
 from copy import copy
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from django.db import connection, transaction
+from django.db.models import Model
 
 from apps.accounts.models import AnonymousIdentity, User
+from apps.catalog.models import Game, GameVersion
 from apps.core.contracts import validate_eventlog_semantics
 from apps.gameplay.models import GameResult, GameSession, LeaderboardEntry
-from apps.gameplay.services.ranking import entry_rank
-from apps.gameplay.services.sessions import SessionError, _lock_account, _now, score_rules_snapshot
+from apps.gameplay.services.popularity import MIN_CREDIT_DURATION_MS
+from apps.gameplay.services.sessions import SessionError, _now, score_rules_snapshot
 from apps.gameplay.services.verifier import verify
 
 MAX_IDEMPOTENCY_KEY_LENGTH = 128
@@ -29,24 +33,6 @@ DURATION_TOLERANCE_MS = 5000
 def _advisory_key(game_id: UUID, epoch: int, user_id: UUID) -> int:
     raw = f"result:{game_id}:{epoch}:{user_id}".encode()
     return int.from_bytes(hashlib.blake2b(raw, digest_size=8).digest(), "big", signed=True)
-
-
-def _lock_leaderboard(game_id: UUID, epoch: int, user_id: UUID) -> None:
-    key = _advisory_key(game_id, epoch, user_id)
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [key])
-
-
-def _is_better(
-    direction: str,
-    value: int,
-    achieved_at: datetime,
-    other_value: int,
-    other_at: datetime,
-) -> bool:
-    if direction == "lower_is_better":
-        return value < other_value or (value == other_value and achieved_at < other_at)
-    return value > other_value or (value == other_value and achieved_at < other_at)
 
 
 def _subject(request, session: GameSession) -> tuple[str, User | None, AnonymousIdentity | None]:
@@ -72,6 +58,73 @@ def _subject(request, session: GameSession) -> tuple[str, User | None, Anonymous
     raise SessionError("E_OWNERSHIP", "Session does not belong to this subject", 403)
 
 
+def _partial_model[T: Model](model: type[T], fields: dict[str, Any]) -> T:
+    # Django consumes partial values in field declaration order, not SQL order.
+    names = [f.attname for f in model._meta.concrete_fields if f.attname in fields]
+    return model.from_db(connection.alias, names, [fields[name] for name in names])
+
+
+def _lock_run(session_id: UUID) -> tuple[GameSession, str | None, str | None]:
+    """Lock the same rows as select_related(...).select_for_update().
+
+    Read just the fields needed by the verifier and the previous response.
+    Keep the account lock in a separate, earlier statement so a concurrent
+    retry sees the committed result at READ COMMITTED.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT s.id, s.game_id, s.game_version_id, s.subject_type, s.subject_id,
+                   s.mode, s.state, s.seed, s.credited_ms, s.max_session_seconds,
+                   s.created_at, s.activated_at, s.last_heartbeat_at, s.score_rules::text,
+                   g.leaderboard_epoch, g.score_unit, g.score_direction,
+                   g.score_min_value, g.score_max_value, g.min_session_seconds,
+                   g.leaderboard_enabled, g.leaderboard_only_verified, g.trust_level_max,
+                   g.verification_profile::text,
+                   (v.manifest->'verification')::text AS verification,
+                   r.idempotency_key, r.response::text
+            FROM gameplay_session s
+            JOIN catalog_game g ON g.id=s.game_id
+            JOIN catalog_game_version v ON v.id=s.game_version_id
+            LEFT JOIN gameplay_result r ON r.session_id=s.id
+            WHERE s.id=%s
+            FOR UPDATE OF s,g,v
+            """,
+            [session_id],
+        )
+        row = cursor.fetchone()
+        if row is None:
+            raise SessionError("E_SESSION_INVALID", "Session not found", 404)
+        data = dict(zip((col[0] for col in cursor.description), row, strict=True))
+
+    rules = data["score_rules"]
+    data["score_rules"] = json.loads(rules) if rules is not None else None
+    data["verification_profile"] = json.loads(data["verification_profile"])
+    manifest = {"verification": json.loads(data.pop("verification") or "{}")}
+    key = data.pop("idempotency_key")
+    response = data.pop("response")
+    game_fields = {"id": data["game_id"]}
+    for field in (
+        "leaderboard_epoch",
+        "score_unit",
+        "score_direction",
+        "score_min_value",
+        "score_max_value",
+        "min_session_seconds",
+        "leaderboard_enabled",
+        "leaderboard_only_verified",
+        "trust_level_max",
+        "verification_profile",
+    ):
+        game_fields[field] = data.pop(field)
+    session = _partial_model(GameSession, data)
+    session.game = _partial_model(Game, game_fields)
+    session.game_version = _partial_model(
+        GameVersion, {"id": session.game_version_id, "manifest": manifest}
+    )
+    return session, key, response
+
+
 def submit_result(
     request,
     session_id: UUID,
@@ -92,18 +145,17 @@ def submit_result(
         # users have no account lock. The result insert below needs
         # ``FOR KEY SHARE`` on the User row; acquiring it after the session
         # lock would deadlock with anonymise/block (User -> sessions).
-        account = None
+        account_active = False
         request_user = getattr(request, "user", None)
         if request_user is not None and request_user.is_authenticated:
-            account = _lock_account(GameSession.SUBJECT_USER, request_user.id)
-        session = (
-            GameSession.objects.select_for_update()
-            .select_related("game", "game_version")
-            .filter(pk=session_id)
-            .first()
-        )
-        if session is None:
-            raise SessionError("E_SESSION_INVALID", "Session not found", 404)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT is_active FROM accounts_user WHERE id = %s FOR UPDATE",
+                    [request_user.id],
+                )
+                account = cursor.fetchone()
+                account_active = account is not None and account[0]
+        session, existing_key, existing_response = _lock_run(session_id)
 
         if session.subject_type == GameSession.SUBJECT_ANON:
             # §2.12.5: guest result is never stored; SDK normalises this answer.
@@ -113,10 +165,9 @@ def submit_result(
         if subject_type != GameResult.SUBJECT_USER or user is None:
             raise SessionError("E_GUEST_FORBIDDEN", "Guest results are not stored", 403)
 
-        existing = GameResult.objects.filter(session=session).first()
-        if existing is not None:
-            if existing.idempotency_key == idempotency_key:
-                return dict(existing.response)
+        if existing_key is not None:
+            if existing_key == idempotency_key and existing_response is not None:
+                return dict(json.loads(existing_response))
             raise SessionError("E_SESSION_FINISHED", "Session is finished", 410)
 
         if session.state != GameSession.STATE_ACTIVE:
@@ -127,7 +178,7 @@ def submit_result(
         # The account lock is now held, so ``is_active`` cannot change until
         # this transaction ends: a result is never stored for an account that
         # was blocked/anonymised while the submission waited.
-        if account is None or not account.is_active:
+        if not account_active:
             raise SessionError("E_SESSION_INVALID", "Account is not available", 403)
 
         # A blank seed reaches verifier quarantine (missing_seed) instead of
@@ -199,34 +250,6 @@ def submit_result(
             seed=seed,
         )
         epoch = game.leaderboard_epoch
-        response: dict[str, object] = {
-            "status": "quarantined" if verdict.quarantined else "saved",
-            "rank": None,
-            "is_personal_best": False,
-            "is_record": False,
-            "trust_level": verdict.level,
-        }
-
-        result = GameResult.objects.create(
-            session=session,
-            game=game,
-            game_version=session.game_version,
-            subject_type=GameResult.SUBJECT_USER,
-            user=user,
-            epoch=epoch,
-            value=value,
-            unit=game.score_unit,
-            duration_ms=duration_ms,
-            trust_level=verdict.level,
-            is_test=is_test,
-            is_quarantined=verdict.quarantined,
-            verifier_flags={"verifier": "heuristic_v1", "flags": list(verdict.flags)},
-            idempotency_key=idempotency_key,
-            response=response,
-        )
-        # DB-003 compares achieved_at with the result's created_at exactly.
-        achieved_at = result.created_at
-
         leaderboard_allowed = (
             game.leaderboard_enabled
             and not is_test
@@ -241,59 +264,36 @@ def submit_result(
                 }
             )
         )
-        is_personal_best = False
-        if leaderboard_allowed:
-            _lock_leaderboard(game.id, epoch, user.id)
-            # The advisory lock serializes first inserts. Reuse the locked
-            # row below instead of looking it up again on a personal best.
-            previous = (
-                LeaderboardEntry.objects.select_for_update()
-                .filter(game=game, epoch=epoch, user=user)
-                .first()
+        # One round trip for the verified result, conditional best score,
+        # exact idempotency response and daily counters. Never release the
+        # account/session locks between validation and these writes.
+        board_key = _advisory_key(game.id, epoch, user.id) if leaderboard_allowed else None
+        flags = {"verifier": "heuristic_v1", "flags": list(verdict.flags)}
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT gameplay_write_result(
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s
+                )::text
+                """,
+                [
+                    session.id,
+                    user.id,
+                    current,
+                    idempotency_key,
+                    value,
+                    duration_ms,
+                    game.score_unit,
+                    epoch,
+                    game.score_direction == "lower_is_better",
+                    verdict.level,
+                    json.dumps(flags),
+                    verdict.quarantined,
+                    board_key,
+                    MIN_CREDIT_DURATION_MS,
+                ],
             )
-            is_personal_best = previous is None or _is_better(
-                game.score_direction,
-                value,
-                achieved_at,
-                previous.value,
-                previous.achieved_at,
-            )
-            if is_personal_best:
-                entry = previous or LeaderboardEntry(game=game, epoch=epoch, user=user)
-                entry.best_result = result
-                entry.value = value
-                entry.achieved_at = achieved_at
-                entry.is_public = True
-                entry.trust_level = verdict.level
-                entry.save()
-            response["is_personal_best"] = is_personal_best
-            # §2.11: a user occupies one leaderboard row — their best. If this
-            # run is not a personal best, ``rank`` is that row's position, not
-            # the hypothetical position of a worse run (which would also count
-            # the user's own best above it).
-            rank_value, rank_at = value, achieved_at
-            if not is_personal_best and previous is not None:
-                rank_value, rank_at = previous.value, previous.achieved_at
-            rank = entry_rank(game, epoch, rank_value, rank_at, user.id)
-            response["rank"] = rank
-            response["is_record"] = is_personal_best and rank == 1
-            result.response = response
-            result.save(update_fields=["response"])
-
-        session.state = GameSession.STATE_FINISHED
-        session.finished_at = current
-        session.save(update_fields=["state", "finished_at", "updated_at"])
-
-        from apps.gameplay.services.popularity import credit_session
-
-        # §2.8 counts server duration; use credited_ms, not the client value.
-        credit_session(
-            session,
-            duration_ms=session.credited_ms,
-            completed=True,
-            now=current,
-        )
-        return response
+            return dict(json.loads(cursor.fetchone()[0]))
 
 
 def anonymize_user_results(user) -> None:
