@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import pyotp
 import pytest
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.core import mail
 from django.core.cache import cache, caches
@@ -859,3 +860,90 @@ def test_successful_resend_retires_only_previous_link() -> None:
     assert EmailAddress.objects.get(user__login="alice").verified_at is None
     client.get(second)
     assert EmailAddress.objects.get(user__login="alice").verified_at is not None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("code", "login_label", "password_label", "reset_heading"),
+    [
+        ("en", "Log in", "Password", "Password recovery"),
+        ("ru", "Войти", "Пароль", "Восстановление пароля"),
+        ("de", "Anmelden", "Passwort", "Passwort wiederherstellen"),
+        ("fr", "Se connecter", "Mot de passe", "Récupération du mot de passe"),
+        ("es", "Iniciar sesión", "Contraseña", "Recuperar contraseña"),
+        ("nl", "Inloggen", "Wachtwoord", "Wachtwoord herstellen"),
+    ],
+)
+@override_settings(
+    CACHES=LOCMEM_CACHES,
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    LEGAL_READY_LANGUAGES=("en",),
+)
+def test_localized_account_journey(
+    code: str, login_label: str, password_label: str, reset_heading: str
+) -> None:
+    from django.utils.translation import override, pgettext
+
+    def expected(message: str) -> str:
+        with override(code):
+            value = pgettext("account", message)
+        if code != "en":
+            assert value != message
+        return value
+
+    client = Client()
+    prefix = f"/{code}/auth/"
+    login = client.get(prefix + "login/").content.decode()
+    assert f">{login_label}</h1>" in login
+    assert password_label in login
+    if code != "en":
+        assert "Skip to content" not in login
+        assert "All rights reserved." not in login
+        assert "Privacy Notice" not in login
+    assert expected("Forgot password?") in login
+    register = client.get(prefix + "register/").content.decode()
+    assert ('data-testid="legal-language-note"' in register) == (code != "en")
+    assert expected("Repeat password") in register
+    assert reset_heading in client.get(prefix + "password-reset/").content.decode()
+    invalid = client.post(prefix + "login/", {"username": "nobody", "password": "incorrect"})
+    assert (
+        expected("The login or password is incorrect.")
+        in invalid.context["form"].non_field_errors()
+    )
+    errors = client.post(prefix + "register/", payload(login="??bad", password2="different"))
+    assert expected("Passwords do not match.") in errors.context["form"].errors["password2"]
+    assert (
+        expected("Use only a-z, 0-9, _, . and - in your login.")
+        in errors.context["form"].errors["login"]
+    )
+    assert client.post(prefix + "register/", payload()).status_code == 302
+    assert mail.outbox[0].subject == expected("Confirm your {portal} email").format(
+        portal=settings.PORTAL_NAME
+    )
+    link = re.search(prefix + r"verify-email/[^/]+/", mail.outbox[0].body)
+    assert link
+    client.logout()
+    assert client.get(link.group()).status_code == 302
+    mail.outbox.clear()
+    for address in ("missing@example.com", "alice@example.com"):
+        response = client.post(prefix + "password-reset/", {"email": address}, follow=True)
+        text = response.content.decode()
+        assert (
+            expected("If this address is verified, your password reset request has been accepted.")
+            in text
+        )
+        assert address not in text
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].subject == expected("Reset your {portal} password").format(
+        portal=settings.PORTAL_NAME
+    )
+    link = re.search(prefix + r"password-reset/confirm/[^/]+/", mail.outbox[0].body)
+    assert link
+    assert expected("Set a new password") in client.get(link.group()).content.decode()
+    new_password = "new correct horse battery"
+    changed = client.post(
+        link.group(), {"password1": new_password, "password2": new_password}, follow=True
+    )
+    assert expected("Password changed. Log in with your new password.") in changed.content.decode()
+    expired = client.get(link.group(), follow=True)
+    assert expected("This link is invalid or has expired.") in expired.content.decode()

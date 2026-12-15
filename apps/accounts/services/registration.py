@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils.translation import pgettext
 
 from apps.accounts.models import (
     EmailAddress,
@@ -66,18 +67,20 @@ def register_user(
         len(terms_version) > MAX_LEGAL_VERSION_LENGTH
         or len(privacy_version) > MAX_LEGAL_VERSION_LENGTH
     ):
-        raise ValidationError("Версия юридического документа слишком длинная.")
+        raise ValidationError(pgettext("account", "The document version is too long."))
 
     if uses_legal_crm():
         try:
             snapshot = verify_registration_snapshot(legal_snapshot)
         except InvalidRegistrationSnapshot as exc:
             raise RegistrationStaleFormError(
-                "Обновите страницу и подтвердите согласие заново."
+                pgettext("account", "Review the updated documents and confirm your consent again.")
             ) from exc
         live = resolve_registration_versions(for_update=True)
         if not snapshot.matches(live):
-            raise RegistrationStaleFormError("Документы изменились. Подтвердите согласие заново.")
+            raise RegistrationStaleFormError(
+                pgettext("account", "Review the updated documents and confirm your consent again.")
+            )
         terms_version, privacy_version = live.terms_version, live.privacy_version
 
     normalized = normalize_nickname(nickname)
@@ -86,9 +89,9 @@ def register_user(
     email = email.strip().lower()
 
     if UserProfile.objects.filter(nickname_skeleton=skeleton).exists():
-        raise ValidationError("Этот никнейм уже занят.")
+        raise ValidationError(pgettext("account", "This nickname is taken."))
     if email and EmailAddress.objects.filter(email__iexact=email).exists():
-        raise ValidationError("Этот email уже используется.")
+        raise ValidationError(pgettext("account", "This email address is already in use."))
 
     user = User.objects.create_user(login=login, password=password)
     language = Language.objects.filter(code=language_code, is_active=True).first()

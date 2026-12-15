@@ -1,17 +1,18 @@
 {% extends "base.html" %}
-{% block title %}{% if current_language_code == 'ru' %}Войти{% else %}Log in{% endif %} — {% portal_name %}{% endblock %}
+{% load i18n %}
+{% block title %}{% translate "Log in" context "account" %} — {% portal_name %}{% endblock %}
 {% block content %}
 <section class="auth-page max-w-md mx-auto px-4 py-6">
-    <h1 class="text-3xl font-display font-bold mb-6">{% if current_language_code == 'ru' %}Войти{% else %}Log in{% endif %}</h1>
+    <h1 class="text-3xl font-display font-bold mb-6">{% translate "Log in" context "account" %}</h1>
     <form method="post">
         {% csrf_token %}
         {% if auth_next %}<input type="hidden" name="next" value="{{ auth_next }}">{% endif %}
         {% include "accounts/_form.html" with form=form %}
-        <button type="submit" class="btn btn-primary px-6 py-2">{% if current_language_code == 'ru' %}Войти{% else %}Log in{% endif %}</button>
+        <button type="submit" class="btn btn-primary px-6 py-2">{% translate "Log in" context "account" %}</button>
     </form>
     <p class="mt-4 text-sm">
-        <a class="text-accent" href="{% url 'accounts:password_reset' %}">{% if current_language_code == 'ru' %}Забыли пароль?{% else %}Forgot password?{% endif %}</a>
-        · <a class="text-accent" href="{% url 'accounts:register' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}">{% if current_language_code == 'ru' %}Создать аккаунт{% else %}Create account{% endif %}</a>
+        <a class="text-accent" href="{% url 'accounts:password_reset' %}">{% translate "Forgot password?" context "account" %}</a>
+        · <a class="text-accent" href="{% url 'accounts:register' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}">{% translate "Create account" context "account" %}</a>
     </p>
 </section>
 {% endblock %}

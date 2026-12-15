@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% block title %}{% if current_language_code == 'ru' %}Создать аккаунт{% else %}Create account{% endif %} — {% portal_name %}{% endblock %}
+{% load i18n %}
+{% block title %}{% translate "Create account" context "account" %} — {% portal_name %}{% endblock %}
 {% block content %}
 <section class="auth-page max-w-lg mx-auto px-4 py-6">
-    <h1 class="text-3xl font-display font-bold mb-2">{% if current_language_code == 'ru' %}Создать аккаунт{% else %}Create account{% endif %}</h1>
+    <h1 class="text-3xl font-display font-bold mb-2">{% translate "Create account" context "account" %}</h1>
     <p class="text-muted mb-6">
-        {% if current_language_code == 'ru' %}Укажите логин, никнейм и пароль. Почта необязательна. Для восстановления пароля нужен подтверждённый адрес.{% else %}Login, nickname and password are required. Email is optional. You need a verified address to reset your password.{% endif %}
+        {% translate "Login, nickname and password are required. Email is optional. You need a verified address to reset your password." context "account" %}
     </p>
     <form method="post" class="space-y-2">
         {% csrf_token %}
@@ -12,28 +13,28 @@
         <input type="hidden" name="legal_snapshot" value="{{ legal_snapshot }}">
         {% include "accounts/_form.html" with form=form %}
         <p class="text-xs text-muted mb-2">
-            {% if current_language_code == 'ru' %}Регистрируясь, вы принимаете{% else %}By registering you accept the{% endif %}
-            <a class="text-accent underline underline-offset-2" href="{{ terms_url }}" hreflang="{{ legal_terms_language }}" data-testid="terms-link">{% if current_language_code == 'ru' %}условия и правила игр{% else %}Terms &amp; Game Rules{% endif %}</a>
-            {% if current_language_code == 'ru' %}и{% else %}and{% endif %}
-            <a class="text-accent underline underline-offset-2" href="{{ privacy_url }}" hreflang="{{ legal_privacy_language }}" data-testid="privacy-link">{% if current_language_code == 'ru' %}политику конфиденциальности{% else %}Privacy Notice{% endif %}</a>.
-            {% if current_language_code == 'ru' and legal_terms_language == 'en' %}
-                <span data-testid="legal-language-note">Документы на английском языке.</span>
+            {% translate "By registering you accept the" context "account" %}
+            <a class="text-accent underline underline-offset-2" href="{{ terms_url }}" hreflang="{{ legal_terms_language }}" data-testid="terms-link">{% translate "Terms &amp; Game Rules" context "account" %}</a>
+            {% translate "and" context "account" %}
+            <a class="text-accent underline underline-offset-2" href="{{ privacy_url }}" hreflang="{{ legal_privacy_language }}" data-testid="privacy-link">{% translate "Privacy Notice" context "account" %}</a>.
+            {% if current_language_code != 'en' and legal_terms_language == 'en' %}
+                <span data-testid="legal-language-note">{% translate "These documents are in English." context "account" %}</span>
             {% endif %}
         </p>
         <p class="text-xs text-muted mb-4" data-testid="registration-legal-versions">
-            {% if current_language_code == 'ru' %}Версия условий{% else %}Terms version:{% endif %} <span data-testid="terms-version">{{ terms_version }}</span>;
-            {% if current_language_code == 'ru' %}Версия политики{% else %}Privacy version:{% endif %} <span data-testid="privacy-version">{{ privacy_version }}</span>.
+            {% translate "Terms version:" context "account" %} <span data-testid="terms-version">{{ terms_version }}</span>;
+            {% translate "Privacy version:" context "account" %} <span data-testid="privacy-version">{{ privacy_version }}</span>.
         </p>
         {% if legal_is_draft %}
             <p class="text-xs text-amber-300 mb-4" data-testid="registration-legal-draft">
-                {% if current_language_code == 'ru' %}Это черновики документов. Они ещё не утверждены.{% else %}These legal documents are drafts pending owner/legal approval.{% endif %}
+                {% translate "These legal documents are drafts pending owner/legal approval." context "account" %}
             </p>
         {% endif %}
-        <button type="submit" class="btn btn-primary px-6 py-2">{% if current_language_code == 'ru' %}Создать аккаунт{% else %}Create account{% endif %}</button>
+        <button type="submit" class="btn btn-primary px-6 py-2">{% translate "Create account" context "account" %}</button>
     </form>
     <p class="mt-4 text-sm">
-        {% if current_language_code == 'ru' %}Уже есть аккаунт?{% else %}Already registered?{% endif %}
-        <a class="text-accent underline underline-offset-2" href="{% url 'accounts:login' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}">{% if current_language_code == 'ru' %}Войти{% else %}Log in{% endif %}</a>.
+        {% translate "Already registered?" context "account" %}
+        <a class="text-accent underline underline-offset-2" href="{% url 'accounts:login' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}">{% translate "Log in" context "account" %}</a>.
     </p>
 </section>
 {% endblock %}

@@ -14,6 +14,7 @@ from confusable_homoglyphs import confusables
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.utils.translation import pgettext
 
 from apps.accounts.models import NicknameHistory, NicknameReservation, User, UserProfile
 
@@ -23,9 +24,13 @@ NICKNAME_RE = re.compile(r"^[\w]+(?: [\w]+)*$", re.UNICODE)
 def normalize_nickname(value: str) -> str:
     value = unicodedata.normalize("NFKC", value).strip()
     if not 3 <= len(value) <= 20:
-        raise ValidationError("Никнейм должен содержать от 3 до 20 символов.")
+        raise ValidationError(pgettext("account", "Use 3–20 characters for your nickname."))
     if not NICKNAME_RE.fullmatch(value):
-        raise ValidationError("Никнейм: буквы/цифры/_, одиночные пробелы, без краёв.")
+        raise ValidationError(
+            pgettext(
+                "account", "Use letters, numbers, underscores and single spaces between words."
+            )
+        )
     return value
 
 

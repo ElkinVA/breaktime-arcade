@@ -7,7 +7,7 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import EmailValidator
-from django.utils.translation import get_language
+from django.utils.translation import get_language, pgettext, pgettext_lazy
 
 from apps.accounts.models import EmailAddress, User, UserProfile
 from apps.accounts.models.user import login_validator
@@ -22,17 +22,17 @@ def _translate_auth_labels(form: forms.BaseForm) -> None:
     if get_language() == "ru":
         return
     labels = {
-        "login": "Login",
-        "username": "Login",
-        "nickname": "Nickname",
-        "password": "Password",
-        "password1": "Password",
-        "password2": "Repeat password",
-        "email": "Email (optional)",
-        "age_confirmed": "I am 16 or older",
-        "terms_accepted": "I accept the terms",
-        "privacy_accepted": "I accept the privacy notice",
-        "marketing_consent": "Send me news",
+        "login": pgettext("account", "Login"),
+        "username": pgettext("account", "Login"),
+        "nickname": pgettext("account", "Nickname"),
+        "password": pgettext("account", "Password"),
+        "password1": pgettext("account", "Password"),
+        "password2": pgettext("account", "Repeat password"),
+        "email": pgettext("account", "Email (optional)"),
+        "age_confirmed": pgettext("account", "I am 16 or older"),
+        "terms_accepted": pgettext("account", "I accept the terms"),
+        "privacy_accepted": pgettext("account", "I accept the privacy notice"),
+        "marketing_consent": pgettext("account", "Send me news"),
         "current_password": "Current password (to change email)",
         "language_code": "Language",
         "theme": "Theme",
@@ -61,16 +61,21 @@ class RegistrationForm(forms.Form):
     def clean_login(self) -> str:
         value = str(self.cleaned_data["login"]).strip().lower()
         if len(value) < 3 or len(value) > 30:
-            raise ValidationError("Логин: 3–30 символов.")
-        login_validator(value)
+            raise ValidationError(pgettext("account", "Use 3–30 characters for your login."))
+        try:
+            login_validator(value)
+        except ValidationError as exc:
+            raise ValidationError(
+                pgettext("account", "Use only a-z, 0-9, _, . and - in your login."), code=exc.code
+            ) from exc
         if User.objects.filter(login__iexact=value).exists():
-            raise ValidationError("Этот логин уже занят.")
+            raise ValidationError(pgettext("account", "This login is taken."))
         return value
 
     def clean_nickname(self) -> str:
         value = normalize_nickname(self.cleaned_data["nickname"])
         if not nickname_available(value):
-            raise ValidationError("Этот никнейм уже занят.")
+            raise ValidationError(pgettext("account", "This nickname is taken."))
         return value
 
     def clean_email(self) -> str:
@@ -79,7 +84,7 @@ class RegistrationForm(forms.Form):
             return ""
         EmailValidator()(value)
         if EmailAddress.objects.filter(email__iexact=value).exists():
-            raise ValidationError("Этот email уже используется.")
+            raise ValidationError(pgettext("account", "This email address is already in use."))
         return value
 
     def clean(self) -> dict[str, Any]:
@@ -90,7 +95,7 @@ class RegistrationForm(forms.Form):
         nickname = cleaned.get("nickname", "")
         email = cleaned.get("email", "")
         if password and password2 and password != password2:
-            self.add_error("password2", "Пароли не совпадают.")
+            self.add_error("password2", pgettext("account", "Passwords do not match."))
         if isinstance(password, str):
             candidate = User(login=str(login))
             try:
@@ -104,13 +109,21 @@ class RegistrationForm(forms.Form):
             }:
                 self.add_error(
                     "password1",
-                    "Пароль не должен совпадать с логином, никнеймом или email.",
+                    pgettext(
+                        "account", "Your password must differ from your login, nickname and email."
+                    ),
                 )
             try:
                 if password_is_pwned(password):
-                    self.add_error("password1", "Этот пароль найден в утечках; выберите другой.")
+                    self.add_error(
+                        "password1",
+                        pgettext("account", "This password was found in a data breach."),
+                    )
             except HIBPUnavailable:
-                self.add_error("password1", "Проверка пароля временно недоступна.")
+                self.add_error(
+                    "password1",
+                    pgettext("account", "Password checking is temporarily unavailable."),
+                )
         return cleaned
 
     def save(self, *, ip: str | None = None) -> User:
@@ -138,8 +151,8 @@ class LoginForm(AuthenticationForm):
     password = forms.CharField(widget=forms.PasswordInput, label="Пароль")
 
     error_messages = {
-        "invalid_login": "Неверный логин или пароль.",
-        "inactive": "Аккаунт заблокирован.",
+        "invalid_login": pgettext_lazy("account", "The login or password is incorrect."),
+        "inactive": pgettext_lazy("account", "This account is blocked."),
     }
 
 
@@ -227,9 +240,8 @@ class SetPasswordForm(forms.Form):
     def __init__(self, *args: Any, user: User, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.user = user
-        if get_language() != "ru":
-            self.fields["password1"].label = "New password"
-            self.fields["password2"].label = "Repeat password"
+        self.fields["password1"].label = pgettext("account", "New password")
+        self.fields["password2"].label = pgettext("account", "Repeat password")
         for field in self.fields.values():
             field.widget.attrs["autocomplete"] = "new-password"
 
@@ -240,7 +252,7 @@ class SetPasswordForm(forms.Form):
         if password and password2 and password != password2:
             self.add_error(
                 "password2",
-                "Пароли не совпадают." if get_language() == "ru" else "Passwords do not match.",
+                pgettext("account", "Passwords do not match."),
             )
         if isinstance(password, str):
             try:
@@ -251,23 +263,20 @@ class SetPasswordForm(forms.Form):
                 if password_is_pwned(password):
                     self.add_error(
                         "password1",
-                        "Этот пароль найден в утечках."
-                        if get_language() == "ru"
-                        else "This password was found in a data breach.",
+                        pgettext("account", "This password was found in a data breach."),
                     )
             except HIBPUnavailable:
                 self.add_error(
                     "password1",
-                    "Проверка пароля временно недоступна."
-                    if get_language() == "ru"
-                    else "Password checking is temporarily unavailable.",
+                    pgettext("account", "Password checking is temporarily unavailable."),
                 )
         return cleaned
 
 
 class PasswordResetRequestForm(forms.Form):
     email = forms.EmailField(
-        label="Email", widget=forms.EmailInput(attrs={"autocomplete": "email"})
+        label=pgettext_lazy("account", "Email"),
+        widget=forms.EmailInput(attrs={"autocomplete": "email"}),
     )
 
 

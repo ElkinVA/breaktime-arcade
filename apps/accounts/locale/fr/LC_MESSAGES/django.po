@@ -1,0 +1,312 @@
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgctxt "account"
+msgid "Log in"
+msgstr "Se connecter"
+
+msgctxt "account"
+msgid "Forgot password?"
+msgstr "Mot de passe oublié ?"
+
+msgctxt "account"
+msgid "Create account"
+msgstr "Créer un compte"
+
+msgctxt "account"
+msgid "Login, nickname and password are required. Email is optional. You need a verified address to reset your password."
+msgstr "L'identifiant, le pseudo et le mot de passe sont obligatoires. L'e-mail est facultatif. Tu dois avoir une adresse vérifiée pour réinitialiser ton mot de passe."
+
+msgctxt "account"
+msgid "By registering you accept the"
+msgstr "En t’inscrivant, tu acceptes"
+
+msgctxt "account"
+msgid "Terms &amp; Game Rules"
+msgstr "les conditions et règles des jeux"
+
+msgctxt "account"
+msgid "and"
+msgstr "et"
+
+msgctxt "account"
+msgid "Privacy Notice"
+msgstr "la politique de confidentialité"
+
+msgctxt "account"
+msgid "Terms version:"
+msgstr "Version des conditions :"
+
+msgctxt "account"
+msgid "Privacy version:"
+msgstr "Version de la politique de confidentialité :"
+
+msgctxt "account"
+msgid "These legal documents are drafts pending owner/legal approval."
+msgstr "Ces documents sont des projets en attente de validation."
+
+msgctxt "account"
+msgid "Already registered?"
+msgstr "Déjà inscrit ?"
+
+msgctxt "account"
+msgid "Password recovery"
+msgstr "Récupération du mot de passe"
+
+msgctxt "account"
+msgid "Enter your verified account email to receive a one-time password reset link."
+msgstr "Saisis l'adresse e-mail vérifiée de ton compte pour recevoir un lien de réinitialisation à usage unique."
+
+msgctxt "account"
+msgid "Send link"
+msgstr "Envoyer le lien"
+
+msgctxt "account"
+msgid "Back to login"
+msgstr "Retour à la connexion"
+
+msgctxt "account"
+msgid "Set new password"
+msgstr "Choisir un nouveau mot de passe"
+
+msgctxt "account"
+msgid "Set a new password"
+msgstr "Définis un nouveau mot de passe"
+
+msgctxt "account"
+msgid "Save password"
+msgstr "Enregistre le mot de passe"
+
+msgctxt "account"
+msgid "Login"
+msgstr "Identifiant"
+
+msgctxt "account"
+msgid "Nickname"
+msgstr "Pseudo"
+
+msgctxt "account"
+msgid "Password"
+msgstr "Mot de passe"
+
+msgctxt "account"
+msgid "Repeat password"
+msgstr "Confirmer le mot de passe"
+
+msgctxt "account"
+msgid "New password"
+msgstr "Nouveau mot de passe"
+
+msgctxt "account"
+msgid "Email (optional)"
+msgstr "E-mail (facultatif)"
+
+msgctxt "account"
+msgid "Email"
+msgstr "E-mail"
+
+msgctxt "account"
+msgid "I am 16 or older"
+msgstr "J'ai 16 ans ou plus"
+
+msgctxt "account"
+msgid "I accept the terms"
+msgstr "J'accepte les conditions"
+
+msgctxt "account"
+msgid "I accept the privacy notice"
+msgstr "J'accepte la politique de confidentialité"
+
+msgctxt "account"
+msgid "Send me news"
+msgstr "Je souhaite recevoir les actualités"
+
+msgctxt "account"
+msgid "The login or password is incorrect."
+msgstr "L'identifiant ou le mot de passe est incorrect."
+
+msgctxt "account"
+msgid "This account is blocked."
+msgstr "Ce compte est bloqué."
+
+msgctxt "account"
+msgid "Use 3–30 characters for your login."
+msgstr "Utilise 3–30 caractères pour ton identifiant."
+
+msgctxt "account"
+msgid "Use only a-z, 0-9, _, . and - in your login."
+msgstr "Utilise uniquement a-z, 0-9, _, . et - dans ton identifiant."
+
+msgctxt "account"
+msgid "This login is taken."
+msgstr "Cet identifiant est déjà pris."
+
+msgctxt "account"
+msgid "This nickname is taken."
+msgstr "Ce pseudo est déjà pris."
+
+msgctxt "account"
+msgid "Use 3–20 characters for your nickname."
+msgstr "Utilise 3–20 caractères pour ton pseudo."
+
+msgctxt "account"
+msgid "Use letters, numbers, underscores and single spaces between words."
+msgstr "Utilise des lettres, des chiffres, des tirets bas et un seul espace entre les mots."
+
+msgctxt "account"
+msgid "This email address is already in use."
+msgstr "Cette adresse e-mail est déjà utilisée."
+
+msgctxt "account"
+msgid "Passwords do not match."
+msgstr "Les mots de passe ne correspondent pas."
+
+msgctxt "account"
+msgid "Your password must differ from your login, nickname and email."
+msgstr "Ton mot de passe doit être différent de ton identifiant, de ton pseudo et de ton adresse e-mail."
+
+msgctxt "account"
+msgid "This password was found in a data breach."
+msgstr "Ce mot de passe a été trouvé dans une fuite de données."
+
+msgctxt "account"
+msgid "Password checking is temporarily unavailable."
+msgstr "La vérification du mot de passe est temporairement indisponible."
+
+msgctxt "account"
+msgid "Registration is temporarily unavailable. Please try again later."
+msgstr "L'inscription est temporairement indisponible. Réessaie plus tard."
+
+msgctxt "account"
+msgid "Too many registration attempts. Please try again later."
+msgstr "Trop de tentatives d'inscription. Réessaie plus tard."
+
+msgctxt "account"
+msgid "Review the updated documents and confirm your consent again."
+msgstr "Relis les documents mis à jour et confirme à nouveau ton consentement."
+
+msgctxt "account"
+msgid "Legal documents unavailable."
+msgstr "Documents juridiques indisponibles."
+
+msgctxt "account"
+msgid "This account already exists."
+msgstr "Ce compte existe déjà."
+
+msgctxt "account"
+msgid "Your account was created, but the verification email could not be sent."
+msgstr "Ton compte a été créé, mais l'e-mail de vérification n'a pas pu être envoyé."
+
+msgctxt "account"
+msgid "Account created."
+msgstr "Compte créé."
+
+msgctxt "account"
+msgid "Login is temporarily unavailable. Please try again later."
+msgstr "La connexion est temporairement indisponible. Réessaie plus tard."
+
+msgctxt "account"
+msgid "Too many login attempts. Please try again later."
+msgstr "Trop de tentatives de connexion. Réessaie plus tard."
+
+msgctxt "account"
+msgid "This link is invalid or has expired."
+msgstr "Ce lien est invalide ou a expiré."
+
+msgctxt "account"
+msgid "Email verified."
+msgstr "Adresse e-mail vérifiée."
+
+msgctxt "account"
+msgid "Password recovery is temporarily unavailable. Please try again later."
+msgstr "La récupération du mot de passe est temporairement indisponible. Réessaie plus tard."
+
+msgctxt "account"
+msgid "If this address is verified, your password reset request has been accepted."
+msgstr "Si cette adresse est vérifiée, ta demande de réinitialisation du mot de passe a été acceptée."
+
+msgctxt "account"
+msgid "Password changed. Log in with your new password."
+msgstr "Mot de passe modifié. Connecte-toi avec ton nouveau mot de passe."
+
+msgctxt "account"
+msgid "Confirm your {portal} email"
+msgstr "Confirme ton e-mail {portal}"
+
+msgctxt "account"
+msgid "Reset your {portal} password"
+msgstr "Réinitialise ton mot de passe {portal}"
+
+msgctxt "account"
+msgid "Confirm your email: {url}"
+msgstr "Confirme ton e-mail : {url}"
+
+msgctxt "account"
+msgid "Reset your password: {url}"
+msgstr "Réinitialise ton mot de passe : {url}"
+
+msgctxt "account"
+msgid "These documents are in English."
+msgstr "Ces documents sont en anglais."
+
+msgctxt "account"
+msgid "Legal"
+msgstr "Juridique"
+
+msgctxt "account"
+msgid "Toggle theme"
+msgstr "Changer de thème"
+
+msgctxt "account"
+msgid "The document version is too long."
+msgstr "La version du document est trop longue."
+
+msgctxt "account"
+msgid "Could not send the email. Please try again later."
+msgstr "L'e-mail n'a pas pu être envoyé. Réessaie plus tard."
+
+msgctxt "account"
+msgid "If your email is unverified, we sent a verification link."
+msgstr "Si ton adresse e-mail n'est pas vérifiée, nous t'avons envoyé un lien de vérification."
+
+msgctxt "footer"
+msgid "Terms &amp; Game Rules"
+msgstr "Conditions et règles des jeux"
+
+msgctxt "footer"
+msgid "Privacy Notice"
+msgstr "Politique de confidentialité"
+
+msgctxt "navigation"
+msgid "Log in"
+msgstr "Se connecter"
+
+msgctxt "navigation"
+msgid "Log out"
+msgstr "Se déconnecter"
+
+msgctxt "navigation"
+msgid "Sign up"
+msgstr "S’inscrire"
+
+msgctxt "navigation"
+msgid "Games"
+msgstr "Jeux"
+
+msgctxt "navigation"
+msgid "All rights reserved."
+msgstr "Tous droits réservés."
+
+msgctxt "navigation"
+msgid "Contact"
+msgstr "Contact"
+
+msgctxt "navigation"
+msgid "A portal of short browser mini-games for your break."
+msgstr "Des jeux courts pour ta pause."
+
+msgctxt "navigation"
+msgid "Skip to content"
+msgstr "Aller au contenu"

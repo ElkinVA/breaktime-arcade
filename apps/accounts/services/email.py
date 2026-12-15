@@ -10,6 +10,7 @@ from django.db import transaction
 from django.http import HttpRequest
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import override, pgettext
 
 from apps.accounts.models import AccountToken, EmailAddress, User
 from apps.accounts.services.tokens import (
@@ -45,16 +46,16 @@ def send_verification_email(user: User, request: HttpRequest) -> None:
 
 
 def _deliver_verification(recipient: str, raw: str, request: HttpRequest) -> None:
-    path = reverse("accounts:verify_email", args=[raw])
-    # Mail links must always lead to the configured portal, including behind a proxy.
-    url = settings.PORTAL_ORIGIN.rstrip("/") + path
+    with override(getattr(request, "LANGUAGE_CODE", "en")):
+        path = reverse("accounts:verify_email", args=[raw])
+        url = settings.PORTAL_ORIGIN.rstrip("/") + path
+        subject = pgettext("account", "Confirm your {portal} email").format(
+            portal=settings.PORTAL_NAME
+        )
+        body = pgettext("account", "Confirm your email: {url}").format(url=url)
     sent = send_mail(
-        subject=f"Подтверждение почты {settings.PORTAL_NAME}"
-        if getattr(request, "LANGUAGE_CODE", "en") == "ru"
-        else f"Confirm your {settings.PORTAL_NAME} email",
-        message=f"Для подтверждения почты перейдите по ссылке\n{url}"
-        if getattr(request, "LANGUAGE_CODE", "en") == "ru"
-        else f"Confirm your email: {url}",
+        subject=subject,
+        message=body,
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[recipient],
         fail_silently=False,
@@ -118,16 +119,16 @@ def prepare_password_reset_email(
 
 def send_password_reset_email(delivery: PasswordResetDelivery, request: HttpRequest) -> None:
     """Deliver an already-created reset token; never touches the User lock."""
-    path = reverse("accounts:password_reset_confirm", args=[delivery.raw_token])
-    # Mail links must always lead to the configured portal, including behind a proxy.
-    url = settings.PORTAL_ORIGIN.rstrip("/") + path
+    with override(getattr(request, "LANGUAGE_CODE", "en")):
+        path = reverse("accounts:password_reset_confirm", args=[delivery.raw_token])
+        url = settings.PORTAL_ORIGIN.rstrip("/") + path
+        subject = pgettext("account", "Reset your {portal} password").format(
+            portal=settings.PORTAL_NAME
+        )
+        body = pgettext("account", "Reset your password: {url}").format(url=url)
     sent = send_mail(
-        subject=f"Восстановление пароля {settings.PORTAL_NAME}"
-        if getattr(request, "LANGUAGE_CODE", "en") == "ru"
-        else f"Reset your {settings.PORTAL_NAME} password",
-        message=f"Для смены пароля перейдите по одноразовой ссылке\n{url}"
-        if getattr(request, "LANGUAGE_CODE", "en") == "ru"
-        else f"Reset your password: {url}",
+        subject=subject,
+        message=body,
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[delivery.recipient],
         fail_silently=False,

@@ -19,6 +19,7 @@ from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.crypto import constant_time_compare
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.translation import pgettext
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -163,7 +164,9 @@ def register(request: HttpRequest) -> HttpResponse:
                     stale = True
         except LegalConfigurationError:
             return HttpResponse(
-                "Legal documents unavailable.", status=503, headers={"Cache-Control": "no-store"}
+                pgettext("account", "Legal documents unavailable."),
+                status=503,
+                headers={"Cache-Control": "no-store"},
             )
     else:
         snapshot = registration_snapshot()
@@ -183,12 +186,23 @@ def register(request: HttpRequest) -> HttpResponse:
         decision = registration_attempt(device, _ip(request))
         if decision.unavailable:
             unavailable = True
-            messages.error(request, "Сервис регистрации временно недоступен. Попробуйте позже.")
+            messages.error(
+                request,
+                pgettext(
+                    "account", "Registration is temporarily unavailable. Please try again later."
+                ),
+            )
         elif not decision.allowed:
-            messages.error(request, "Слишком много попыток регистрации. Попробуйте позже.")
+            messages.error(
+                request,
+                pgettext("account", "Too many registration attempts. Please try again later."),
+            )
         elif stale:
             release_registration(device, _ip(request))
-            form.add_error(None, "Проверьте актуальные документы и подтвердите согласие заново.")
+            form.add_error(
+                None,
+                pgettext("account", "Review the updated documents and confirm your consent again."),
+            )
         elif form.is_valid():
             form.language_code = getattr(request, "LANGUAGE_CODE", "en")
             try:
@@ -200,13 +214,17 @@ def register(request: HttpRequest) -> HttpResponse:
             except LegalConfigurationError:
                 release_registration(device, _ip(request))
                 return HttpResponse(
-                    "Legal documents unavailable.",
+                    pgettext("account", "Legal documents unavailable."),
                     status=503,
                     headers={"Cache-Control": "no-store"},
                 )
             except (ValidationError, IntegrityError) as exc:
                 release_registration(device, _ip(request))
-                error = str(exc) if isinstance(exc, ValidationError) else "Аккаунт уже существует."
+                error = (
+                    exc.messages[0]
+                    if isinstance(exc, ValidationError)
+                    else pgettext("account", "This account already exists.")
+                )
                 form.add_error(None, error)
             else:
                 if EmailAddress.objects.filter(user=user).exists():
@@ -216,10 +234,14 @@ def register(request: HttpRequest) -> HttpResponse:
                         logger.warning("account.email.verification_send_failed")
                         messages.warning(
                             request,
-                            "Аккаунт создан, но письмо подтверждения не отправлено.",
+                            pgettext(
+                                "account",
+                                "Your account was created, "
+                                "but the verification email could not be sent.",
+                            ),
                         )
                 auth_login(request, user)
-                messages.success(request, "Аккаунт создан.")
+                messages.success(request, pgettext("account", "Account created."))
                 return redirect(_safe_next(request, reverse("account:profile")))
         else:
             release_registration(device, _ip(request))
@@ -253,10 +275,15 @@ def login_view(request: HttpRequest) -> HttpResponse:
         allowed = decision.allowed
         unavailable = decision.unavailable
         if unavailable:
-            messages.error(request, "Сервис входа временно недоступен. Попробуйте позже.")
+            messages.error(
+                request,
+                pgettext("account", "Login is temporarily unavailable. Please try again later."),
+            )
             return render(request, "accounts/login.html", {"form": form}, status=503)
         if not allowed:
-            messages.error(request, "Слишком много попыток входа. Попробуйте позже.")
+            messages.error(
+                request, pgettext("account", "Too many login attempts. Please try again later.")
+            )
         elif form.is_valid():
             user = form.get_user()
             if user.is_staff:
@@ -531,9 +558,7 @@ def two_factor_disable(request: HttpRequest) -> HttpResponse:
 def _invalid_account_link(request: HttpRequest) -> None:
     messages.error(
         request,
-        "Ссылка недействительна или истекла."
-        if getattr(request, "LANGUAGE_CODE", "en") == "ru"
-        else "This link is invalid or has expired.",
+        pgettext("account", "This link is invalid or has expired."),
     )
 
 
@@ -549,9 +574,7 @@ def verify_email(request: HttpRequest, token: str) -> HttpResponse:
     else:
         messages.success(
             request,
-            "Email подтверждён."
-            if getattr(request, "LANGUAGE_CODE", "en") == "ru"
-            else "Email verified.",
+            pgettext("account", "Email verified."),
         )
     return redirect("account:profile" if request.user.is_authenticated else "accounts:login")
 
@@ -563,9 +586,14 @@ def resend_verification(request: HttpRequest) -> HttpResponse:
         send_verification_email(_user(request), request)
     except Exception:
         logger.warning("account.email.resend_failed")
-        messages.error(request, "Не удалось отправить письмо. Попробуйте позже.")
+        messages.error(
+            request, pgettext("account", "Could not send the email. Please try again later.")
+        )
     else:
-        messages.info(request, "Если email указан и не подтверждён, письмо отправлено.")
+        messages.info(
+            request,
+            pgettext("account", "If your email is unverified, we sent a verification link."),
+        )
     return redirect("account:profile")
 
 
@@ -577,9 +605,10 @@ def password_reset_request(request: HttpRequest) -> HttpResponse:
         if decision.unavailable:
             messages.error(
                 request,
-                "Сервис восстановления временно недоступен. Попробуйте позже."
-                if getattr(request, "LANGUAGE_CODE", "en") == "ru"
-                else "Password recovery is temporarily unavailable. Please try again later.",
+                pgettext(
+                    "account",
+                    "Password recovery is temporarily unavailable. Please try again later.",
+                ),
             )
             return render(request, "accounts/password_reset.html", {"form": form}, status=503)
         if decision.allowed:
@@ -618,9 +647,10 @@ def password_reset_request(request: HttpRequest) -> HttpResponse:
                     logger.warning("account.email.password_reset_send_failed")
         messages.success(
             request,
-            "Если для этого email есть подтверждённый аккаунт, запрос на восстановление принят."
-            if getattr(request, "LANGUAGE_CODE", "en") == "ru"
-            else "If this address is verified, your password reset request has been accepted.",
+            pgettext(
+                "account",
+                "If this address is verified, your password reset request has been accepted.",
+            ),
         )
         return redirect("accounts:login")
     return render(request, "accounts/password_reset.html", {"form": form})
@@ -663,9 +693,7 @@ def password_reset_confirm(request: HttpRequest, token: str) -> HttpResponse:
             _invalidate_other_sessions(request, user)
         messages.success(
             request,
-            "Пароль изменён. Войдите с новым паролем."
-            if getattr(request, "LANGUAGE_CODE", "en") == "ru"
-            else "Password changed. Log in with your new password.",
+            pgettext("account", "Password changed. Log in with your new password."),
         )
         return redirect("accounts:login")
     return render(request, "accounts/password_reset_confirm.html", {"form": form, "token": token})

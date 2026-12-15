@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from django import template
 from django.http import HttpRequest
+from django.utils.translation import get_language, pgettext
 
 from apps.i18n.middleware import get_active_languages
 from apps.i18n.services import plural_translation, translate
@@ -55,14 +56,34 @@ def ba_t(context: dict[str, Any], full_key: str, **params: Any) -> str:
     if current is None:
         return ""
 
-    return translate(
-        namespace,
-        key,
-        current,
-        params=params,
-        fallback=fallback,
-        dictionaries=_dictionaries_for(request),
+    dictionaries = _dictionaries_for(request)
+    value = translate(
+        namespace, key, current, params=params, fallback=fallback, dictionaries=dictionaries
     )
+    # Only translate the stock English fallback for shared navigation.
+    # Never reinterpret an editor's published text in the requested language.
+    if (
+        full_key in _NAVIGATION_KEYS
+        and current.code != "en"
+        and current.code == get_language()
+        and key not in dictionaries.get(current).get(namespace, {})
+    ):
+        return pgettext("navigation", value) if value else ""
+    return value
+
+
+_NAVIGATION_KEYS = frozenset(
+    {
+        "auth.login",
+        "auth.logout",
+        "auth.register",
+        "nav.games",
+        "footer.contact",
+        "footer.rights",
+        "footer.tagline",
+        "ui.skip_to_content",
+    }
+)
 
 
 @register.simple_tag(takes_context=True)
