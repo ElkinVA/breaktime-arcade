@@ -2,7 +2,7 @@
 {% block title %}{{ seo.title }} — Breaktime Arcade{% endblock %}
 {% block meta %}{% include "partials/seo_meta.html" %}{% endblock %}
 {% block content %}
-<article class="max-w-3xl mx-auto px-4 py-10" data-testid="content-page">
+<article lang="{{ page_language }}" class="max-w-3xl mx-auto px-4 py-10" data-testid="content-page">
     <p class="text-sm text-muted mb-2">
         <a class="text-accent" href="{% url 'catalog:home' %}">Breaktime Arcade</a>
     </p>

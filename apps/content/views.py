@@ -9,23 +9,10 @@ from django.utils.translation import get_language
 
 from apps.catalog.services.seo import OG_LOCALES, SeoAlternate, SeoMeta
 from apps.content.services.pages import get_cached_page
-from apps.i18n.services.language_registry import get_ready_language_codes_safely
-
-
-def _translation_for(
-    translations: dict[str, dict[str, str]],
-    language: str,
-    fallback: str,
-) -> tuple[str, dict[str, str]] | None:
-    """Pick the requested translation, then the fallback, then any available."""
-    for code in (language, fallback):
-        value = translations.get(code)
-        if value is not None:
-            return code, value
-    if translations:
-        code = sorted(translations)[0]
-        return code, translations[code]
-    return None
+from apps.i18n.services.language_registry import (
+    get_active_language_codes_safely,
+    get_ready_language_codes_safely,
+)
 
 
 def page_detail(request: HttpRequest, slug: str) -> HttpResponse:
@@ -33,24 +20,33 @@ def page_detail(request: HttpRequest, slug: str) -> HttpResponse:
     if payload is None:
         raise Http404("Page not found")
 
-    ready_codes = tuple(get_ready_language_codes_safely()) or ("en",)
-    fallback = "en" if "en" in ready_codes else ready_codes[0]
-    language = str(get_language() or fallback)
-    translations = {str(code).lower(): value for code, value in payload["translations"].items()}
-    selected = _translation_for(translations, language, fallback)
-    if selected is None:
+    # The page cache can outlive language activation changes. Apply the same
+    # completeness rule as the sitemap even to previously cached entries.
+    active = set(get_active_language_codes_safely())
+    if not active:
+        return HttpResponse(
+            "Language registry unavailable.", status=503, headers={"Cache-Control": "no-store"}
+        )
+    translations = {
+        str(code).lower(): value
+        for code, value in payload["translations"].items()
+        if str(code).lower() in active and value["title"].strip() and value["body"].strip()
+    }
+    if not translations:
         raise Http404("Page has no translation")
 
-    translation_language, translation = selected
-    indexable = language in ready_codes and translation_language == language
-    canonical_language = (
-        language if indexable else (fallback if fallback in translations else translation_language)
-    )
+    language = str(get_language() or "en").lower()
+    alternate_codes = [code for code in get_ready_language_codes_safely() if code in translations]
+    default_code = "en" if "en" in alternate_codes else next(iter(alternate_codes), None)
+    fallback = default_code or ("en" if "en" in translations else min(translations))
+    translation_language = language if language in translations else fallback
+    translation = translations[translation_language]
+    indexable = language in alternate_codes
+    canonical_language = language if indexable else (default_code or translation_language)
     title = translation["seo_title"].strip() or translation["title"].strip()
     description = translation["seo_description"].strip()
     origin = settings.PORTAL_ORIGIN.rstrip("/")
     path = f"/{canonical_language}/pages/{payload['slug']}/"
-    alternate_codes = [code for code in ready_codes if code in translations]
     alternates = tuple(
         SeoAlternate(
             hreflang=code,
@@ -58,23 +54,19 @@ def page_detail(request: HttpRequest, slug: str) -> HttpResponse:
         )
         for code in alternate_codes
     )
-    default_code = (
-        fallback
-        if fallback in alternate_codes
-        else (alternate_codes[0] if alternate_codes else canonical_language)
-    )
-    alternates += (
-        SeoAlternate(
-            hreflang="x-default",
-            url=f"{origin}/{default_code}/pages/{payload['slug']}/",
-        ),
-    )
+    if default_code:
+        alternates += (
+            SeoAlternate(
+                hreflang="x-default",
+                url=f"{origin}/{default_code}/pages/{payload['slug']}/",
+            ),
+        )
     seo = SeoMeta(
         title=title,
         description=description,
         canonical_url=f"{origin}{path}",
         alternates=alternates,
-        og_locale=OG_LOCALES.get(language, language),
+        og_locale=OG_LOCALES.get(translation_language, translation_language),
         noindex=not indexable,
     )
     return TemplateResponse(
@@ -82,6 +74,7 @@ def page_detail(request: HttpRequest, slug: str) -> HttpResponse:
         "content/page.html",
         {
             "seo": seo,
+            "page_language": translation_language,
             "page_title": translation["title"].strip(),
             "page_body": translation["body"],
             "page_slug": payload["slug"],
