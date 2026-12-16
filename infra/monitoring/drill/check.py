@@ -11,7 +11,7 @@ ALERTS = ("BreaktimePublicationFailed", "BreaktimeBackupFailed")
 
 
 def wait_for(status: str, alert: str) -> None:
-    deadline = time.monotonic() + 90
+    deadline = time.monotonic() + (160 if alert == "BreaktimeMetricsIncomplete" else 60)
     while time.monotonic() < deadline:
         try:
             with urlopen("http://mail:8025/api/v1/messages", timeout=3) as response:
@@ -30,14 +30,27 @@ def wait_for(status: str, alert: str) -> None:
     raise TimeoutError(f"Missing {status} notification")
 
 
+Path("requests.txt").write_text("ba_request_metrics_enabled 1\n", encoding="ascii")
 for failures, status in [(1, "firing"), (0, "resolved")]:
     pending = METRICS.with_suffix(".new")
     pending.write_text(
         f"ba_publication_failures_last_hour {failures}\n"
         f"ba_backup_last_attempt_failed {failures}\n"
-        'ba_probe_success{probe="backup_remote"} 1\n',
+        'ba_probe_success{probe="db"} 1\n'
+        'ba_probe_success{probe="cache"} 1\n'
+        'ba_probe_success{probe="backup"} 1\n'
+        f"ba_publication_last_success_timestamp_seconds {int(time.time())}\n",
         encoding="ascii",
     )
     pending.replace(METRICS)
     for alert in ALERTS:
         wait_for(status, alert)
+
+# Keep HTTP 200 and a usable previous copy, but lose one mandatory signal.
+healthy = METRICS.read_text(encoding="ascii")
+pending.write_text(healthy.replace("ba_backup_last_attempt_failed 0\n", ""), encoding="ascii")
+pending.replace(METRICS)
+wait_for("firing", "BreaktimeMetricsIncomplete")
+pending.write_text(healthy, encoding="ascii")
+pending.replace(METRICS)
+wait_for("resolved", "BreaktimeMetricsIncomplete")

@@ -44,6 +44,36 @@ groups:
 
   - name: breaktime-operations
     rules:
+      - record: ba_monitoring_last_evaluation_timestamp_seconds
+        expr: time()
+      - alert: BreaktimeScrapeMissing
+        expr: |
+          absent(up{job="breaktime-throttle"})
+          or absent(up{job="breaktime-operations"})
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Monitoring job missing: {{ $labels.job }}"
+      - alert: BreaktimeMetricsIncomplete
+        # A successful scrape can still be an empty or misrouted response.
+        # Preserve the target labels and never require traffic-dependent counters.
+        expr: |
+          (up{job="breaktime-throttle"} == 1
+            unless on(job, instance) ba_request_metrics_enabled == 1)
+          or (up{job="breaktime-operations"} == 1
+            unless on(job, instance) ba_probe_success{probe="db"})
+          or (up{job="breaktime-operations"} == 1
+            unless on(job, instance) ba_probe_success{probe="cache"})
+          or (up{job="breaktime-operations"} == 1
+            and on(job, instance) ba_probe_success{probe="cache"} == 1
+            unless on(job, instance) ba_publication_last_success_timestamp_seconds)
+          or (up{job="breaktime-operations"} == 1
+            and on(job, instance) ba_probe_success{probe="backup"} == 1
+            unless on(job, instance) ba_backup_last_attempt_failed)
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Required metrics missing: {{ $labels.job }}"
       - alert: BreaktimeScrapeUnavailable
         expr: up{job=~"breaktime-(throttle|operations)"} == 0
         for: 2m

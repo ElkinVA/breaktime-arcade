@@ -12,3 +12,7 @@ scrape_configs:
     metrics_path: /metrics.txt
     static_configs:
       - targets: ["fixture:8000"]
+  - job_name: breaktime-throttle
+    metrics_path: /requests.txt
+    static_configs:
+      - targets: ["fixture:8000"]

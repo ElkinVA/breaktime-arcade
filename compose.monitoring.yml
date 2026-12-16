@@ -19,6 +19,13 @@ services:
       BA_METRICS_ENABLED: "1"
 
   prometheus:
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/etc/prometheus/check-evaluation.sh"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 5s
+      retries: 3
     image: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
@@ -27,6 +34,7 @@ services:
       - "--web.listen-address=0.0.0.0:9090"
     volumes:
       - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/monitoring/check-evaluation.sh:/etc/prometheus/check-evaluation.sh:ro
       - ./infra/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
     networks: [monitoring]

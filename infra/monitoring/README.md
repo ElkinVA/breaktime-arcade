@@ -107,3 +107,44 @@ Keep the drill configuration separate from the monitoring overlay. Before
 launch, verify delivery and recovery through the selected external channel
 with the designated operator. This drill covers neither production SMTP
 authentication and TLS nor receipt by a person.
+
+## Detecting gaps in monitoring
+
+Both static jobs are required. After two minutes, a failed target
+(`BreaktimeScrapeUnavailable`), an absent job (`BreaktimeScrapeMissing`)
+and a successful response missing required data (`BreaktimeMetricsIncomplete`)
+have distinct alerts. Check the target, job name, scrape path and deployed
+rules before interpreting any apparent recovery. Loss of a series also
+clears comparisons against its previous value.
+
+The request scrape emits `ba_request_metrics_enabled` even with zero traffic.
+The operations scrape must include database and cache probes, the scheduler
+timestamp when the cache is healthy, and the outcome of the latest full
+attempt when a usable backup is reported. Disabled backup checks and a failed
+cache do not require those dependent series. A timestamp of zero still means
+the scheduler has not reported a successful tick.
+
+Prometheus cannot notify about its own shutdown. Its Docker health check
+requires a ready API and a recent timestamp from the operations rule group.
+The check tolerates up to 120 seconds without an evaluation. Mount
+`check-evaluation.sh` read-only alongside `prometheus.yml` and `alerts.yml`
+when deploying a custom overlay. Use Docker Compose supporting
+`healthcheck.start_interval`.
+
+From the Docker host, run the following with an account authorized to use
+Docker, substituting the actual container name if needed.
+
+```bash
+bash infra/monitoring/check.sh ba-staging-prometheus-1
+```
+
+A nonzero exit includes stopped, paused, missing and unhealthy containers,
+timeouts and missing or stale rule evaluations. Provide this exit status to
+an independent supervisor. No monitor inside this host can detect loss of
+the entire VPS. An external uptime check and notification destination are
+still required. Never publish the Prometheus API for this purpose.
+
+The disposable drill removes the backup outcome for more than two minutes
+while its endpoint continues returning HTTP 200. It checks firing and
+resolution emails, then stops and restarts only the temporary Prometheus
+container and verifies the host check before, during and after the outage.

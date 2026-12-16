@@ -192,7 +192,12 @@ def metrics_view(request: HttpRequest) -> HttpResponse:
 
             payload = render_operations()
         else:
-            payload = render_metrics()
+            # This endpoint can be idle indefinitely. Mark a successful render
+            # even when no worker has created any request counter yet.
+            payload = (
+                render_metrics()
+                + b"# TYPE ba_request_metrics_enabled gauge\nba_request_metrics_enabled 1\n"
+            )
     except Exception:
         return HttpResponse(status=503)
     response = HttpResponse(payload, content_type=CONTENT_TYPE_LATEST)

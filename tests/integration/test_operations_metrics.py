@@ -39,7 +39,10 @@ def test_operations_are_private_and_separate(enabled, monkeypatch):
     assert client.get(PATH, REMOTE_ADDR="192.0.2.1").status_code == 403
     assert client.get(PATH, HTTP_X_REAL_IP="").status_code == 403
     assert client.post(PATH).status_code == 405
-    assert client.get("/internal/metrics").status_code == 200
+    monkeypatch.setattr(metrics, "render_metrics", lambda: b"")
+    idle = client.get("/internal/metrics")
+    assert idle.status_code == 200
+    assert [(s.name, s.value) for s in samples(idle.content)] == [("ba_request_metrics_enabled", 1)]
     monkeypatch.delenv("BA_METRICS_ENABLED")
     assert client.get(PATH).status_code == 404
 
@@ -65,6 +68,7 @@ def test_operational_failure_has_no_fake_queue_or_error_text(
     response = Client().get(PATH)
     assert response.status_code == 200
     data = response.content.decode()
+    assert "ba_request_metrics_enabled" not in data
     assert 'ba_probe_success{probe="zip_queue"} 0.0' in data
     assert 'ba_probe_success{probe="backup_remote"} 0.0' in data
     assert 'ba_queue_depth{queue="zip"}' not in data

@@ -154,3 +154,68 @@ tests:
       - eval_time: 3m
         alertname: BreaktimeBackupFailed
         exp_alerts: []
+
+  # Removal from discovery makes up disappear instead of becoming zero.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="breaktime-operations",instance="web:8000"}'
+        values: '1 stale _ _ 1'
+      - series: 'up{job="breaktime-throttle",instance="web:8000"}'
+        values: '1x4'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: BreaktimeScrapeMissing
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: BreaktimeScrapeMissing
+        exp_alerts:
+          - exp_labels: {severity: critical, job: breaktime-operations}
+            exp_annotations: {summary: "Monitoring job missing: breaktime-operations"}
+      - eval_time: 4m
+        alertname: BreaktimeScrapeMissing
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="breaktime-operations",instance="web:8000"}'
+        values: '1x7'
+      - series: 'ba_probe_success{job="breaktime-operations",instance="web:8000",probe="db"}'
+        values: '1x7'
+      - series: 'ba_probe_success{job="breaktime-operations",instance="web:8000",probe="cache"}'
+        values: '1x7'
+      - series: 'ba_publication_last_success_timestamp_seconds{job="breaktime-operations",instance="web:8000"}'
+        values: '1 stale _ _ 240 300 360 420'
+      - series: 'ba_probe_success{job="breaktime-operations",instance="web:8000",probe="backup"}'
+        values: '1x7'
+      - series: 'ba_backup_last_attempt_failed{job="breaktime-operations",instance="web:8000"}'
+        values: '0x3 stale _ _ 0'
+      - series: 'up{job="breaktime-throttle",instance="idle"}'
+        values: '1x7'
+      - series: 'ba_request_metrics_enabled{job="breaktime-throttle",instance="idle"}'
+        values: '1x7'
+      - series: 'up{job="breaktime-throttle",instance="empty"}'
+        values: '1x3 0x3'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BreaktimeMetricsIncomplete
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: BreaktimeMetricsIncomplete
+        exp_alerts:
+          - exp_labels: {severity: critical, job: breaktime-operations, instance: "web:8000"}
+            exp_annotations: {summary: "Required metrics missing: breaktime-operations"}
+          - exp_labels: {severity: critical, job: breaktime-throttle, instance: empty}
+            exp_annotations: {summary: "Required metrics missing: breaktime-throttle"}
+      - eval_time: 6m
+        alertname: BreaktimeMetricsIncomplete
+        exp_alerts:
+          - exp_labels: {severity: critical, job: breaktime-operations, instance: "web:8000"}
+            exp_annotations: {summary: "Required metrics missing: breaktime-operations"}
+      - eval_time: 7m
+        alertname: BreaktimeMetricsIncomplete
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: BreaktimeScrapeUnavailable
+        exp_alerts:
+          - exp_labels: {severity: critical, job: breaktime-throttle, instance: empty}
+            exp_annotations: {summary: "Internal monitoring endpoint unavailable"}
