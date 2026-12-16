@@ -3,6 +3,66 @@
 from __future__ import annotations
 
 
+def verify_burst(game_id, entries, results, board, credits, daily):
+    """Check persisted identities and totals without assuming commit order."""
+    from collections import Counter
+    from datetime import UTC
+
+    assert len(entries) == len(results) == 400
+    expected = {}
+    finishes = Counter()
+    submissions = set()
+    for value, (entry, result) in enumerate(zip(entries, results, strict=True), 1):
+        assert result.game_id == entry.game_id == game_id
+        assert result.game_version_id == entry.game_version_id
+        assert result.session_id == entry.pk and result.value == value
+        assert result.user_id == entry.subject_id and result.subject_type == "user"
+        assert result.idempotency_key == (
+            f"drill-{value - 1}" if value <= 300 else f"burst-{value - 301}"
+        )
+        assert result.is_public and not result.is_test and not result.is_quarantined
+        reply = result.response
+        assert reply["status"] == "saved"
+        rank = reply["rank"]
+        assert type(rank) is int and 1 <= rank <= 301
+        assert type(reply["is_personal_best"]) is bool
+        if value <= 300 or value == 400:
+            assert reply["is_personal_best"] is True
+        # The burst player always leads, even if a better attempt committed first.
+        if value > 300:
+            assert rank == 1
+        assert reply["is_record"] is (reply["is_personal_best"] and rank == 1)
+        expected[result.user_id] = (result.value, result.pk, result.epoch)
+        submissions.add((result.user_id, result.session.finished_at))
+        finishes[result.session.finished_at.astimezone(UTC).date()] += 1
+
+    assert len(board) == len(expected) == len(credits) == 301
+    assert {
+        row.user_id: (row.value, row.best_result_id, row.epoch)
+        for row in board
+        if row.game_id == game_id and row.is_public
+    } == expected
+    assert {
+        c.subject_id for c in credits if c.game_id == game_id and c.subject_type == "user"
+    } == set(expected)
+    # A run can cross UTC midnight. The first credited submission need not have
+    # the earliest timestamp among concurrent attempts.
+    assert all((c.subject_id, c.last_credited_at) in submissions for c in credits)
+    unique = Counter(c.last_credited_at.astimezone(UTC).date() for c in credits)
+    assert len(daily) == len(finishes)
+    assert {
+        row.date: (row.sessions, row.completions, row.unique_sessions, row.avg_duration_ms)
+        for row in daily
+        if row.game_id == game_id
+    } == {day: (count, count, unique[day], 30000) for day, count in finishes.items()}
+    assert sum(row.unique_sessions for row in daily) == 301
+    return {
+        "verified_bests": len(board),
+        "verified_credits": len(credits),
+        "verified_completions": sum(row.completions for row in daily),
+    }
+
+
 def main():
     if not __debug__:
         raise RuntimeError("Assertions required")
@@ -316,9 +376,18 @@ def main():
             if scenario == "s3":
                 assert len(extra["service_samples"]) == 100
                 assert GameSession.objects.filter(state="finished").count() == 400
-                assert dict(GameResult.objects.values_list("session_id", "value")) == {
-                    entry.pk: i + 1 for i, entry in enumerate(entries)
-                }
+                from apps.gameplay.models import GameDailyStats, GamePlayCredit
+
+                extra.update(
+                    verify_burst(
+                        game.pk,
+                        entries,
+                        list(GameResult.objects.select_related("session").order_by("value")),
+                        list(LeaderboardEntry.objects.all()),
+                        list(GamePlayCredit.objects.all()),
+                        list(GameDailyStats.objects.all()),
+                    )
+                )
                 expected_best = {user.pk: i + 1 for i, user in enumerate(users)}
                 expected_best[special.pk] = 400
             assert dict(LeaderboardEntry.objects.values_list("user_id", "value")) == expected_best
