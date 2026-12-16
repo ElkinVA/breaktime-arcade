@@ -129,6 +129,8 @@ http {
             proxy_set_header X-Forwarded-Host $host;
             proxy_set_header X-Request-ID $request_id;
             proxy_set_header Connection "";
+            proxy_hide_header X-Drill-Proxy;
+            add_header X-Drill-Proxy $request_time always;
             add_header X-Upstream-Headers $upstream_header_time always;
             add_header X-Drill-Secure $ssl_protocol always;
         }

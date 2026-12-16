@@ -17,7 +17,7 @@ from http.client import HTTPSConnection
 from pathlib import Path
 from threading import Lock
 
-from .metrics import Sample, burst_summary, meets_thresholds, report, upstream_timing
+from .metrics import Sample, burst_summary, meets_thresholds, proxy_timing, report, upstream_timing
 
 clock = time.perf_counter
 
@@ -90,9 +90,22 @@ def exercise(config, path, minutes, scenario="s4", trigger=None, *, preconnect=F
         if response.status != expected:
             raise RuntimeError(f"{kind} HTTP {response.status} at tick {tick}")
         assert response.getheader("X-Drill-Secure") in ("TLSv1.2", "TLSv1.3")
+        proxy = proxy_timing(response.getheader("X-Drill-Proxy"))
         upstream, retries = upstream_timing(response.getheader("X-Upstream-Headers"))
         rows.append(
-            Sample(kind, tick, due, dispatched, sent, received, done, upstream, retries, connect_ms)
+            Sample(
+                kind,
+                tick,
+                due,
+                dispatched,
+                sent,
+                received,
+                done,
+                upstream,
+                proxy,
+                retries,
+                connect_ms,
+            )
         )
         if kind == "catalog":
             assert b"Drill 0" in raw

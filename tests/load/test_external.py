@@ -47,7 +47,11 @@ class Connection:
         return self
 
     def getheader(self, name):
-        return {"X-Drill-Secure": "TLSv1.3", "X-Upstream-Headers": "0.000"}[name]
+        return {
+            "X-Drill-Secure": "TLSv1.3",
+            "X-Upstream-Headers": "0.000",
+            "X-Drill-Proxy": "0.003",
+        }[name]
 
     def read(self):
         if self.status == 204:
@@ -87,6 +91,7 @@ def test_two_minutes_and_reuse(inputs):
     report = external.exercise(config, clients, 2)
     assert report["overall"]["count"] == 11400
     assert report["connections"] == 300
+    assert report["overall"]["proxy_headers_ms"] == [3, 3, 3, 3]
     assert report["elapsed_s"] == pytest.approx(120 - 1 / 60)
     assert len(report["ping_ms"]) == 13
     assert set(config["ids"]) == {"new"}
@@ -206,3 +211,17 @@ def test_bad_limit_rejected_before_connection(monkeypatch):
     with pytest.raises(SystemExit) as exc:
         external.main()
     assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("value", [None, "0.001, 0.002"])
+def test_missing_or_duplicate_proxy_measurement_aborts_run(inputs, monkeypatch, value):
+    config, clients = inputs
+    original = Connection.getheader
+
+    def getheader(self, name):
+        return value if name == "X-Drill-Proxy" else original(self, name)
+
+    monkeypatch.setattr(Connection, "getheader", getheader)
+    with pytest.raises(ValueError, match="proxy timing"):
+        external.exercise(config, clients, 1, "s3", Mock())
+    assert all(c.closed for c in clients)

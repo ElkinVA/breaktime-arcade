@@ -19,6 +19,16 @@ def upstream_timing(value: str | None) -> tuple[float, int]:
     return float(attempts[-1]) * 1000, len(attempts) - 1
 
 
+def proxy_timing(value: str | None) -> float:
+    """Parse one Nginx request duration at response header generation."""
+    if not value or not re.fullmatch(r"[0-9]+[.][0-9]{3}", value):
+        raise ValueError("Missing or invalid proxy timing")
+    ms = float(value) * 1000
+    if not isfinite(ms):
+        raise ValueError("Invalid proxy timing")
+    return ms
+
+
 @dataclass(frozen=True, slots=True)
 class Sample:
     kind: str
@@ -29,6 +39,7 @@ class Sample:
     headers: float
     finished: float
     upstream_ms: float
+    proxy_ms: float
     retries: int = 0
     connect_ms: float = 0.0
 
@@ -38,6 +49,8 @@ class Sample:
             raise ValueError("Invalid client timeline")
         if not 0 <= self.connect_ms <= (self.headers - self.sent) * 1000:
             raise ValueError("Invalid connection duration")
+        if not isfinite(self.proxy_ms) or self.proxy_ms < 0:
+            raise ValueError("Invalid proxy sample")
         if self.kind not in RATES or not isfinite(self.upstream_ms) or self.upstream_ms < 0:
             raise ValueError("Invalid upstream sample")
 
@@ -57,6 +70,7 @@ def summary(rows: list[Sample]):
         ("after_connect", [(r.headers - r.sent) * 1000 - r.connect_ms for r in rows]),
         ("headers", [(r.headers - r.sent) * 1000 for r in rows]),
         ("body", [(r.finished - r.headers) * 1000 for r in rows]),
+        ("proxy_headers", [r.proxy_ms for r in rows]),
         ("upstream_headers", [r.upstream_ms for r in rows]),
     ]:
         values.sort()
@@ -79,6 +93,7 @@ def slow_requests(rows: list[Sample]):
             "connect_ms": round(r.connect_ms, 3),
             "after_connect_ms": round((r.headers - r.sent) * 1000 - r.connect_ms, 3),
             "body_ms": round((r.finished - r.headers) * 1000, 3),
+            "proxy_headers_ms": round(r.proxy_ms, 3),
             "upstream_headers_ms": round(r.upstream_ms, 3),
             "upstream_retries": r.retries,
         }
@@ -108,16 +123,19 @@ def report(rows: list[Sample], minutes: int, scenario: str = "s4"):
         if Counter(r.kind for r in batch) != expected:
             raise ValueError("Incomplete load profile")
     per_second = {}
-    if scenario in {"s2", "s3"}:
+    if scenario in {"s1", "s2", "s3"}:
         for kind in expected:
-            rate = {"create": 30, "activate": 30, "heartbeat": 10, "result": 60}[kind]
+            rate = {"catalog": 60, "create": 30, "activate": 30, "heartbeat": 10, "result": 60}[
+                kind
+            ]
             ordered = sorted((r for r in rows if r.kind == kind), key=lambda r: r.tick)
-            if [r.tick for r in ordered] != list(range(300)):
+            count = minutes * 3600 if scenario == "s1" else 300
+            if [r.tick for r in ordered] != list(range(count)):
                 raise ValueError("Duplicated or missing visitor in fixed schedule")
-            per_second[kind] = [summary(ordered[i : i + rate]) for i in range(0, 300, rate)]
+            per_second[kind] = [summary(ordered[i : i + rate]) for i in range(0, count, rate)]
     return {
         "scheduled_seconds": per_second,
-        "slow_requests": slow_requests(rows) if scenario == "s4" else [],
+        "slow_requests": slow_requests(rows),
         "scenario": scenario,
         "quantiles": ["p50", "p95", "p99", "max"],
         "overall": summary(rows),

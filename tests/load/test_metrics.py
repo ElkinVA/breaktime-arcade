@@ -2,11 +2,11 @@ from dataclasses import replace
 
 import pytest
 
-from .metrics import RATES, Sample, report, summary, upstream_timing
+from .metrics import RATES, Sample, proxy_timing, report, summary, upstream_timing
 
 
 def sample(kind="catalog", tick=0):
-    return Sample(kind, tick, 0, 0.001, 0.003, 0.013, 0.017, 6)
+    return Sample(kind, tick, 0, 0.001, 0.003, 0.013, 0.017, 6, 8)
 
 
 def test_components_and_nearest_rank():
@@ -153,6 +153,51 @@ def test_s4_slow_requests_match_original_samples():
         "connect_ms": 4,
         "after_connect_ms": 6,
         "body_ms": 488,
+        "proxy_headers_ms": 8,
         "upstream_headers_ms": 6,
         "upstream_retries": 0,
     }
+
+
+@pytest.mark.parametrize(
+    "value", [None, "", "-", "0.3", "0.100, 0.201", " 0.100", "-0.200", "9" * 400 + ".000"]
+)
+def test_proxy_requires_one_finite_duration(value):
+    with pytest.raises(ValueError):
+        proxy_timing(value)
+
+
+def test_proxy_and_upstream_are_independent():
+    assert proxy_timing("1.234") == 1234
+    assert proxy_timing("0.000") == 0
+    for bad in (-1, float("inf"), float("nan")):
+        with pytest.raises(ValueError):
+            replace(sample(), proxy_ms=bad)
+
+
+def test_s1_separates_startup_from_later_seconds_and_keeps_slow_pairs():
+    rows = [sample(tick=i) for i in range(7200)]
+    for i in range(4):
+        rows[i] = replace(rows[i], headers=0.6, finished=0.61, proxy_ms=420)
+    rows[3600] = replace(rows[3600], headers=1.2, finished=1.3, proxy_ms=50)
+    result = report(rows[::-1], 2, "s1")
+    seconds = result["scheduled_seconds"]["catalog"]
+    assert len(seconds) == 120
+    assert seconds[0]["proxy_headers_ms"][1] == 420
+    assert seconds[1]["proxy_headers_ms"][1] == 8
+    assert seconds[60]["over500"] == 1
+    assert result["overall"]["over500"] == len(result["slow_requests"]) == 5
+    assert result["slow_requests"][-1]["proxy_headers_ms"] == 50
+    rows[-1] = rows[-2]
+    with pytest.raises(ValueError, match="Duplicated"):
+        report(rows, 2, "s1")
+
+
+@pytest.mark.parametrize("scenario", ["s2", "s3"])
+def test_fixed_schedules_retain_slow_http_pairs(scenario):
+    kinds = ["result"] if scenario == "s3" else ["create", "activate", "heartbeat"]
+    rows = [sample(kind, i) for i in range(300) for kind in kinds]
+    rows[0] = replace(rows[0], finished=0.501, proxy_ms=7)
+    result = report(rows, 1, scenario)
+    assert len(result["slow_requests"]) == 1
+    assert result["slow_requests"][0]["proxy_headers_ms"] == 7
