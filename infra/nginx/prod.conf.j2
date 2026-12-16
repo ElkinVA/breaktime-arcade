@@ -62,6 +62,8 @@ http {
         zone django 64k;
         server web-proxy:8000 resolve;
         keepalive 16;
+        # Drop idle sockets before Gunicorn's two-second keepalive expires.
+        keepalive_timeout 1s;
     }
 
     # Unknown HTTP Host: no redirect, no information.

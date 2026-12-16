@@ -49,7 +49,12 @@ http {
         "~*/index\.html$"           "no-cache";
     }
 
-    upstream django { server web:8000; keepalive 16; }
+    upstream django {
+        server web:8000;
+        keepalive 16;
+        # Drop idle sockets before Gunicorn's two-second keepalive expires.
+        keepalive_timeout 1s;
+    }
 
     # Portal. The loopback-published port is the only ingress; the allowlist is
     # defence-in-depth and is narrowed to the staging edge Docker network.

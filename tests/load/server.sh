@@ -16,6 +16,18 @@ drill_docker(){ sudo -n docker "$@"; }
 label="ba.s4=${SOCKET_DIR##*/}"
 mkdir -m 700 "$SOCKET_DIR"
 cleanup(){
+    # Never copy raw nginx diagnostics (paths, request details) to the client.
+    if [ -n "${proxy:-}" ]; then
+        drill_docker logs "$proxy" 2>&1 | awk '
+            /upstream prematurely closed/ {closed++}
+            /Connection reset by peer/ {reset++}
+            /Connection refused/ {refused++}
+            /worker_connections are not enough/ {capacity++}
+            /upstream timed out/ {timeout++}
+            END {printf "nginx closed=%d reset=%d refused=%d capacity=%d timeout=%d\n",
+                  closed, reset, refused, capacity, timeout}
+        ' >&2 || true
+    fi
     for container in "${app:-}" "${proxy:-}" "${cache:-}" "${tmpdb:-}"; do
         if [ -n "$container" ]; then drill_docker stop -t 5 "$container" >/dev/null 2>&1 || true; fi
     done
@@ -94,7 +106,12 @@ http {
     gzip on;
     gzip_min_length 1024;
     gzip_types text/css text/javascript application/javascript application/json image/svg+xml;
-    upstream django { server 127.0.0.1:8000; keepalive 16; }
+    upstream django {
+        server 127.0.0.1:8000;
+        keepalive 16;
+        # Drop idle sockets before Gunicorn's two-second keepalive expires.
+        keepalive_timeout 1s;
+    }
     server {
         listen unix:/edge/s4.sock ssl;
         ssl_protocols TLSv1.2 TLSv1.3;
