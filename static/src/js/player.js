@@ -277,31 +277,36 @@ if (frame) {
 
     // All keys share one revision. Finish each read-modify-write before the
     // next SDK operation reads storage, including simultaneous room cleanup.
-    const storageExit = new AbortController();
+    let storageExit = new AbortController();
+    let lastStorageWrite = null;
     let storageQueue = Promise.resolve();
     function enqueueStorage(requestId, payload) {
         if (exitRequested) return;
         const owner = sessionId;
+        const signal = storageExit.signal;
         storageQueue = storageQueue.then(() => {
-            if (owner === sessionId && !storageExit.signal.aborted) {
-                return storage(requestId, payload);
+            if (owner === sessionId && !signal.aborted) {
+                return storage(requestId, payload, signal);
             }
         });
+        if (payload.op !== "get") lastStorageWrite = storageQueue;
     }
 
-    async function finishStorage() {
+    async function finishStorage(pending = storageQueue) {
+        if (!pending) return;
+        const controller = storageExit;
         // Leaving a room queues two removals. Closing the session between
         // them makes the server reject the second write. Bound the entire
         // queue so a disconnected player can still return to the portal.
         let timer;
         const deadline = new Promise(resolve => {
             timer = globalThis.setTimeout(() => {
-                storageExit.abort();
+                controller.abort();
                 resolve();
             }, STORAGE_EXIT_TIMEOUT_MS);
         });
         try {
-            await Promise.race([storageQueue, deadline]);
+            await Promise.race([pending, deadline]);
         } finally {
             globalThis.clearTimeout(timer);
         }
@@ -316,14 +321,14 @@ if (frame) {
             keys.every(key => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
     }
 
-    async function confirmStorageWrite(error, payload, requestSession) {
+    async function confirmStorageWrite(error, payload, requestSession, signal) {
         // A lost PUT response can make the retry conflict with our own write.
         // Never overwrite another tab's changes or retry a genuine conflict.
-        if (storageExit.signal.aborted || sessionId !== requestSession || !error.retried || error.code !== "E_STORAGE_CONFLICT") {
+        if (signal.aborted || sessionId !== requestSession || !error.retried || error.code !== "E_STORAGE_CONFLICT") {
             throw error;
         }
         const latest = await api(`/api/v1/games/${gameId}/storage`, {
-            signal: storageExit.signal, headers: { Accept: "application/json" }, retry: false,
+            signal, headers: { Accept: "application/json" }, retry: false,
         });
         const data = latest.payload?.data;
         if (!data || typeof data !== "object") throw error;
@@ -335,14 +340,14 @@ if (frame) {
         return latest;
     }
 
-    async function storage(requestId, payload) {
+    async function storage(requestId, payload, signal) {
         const requestSession = sessionId;
         try {
             const { response, payload: current } = await api(
                 `/api/v1/games/${gameId}/storage`,
-                { signal: storageExit.signal, headers: { Accept: "application/json" } },
+                { signal, headers: { Accept: "application/json" } },
             );
-            if (storageExit.signal.aborted || sessionId !== requestSession) {
+            if (signal.aborted || sessionId !== requestSession) {
                 return;
             }
             const data = current.data && typeof current.data === "object" ? current.data : {};
@@ -365,7 +370,7 @@ if (frame) {
                 `/api/v1/games/${gameId}/storage`,
                 {
                     method: "PUT",
-                    signal: storageExit.signal,
+                    signal,
                     headers: headers({
                         "If-Match":
                             current.revision === 0
@@ -374,8 +379,8 @@ if (frame) {
                     }),
                     body: JSON.stringify(next),
                 },
-            ).catch(error => confirmStorageWrite(error, payload, requestSession));
-            if (storageExit.signal.aborted || sessionId !== requestSession) {
+            ).catch(error => confirmStorageWrite(error, payload, requestSession, signal));
+            if (signal.aborted || sessionId !== requestSession) {
                 return;
             }
             bridge.sendStorageData(requestId, {
@@ -383,7 +388,7 @@ if (frame) {
                 revision: saved.revision ?? 0,
             });
         } catch (error) {
-            if (storageExit.signal.aborted || sessionId !== requestSession) {
+            if (signal.aborted || sessionId !== requestSession) {
                 return;
             }
             bridge.sendError(requestId, error.code || "E_INTERNAL", error.message);
@@ -417,11 +422,15 @@ if (frame) {
                 bridge?.sendError(requestId, "E_SESSION_FINISHED", "Session is closed");
                 return;
             }
+            // The storage API needs an active session. Drain writes already
+            // accepted, including reads they depend on, but not unrelated reads.
+            await finishStorage(lastStorageWrite);
             await waitForSubmission(previousSession);
             if (exitRequested) {
                 bridge?.sendError(requestId, "E_SESSION_FINISHED", "Session is closed");
                 return;
             }
+            storageExit.abort();
             await closeSession(previousSession);
             lastSubmissions.delete(previousSession);
             if (exitRequested) {
@@ -437,6 +446,9 @@ if (frame) {
                 bridge?.sendError(requestId, "E_SESSION_FINISHED", "Session is closed");
                 return;
             }
+            storageExit = new AbortController();
+            storageQueue = Promise.resolve();
+            lastStorageWrite = null;
             bridge.sendSession(requestId, created);
         } catch (error) {
             bridge?.sendError(requestId, error.code || "E_INTERNAL", error.message);

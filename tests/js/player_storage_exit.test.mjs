@@ -87,3 +87,54 @@ test("a stalled storage read cannot trap the player or write after exit", async 
     await tick();
     assert.deepEqual(events, ["GET", "close", "navigate"]);
 });
+
+test("restart finishes accepted setting writes before closing the old session", async t => {
+    const gate = Promise.withResolvers();
+    let data = {};
+    let revision = 0;
+    const { send, events } = await launch(t, async options => {
+        await gate.promise;
+        if (options.method === "PUT") {
+            data = JSON.parse(options.body);
+            revision++;
+        }
+        return Response.json({ data, revision });
+    });
+    await send("ba:storage", { op: "set", key: "sound", value: false });
+    await send("ba:storage", { op: "set", key: "language", value: "en" });
+    await send("ba:newSession");
+    await tick();
+    assert.deepEqual(events, ["GET"]);
+    gate.resolve();
+    await tick();
+    assert.deepEqual(events, ["GET", "PUT", "GET", "PUT", "close"]);
+    assert.deepEqual(data, { sound: false, language: "en" });
+});
+
+test("a delayed write cannot cross into the new round or block its storage", async t => {
+    const gate = Promise.withResolvers();
+    let oldSignal;
+    const { send, events } = await launch(t, options => {
+        if (!oldSignal) {
+            oldSignal = options.signal;
+            return gate.promise;
+        }
+        assert.equal(options.signal.aborted, false);
+        return Response.json({ data: {}, revision: 0 });
+    });
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    await send("ba:storage", { op: "set", key: "sound", value: false });
+    await send("ba:newSession");
+    await tick();
+    assert.deepEqual(events, ["GET"]);
+    t.mock.timers.tick(5000);
+    await tick();
+    assert.equal(oldSignal.aborted, true);
+    assert.deepEqual(events, ["GET", "close"]);
+    await send("ba:storage", { op: "get", key: "sound" });
+    await tick();
+    assert.deepEqual(events, ["GET", "close", "GET"]);
+    gate.resolve(Response.json({ data: {}, revision: 0 }));
+    await tick();
+    assert.deepEqual(events, ["GET", "close", "GET"]);
+});
