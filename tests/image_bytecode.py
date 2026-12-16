@@ -11,6 +11,18 @@ from pathlib import Path
 
 def main() -> None:
     assert os.geteuid() != 0 and sys.dont_write_bytecode
+    for root in (Path("/app/apps"), Path("/app/config")):
+        sources = list(root.rglob("*.py"))
+        assert sources, root
+        for path in sources:
+            cache_file = Path(cache_from_source(str(path)))
+            assert cache_file.stat().st_uid == os.geteuid(), cache_file
+            with cache_file.open("rb") as stream:
+                header = stream.read(16)
+            assert int.from_bytes(header[4:8], "little") == 3, path
+            assert header[8:] == source_hash(path.read_bytes()), path
+        sys.stdout.write(f"Verified {len(sources)} caches in {root}\n")
+
     compiled = []
 
     def audit(event, args):
@@ -24,10 +36,6 @@ def main() -> None:
         ("config.wsgi", Path("/app/config/wsgi.py")),
         ("apps.core.health", Path("/app/apps/core/health.py")),
     ):
-        header = Path(cache_from_source(str(source))).read_bytes()[:16]
-        if dependencies not in source.parents:
-            assert int.from_bytes(header[4:8], "little") == 3, name
-            assert header[8:] == source_hash(source.read_bytes()), name
         compiled.clear()
         code = SourceFileLoader(name, str(source)).get_code(name)
         assert code is not None and not compiled, (name, compiled)

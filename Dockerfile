@@ -66,13 +66,14 @@ RUN python -m playwright install --with-deps chromium-headless-shell \
 RUN python -I -m compileall -q -j 2 /opt/venv/lib/python*/site-packages
 COPY --chown=app:app . /app
 COPY --from=assets --chown=app:app /build/static/dist /app/static/dist
-# Check source hashes even when an overlay preserves file sizes and timestamps.
-RUN python -I -m compileall -q -j 2 -f --invalidation-mode checked-hash /app/apps /app/config
 RUN DJANGO_SETTINGS_MODULE=config.settings.build DJANGO_SECRET_KEY=build-only \
     python manage.py collectstatic --noinput \
  && chown -R app:app /app/staticfiles \
  && chmod -R a+rX /app/staticfiles /app/media
 USER app
+# Private source files produce private caches, so compile as their owner.
+# Check source hashes even when an overlay preserves file sizes and timestamps.
+RUN python -I -m compileall -q -j 2 -f --invalidation-mode checked-hash /app/apps /app/config
 EXPOSE 8000
 ENTRYPOINT ["/app/infra/scripts/entrypoint.sh"]
 CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", \
