@@ -4,6 +4,7 @@ umask 077
 : "${APP_IMAGE:?}" "${DB_IMAGE:?}" "${CACHE_IMAGE:?}" "${PROXY_IMAGE:?}" "${SOCKET_DIR:?}" "${MINUTES:?}"
 [[ $SOCKET_DIR =~ ^/tmp/ba-s4-[0-9a-f]{24}$ ]]
 [[ $SCENARIO =~ ^s[1234]$ ]]
+[[ $POOL_MAX =~ ^[234]$ ]]
 [[ $MINUTES =~ ^([1-9]|[12][0-9]|30)$ ]]
 for img in "$APP_IMAGE" "$DB_IMAGE" "$CACHE_IMAGE" "$PROXY_IMAGE"; do
     [[ $img =~ ^sha256:[0-9a-f]{64}$ ]]
@@ -147,7 +148,7 @@ timeout "$((MINUTES*60+240))" sudo -n docker run --label "$label" --name "$app" 
     --network "container:$tmpdb" --memory 1024m --cpus 2 \
     -e CELERY_BROKER_URL=redis://127.0.0.1:6379/2 \
     -e REDIS_CACHE_URL=redis://127.0.0.1:6379/1 -e REDIS_THROTTLE_URL=redis://127.0.0.1:6379/0 \
-    --entrypoint python -e TEST_TLS_CERT="$cert" -e DB_POOL_MAX=4 \
+    --entrypoint python -e TEST_TLS_CERT="$cert" -e DB_POOL_MIN=2 -e DB_POOL_MAX="$POOL_MAX" \
     -e CELERY_ZIP_BROKER_URL=redis://127.0.0.1:6379/3 \
     -e DJANGO_SETTINGS_MODULE=config.settings.staging -e DJANGO_ALLOWED_HOSTS=127.0.0.1,portal.test \
     -e DATABASE_URL=postgres://ba:ba@127.0.0.1:5432/rank_drill \

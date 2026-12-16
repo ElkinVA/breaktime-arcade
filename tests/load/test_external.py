@@ -162,3 +162,47 @@ def test_reopened_connection_fails_preconnected_measurement(inputs, monkeypatch)
     with pytest.raises(RuntimeError, match="reopened"):
         external.exercise(config, clients, 1, "s3", Mock(), preconnect=True)
     assert all(client.closed for client in clients)
+
+
+def test_pool_limit_checked_for_all_profiles():
+    for scenario in ("s1", "s2", "s4"):
+        external.check_pool({"db_pool_max": 3}, 3, scenario)
+        with pytest.raises(RuntimeError):
+            external.check_pool({"db_pool_max": 4}, 3, scenario)
+    with pytest.raises(RuntimeError):
+        external.check_pool({"db_pool_max": 2}, 2, "s3")
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"pool_min": 1},
+        {"pool_max": 4},
+        {"requests_num": 99},
+        {"requests_errors": 1},
+        {"requests_queued": 101},
+        {"requests_wait_ms": -1},
+        {"requests_wait_ms": None},
+    ],
+)
+def test_burst_counters_must_cover_all_requests(bad):
+    stats = {
+        "pool_min": 2,
+        "pool_max": 2,
+        "requests_num": 100,
+        "requests_errors": 0,
+        "requests_queued": 98,
+        "requests_wait_ms": 18000,
+    }
+    check = {"db_pool_max": 2, "service_pool": stats}
+    external.check_pool(check, 2, "s3")
+    stats.update(bad)
+    with pytest.raises(RuntimeError):
+        external.check_pool(check, 2, "s3")
+
+
+def test_bad_limit_rejected_before_connection(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["load", "host", "--pool-max", "5"])
+    with pytest.raises(SystemExit) as exc:
+        external.main()
+    assert exc.value.code == 2

@@ -228,11 +228,33 @@ def exercise(config, path, minutes, scenario="s4", trigger=None, *, preconnect=F
             c.close()
 
 
+def check_pool(check, expected, scenario):
+    """Reject measurements made with a different pool or incomplete burst."""
+    if check.get("db_pool_max") != expected:
+        raise RuntimeError("Unexpected database pool limit")
+    if scenario != "s3":
+        return
+    stats = check.get("service_pool")
+    if (
+        not isinstance(stats, dict)
+        or stats.get("pool_min") != 2
+        or stats.get("pool_max") != expected
+        or stats.get("requests_num") != 100
+        or stats.get("requests_errors") != 0
+        or type(stats.get("requests_queued")) is not int
+        or not 0 <= stats["requests_queued"] <= 100
+        or type(stats.get("requests_wait_ms")) is not int
+        or stats["requests_wait_ms"] < 0
+    ):
+        raise RuntimeError("Invalid service pool counters")
+
+
 def main():
     if not __debug__:
         raise RuntimeError("Assertions required")
     parser = argparse.ArgumentParser()
     parser.add_argument("host")
+    parser.add_argument("--pool-max", type=int, choices=(2, 3, 4), default=4)
     parser.add_argument("--minutes", type=int, choices=range(1, 31), default=1)
     parser.add_argument("--scenario", choices=("s1", "s2", "s3", "s4"), default="s4")
     parser.add_argument(
@@ -251,6 +273,7 @@ def main():
         "SOCKET_DIR": remote,
         "MINUTES": str(args.minutes),
         "SCENARIO": args.scenario,
+        "POOL_MAX": str(args.pool_max),
         "FIXTURE": (folder / "fixture.py").read_text(),
     }
     for key in ("APP_IMAGE", "DB_IMAGE", "CACHE_IMAGE", "PROXY_IMAGE"):
@@ -308,6 +331,7 @@ def main():
                 or any(check.get("queue") != 0 for check in checks[:-1])
             ):
                 raise RuntimeError("Incomplete server verification")
+            check_pool(checks[-1], args.pool_max, args.scenario)
             if args.scenario == "s3":
                 result.update(
                     burst_summary(result.pop("http_samples"), checks[-1].pop("service_samples"))

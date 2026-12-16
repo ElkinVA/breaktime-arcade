@@ -16,6 +16,8 @@ def main():
 
     assert settings.DATABASES["default"]["HOST"] == "127.0.0.1"
     assert settings.DATABASES["default"]["NAME"] == "rank_drill"
+    pool_config = settings.DATABASES["default"]["OPTIONS"]["pool"]
+    assert pool_config["min_size"] == 2 and pool_config["max_size"] in (2, 3, 4)
     assert connection.introspection.table_names() == []
     call_command("migrate", interactive=False, verbosity=0)
     import time
@@ -268,6 +270,20 @@ def main():
                         barrier.wait()
                         extra["service_samples"] = [f.result() for f in spikes]
                         pool.shutdown()
+                        # The setup pool was closed before launching the 100 threads.
+                        # Read the service process only, before verification queries.
+                        stats = connection.pool.get_stats()
+                        extra["service_pool"] = {
+                            key: stats.get(key, 0)
+                            for key in (
+                                "pool_min",
+                                "pool_max",
+                                "requests_num",
+                                "requests_queued",
+                                "requests_wait_ms",
+                                "requests_errors",
+                            )
+                        }
                         continue
                     assert signal == "DONE"
                     break
@@ -318,6 +334,7 @@ def main():
                         "active": active,
                         "deadlocks": 0,
                         "verified": True,
+                        "db_pool_max": pool_config["max_size"],
                         **extra,
                     }
                 )
