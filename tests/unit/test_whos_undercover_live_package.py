@@ -42,7 +42,7 @@ def _manifest() -> dict[str, Any]:
 def test_manifest_declares_the_live_room_sdk() -> None:
     manifest = _manifest()
     assert manifest["id"] == "whos_undercover_live"
-    assert manifest["version"] == "1.0.3"
+    assert manifest["version"] == "1.0.4"
     assert manifest["sdkVersion"] == "^1.2"
     assert manifest["supportedLanguages"] == LANGUAGES
     assert manifest["defaultLanguage"] == "en"
@@ -141,3 +141,13 @@ def test_catalog_and_locales_cover_both_languages() -> None:
 
     manifests = json.loads((PACKAGE / "manifest.json").read_text(encoding="utf-8"))
     assert manifests["supportedLanguages"] == LANGUAGES
+
+
+def test_live_screenshots_are_distinct_from_the_single_device_game() -> None:
+    local = PACKAGE.parent / "whos_undercover"
+    local_manifest = json.loads((local / "manifest.json").read_text(encoding="utf-8"))
+    local_shots = {(local / name).read_bytes() for name in local_manifest["assets"]["screenshots"]}
+    live_paths = _manifest()["assets"]["screenshots"]
+    live_shots = {(PACKAGE / name).read_bytes() for name in live_paths}
+    assert len(live_shots) == len(live_paths)
+    assert live_shots.isdisjoint(local_shots)
