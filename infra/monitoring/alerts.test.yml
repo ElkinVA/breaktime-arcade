@@ -133,3 +133,24 @@ tests:
       - {eval_time: 8m, alertname: BreaktimeHttpErrors, exp_alerts: []}
       - {eval_time: 8m, alertname: BreaktimeQueueBacklog, exp_alerts: []}
       - {eval_time: 8m, alertname: BreaktimeSchedulerSilent, exp_alerts: []}
+
+  - interval: 1m
+    input_series:
+      - series: 'ba_backup_last_attempt_failed'
+        values: '0 1 1 0'
+      - series: 'ba_probe_success{probe="backup_remote"}'
+        values: '1x4'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: BreaktimeBackupFailed
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: BreaktimeBackupFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "Latest full backup failed. Check the backup journal and remote storage"
+      - eval_time: 3m
+        alertname: BreaktimeBackupFailed
+        exp_alerts: []

@@ -9,7 +9,11 @@ The optional overlay collects two sets of metrics from Gunicorn.
   from request timings. Labels contain no request URLs or user identifiers.
 - Every minute, `/internal/metrics?operations=1` checks readiness dependencies,
   Redis queue depths, scheduled publication, quarantined results and storage
-  visible to web. Backup checks follow the existing readiness flags.
+  visible to web. When backup checks are enabled and the database is available,
+  the operational scrape also reads the newest terminal full backup by start
+  time. `ba_backup_last_attempt_failed` is 1 for failure and 0 for success.
+  A running retry or a restore check does not clear a failure. With no terminal
+  full run the series is absent. Readiness still checks usable copies separately.
   Database connections cover the current database. Pool figures sample only
   the Gunicorn worker handling the scrape when pooling is enabled. Cache hit
   ratio covers the cache Redis instance since its last statistics reset.
@@ -74,16 +78,29 @@ The thresholds are temporary technical defaults, not owner-approved SLOs.
 existing Docker bridge or host route; a collision fails Compose loudly, so
 override it explicitly on hosts with many networks.
 
+## Failed full backups
+
+`BreaktimeBackupFailed` fires on the first evaluation after a failed full
+attempt is observed, even if the preceding copy is fresh enough for readiness.
+Check the backup journal, free disk space and configured remote destination.
+Do not delete the last usable copy. Retry after resolving the cause and
+verify the new object and restore status. A missing sample, scrape failure
+or alert resolution alone cannot establish that recovery succeeded.
+Inspect the `backup_attempt` probe and confirm the gauge returned to zero.
+No storage credentials, object keys or exception text are exported.
+
 ## Rehearse email delivery locally
 
 Run `bash infra/monitoring/drill/run.sh` with Docker Compose and Python 3.
 CI also runs this check in the image job. The script starts an isolated
-Compose project with no host ports on an internal network. A fixture serves
-a synthetic publication failure count, then clears it. Prometheus evaluates
-the repository's actual `BreaktimePublicationFailed` rule at a shorter
-interval. Alertmanager sends both the firing and resolved notifications to
-Mailpit. The check requires both subjects and the test recipient, then
-removes the temporary project and volumes.
+Compose project with no host ports on an internal network. The drill runs
+`promtool test rules` and serves synthetic publication and backup failures,
+then explicitly resets both values to zero. The remote readiness probe stays
+healthy. Prometheus evaluates the actual `BreaktimePublicationFailed` and
+`BreaktimeBackupFailed` rules at a shorter interval. Alertmanager groups by
+alert name. The check requires a firing email for each alert before clearing
+the failures and a resolved email for each afterwards. It checks the recipient
+in a fresh Mailpit instance and removes the temporary project and volumes.
 
 The fixture uses a local capture mailbox and a reserved invalid address.
 Keep the drill configuration separate from the monitoring overlay. Before

@@ -257,6 +257,27 @@ def test_required_upload_without_checksum_fails(monkeypatch, tmp_path: Path) -> 
 
 
 @pytest.mark.django_db
+@override_settings(
+    **{
+        **ENCRYPTION,
+        "BACKUP_UPLOAD_REQUIRED": True,
+        "BACKUP_TARGET_URI": "s3://backup-bucket/prefix",
+        "BACKUP_REQUIRE_RESTORE_VERIFICATION": False,
+    }
+)
+def test_alert_tracks_failure_while_previous_copy_is_still_ready(monkeypatch, tmp_path):
+    from apps.core.operations import _backup_attempt
+    from apps.crm.services.backup import backup_readiness_status
+
+    monkeypatch.setattr("apps.crm.services.backup.subprocess.run", _fake_pg_dump)
+    for failed in (False, True, False):
+        run = run_full_backup(tmp_path, remote_target=FakeTarget(fail=failed))
+        assert run.status == ("failed" if failed else "success")
+        assert backup_readiness_status()["overall"] == "ok"
+        assert next(iter(_backup_attempt())).samples[0].value == int(failed)
+
+
+@pytest.mark.django_db
 @override_settings(**ENCRYPTION)
 def test_upload_failure_marks_backup_failed(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr("apps.crm.services.backup.subprocess.run", _fake_pg_dump)

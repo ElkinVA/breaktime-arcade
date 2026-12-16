@@ -73,6 +73,28 @@ def _publication() -> Iterable[GaugeMetricFamily]:
     )
 
 
+def _backup_attempt() -> Iterable[GaugeMetricFamily]:
+    from apps.crm.models.backup import BackupRun
+
+    # Readiness can still use an earlier verified artifact. Report a failed
+    # attempt until a newer full backup succeeds, including during retries.
+    status = (
+        BackupRun.objects.filter(
+            type=BackupRun.TYPE_FULL,
+            status__in=[BackupRun.STATUS_FAILED, BackupRun.STATUS_SUCCESS],
+        )
+        .order_by("-started_at", "-id")
+        .values_list("status", flat=True)
+        .first()
+    )
+    if status is not None:
+        yield GaugeMetricFamily(
+            "ba_backup_last_attempt_failed",
+            "Failure of the newest full backup attempt with a terminal status.",
+            value=int(status == BackupRun.STATUS_FAILED),
+        )
+
+
 def _database() -> Iterable[GaugeMetricFamily]:
     with connection.cursor() as cursor:
         cursor.execute(
@@ -196,10 +218,13 @@ def _measure() -> Iterable[GaugeMetricFamily]:
         ("publication", _publication, "db"),
         ("quarantine", _quarantine, "db"),
         ("database", _database, "db"),
+        ("backup_attempt", _backup_attempt, "db"),
         ("cache_stats", _cache_stats, "cache"),
         ("memory", _memory, None),
         ("storage", _storage, None),
     ):
+        if name == "backup_attempt" and not settings.BA_BACKUP_CHECK_ENABLED:
+            continue
         if dependency and checks.get(dependency) != "ok":
             continue
         try:

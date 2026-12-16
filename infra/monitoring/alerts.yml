@@ -90,6 +90,11 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "Failed release or expired worker lease. Check CRM audit"
+      - alert: BreaktimeBackupFailed
+        expr: ba_backup_last_attempt_failed == 1
+        labels: {severity: critical}
+        annotations:
+          summary: "Latest full backup failed. Check the backup journal and remote storage"
       - alert: BreaktimeStoragePressure
         expr: ba_storage_used_ratio > 0.8
         for: 2m

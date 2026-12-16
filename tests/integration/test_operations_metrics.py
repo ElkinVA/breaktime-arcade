@@ -218,3 +218,35 @@ def test_rejected_zip_preflight_is_measured(enabled, tmp_path):
         and s.value >= 1
         for s in samples(metrics.render_metrics())
     )
+
+
+@pytest.mark.django_db
+def test_latest_full_backup_failure_is_independent_of_readiness(enabled, monkeypatch, settings):
+    from apps.crm.models.backup import BackupRun
+
+    settings.BA_BACKUP_CHECK_ENABLED = True
+    monkeypatch.setattr(operations, "queue_depths", lambda url, queues: dict.fromkeys(queues, 0))
+    monkeypatch.setattr(
+        operations, "readiness_checks", lambda: {"db": "ok", "backup": "ok", "cache": "fail"}
+    )
+
+    def scrape():
+        payload = Client().get(PATH).content
+        assert b"sensitive-path" not in payload
+        return {s.name: s.value for s in samples(payload)}
+
+    metric = "ba_backup_last_attempt_failed"
+    assert metric not in scrape()
+    BackupRun.objects.create(type="full", status="success", finished_at=timezone.now())
+    assert scrape()[metric] == 0
+    BackupRun.objects.create(
+        type="full", status="failed", finished_at=timezone.now(), error_message="sensitive-path"
+    )
+    assert scrape()[metric] == 1
+    BackupRun.objects.create(type="full", status="running")
+    BackupRun.objects.create(type="restore_check", status="success", finished_at=timezone.now())
+    assert scrape()[metric] == 1
+    BackupRun.objects.create(type="full", status="success", finished_at=timezone.now())
+    assert scrape()[metric] == 0
+    settings.BA_BACKUP_CHECK_ENABLED = False
+    assert metric not in scrape()

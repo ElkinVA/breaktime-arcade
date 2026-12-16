@@ -410,3 +410,27 @@ def test_real_minio_encrypted_roundtrip_and_remote_restore(bucket, monkeypatch, 
             )
     finally:
         _drop_database(target_db)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_backup_alert_survives_missing_bucket_until_next_success(bucket, monkeypatch, tmp_path):
+    from apps.core.operations import _backup_attempt
+
+    client, name = bucket
+    monkeypatch.setenv("DATABASE_URL", _test_db_url())
+    with override_settings(
+        **_s3_settings(name),
+        BACKUP_PASSPHRASE=PASSPHRASE,
+        BACKUP_PASSPHRASE_FILE="",
+        BACKUP_ENCRYPTION_REQUIRED=True,
+        BACKUP_UPLOAD_REQUIRED=True,
+        BACKUP_REQUIRE_RESTORE_VERIFICATION=False,
+    ):
+        target = S3BackupTarget.from_settings()
+        missing = S3BackupTarget(f"s3://ba-absent-{uuid.uuid4().hex}/backups")
+        for remote, failed in [(target, False), (missing, True), (target, False)]:
+            run = run_full_backup(tmp_path, remote_target=remote)
+            assert run.status == ("failed" if failed else "success")
+            assert backup_readiness_status()["overall"] == "ok"
+            assert next(iter(_backup_attempt())).samples[0].value == int(failed)
+        assert client.list_objects_v2(Bucket=name)["KeyCount"] == 2
