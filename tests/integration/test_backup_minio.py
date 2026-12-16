@@ -2,8 +2,8 @@
 """Real S3-compatible API test against a disposable local MinIO instance.
 
 The test is skipped unless ``BA_TEST_S3_ENDPOINT`` is provided. It never
-contacts a real provider and never uses owner credentials: the Compose test
-project supplies a synthetic root user and a disposable bucket.
+contacts a real provider and never uses owner credentials: the local test
+launcher supplies a synthetic root user and a disposable bucket.
 
 Covered:
 - conditional single PUT, HEAD size/checksum or read-back, GET download;
@@ -16,15 +16,18 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
 import subprocess  # noqa: S404 - real PostgreSQL utilities are the subject
 import uuid
+from io import StringIO
 from pathlib import Path
 from urllib.parse import quote
 
 import boto3
 import pytest
 from botocore.config import Config
+from django.core.management import call_command
 from django.db import connection
 from django.test import override_settings
 
@@ -37,6 +40,7 @@ from apps.crm.services.backup import (
     run_full_backup,
     run_restore,
 )
+from apps.crm.services.backup_crypto import decrypt_file, sha256_file
 from apps.crm.services.backup_remote import BackupRemoteError, S3BackupTarget
 
 ENDPOINT = os.environ.get("BA_TEST_S3_ENDPOINT", "")
@@ -179,12 +183,18 @@ def test_real_minio_upload_head_download_and_negative_matrix(bucket) -> None:
             # MinIO may expose ChecksumSHA256 for single PUT; otherwise the
             # adapter's read-back must have confirmed the bytes.
             assert uploaded.checksum_verified is True
-            assert uploaded.readback_verified or uploaded.checksum_verified
+            with contextlib.closing(
+                client.get_object(Bucket=bucket_name, Key="backups/artifact.bin")["Body"]
+            ) as body:
+                assert body.read() == payload
 
             head = target.head("artifact.bin")
             assert head is not None
             assert head.size_bytes == len(payload)
-            assert head.sha256 in {"", uploaded.sha256}
+            if head.checksum_verified:
+                assert head.sha256 == uploaded.sha256
+            else:
+                assert uploaded.readback_verified
 
             destination = Path("/tmp") / f"ba-minio-dl-{uuid.uuid4().hex}.bin"
             try:
@@ -251,8 +261,61 @@ def test_real_minio_outage_is_bounded(bucket) -> None:
         artifact.unlink(missing_ok=True)
 
 
+def test_real_minio_retention_boundary() -> None:
+    client = _client()
+    name = f"ba-lock-{uuid.uuid4().hex[:16]}"
+    client.create_bucket(Bucket=name, ObjectLockEnabledForBucket=True)
+    try:
+        with override_settings(**_s3_settings(name)):
+            target = S3BackupTarget.from_settings()
+            for days, expected in [(29, "failed"), (30, "ok")]:
+                client.put_object_lock_configuration(
+                    Bucket=name,
+                    ObjectLockConfiguration={
+                        "ObjectLockEnabled": "Enabled",
+                        "Rule": {"DefaultRetention": {"Mode": "COMPLIANCE", "Days": days}},
+                    },
+                )
+                policy = target.inspect_policy(30)
+                assert policy["versioning"] == "ok"
+                assert policy["retention"] == expected
+                # No default encryption configured on this disposable server.
+                assert policy["encryption"] != "ok"
+            assert client.list_object_versions(Bucket=name).get("Versions", []) == []
+    finally:
+        client.delete_bucket(Bucket=name)
+
+
+def _restore_without_journal(target_db: str, archive: Path) -> None:
+    config = connection.settings_dict
+    _psql("postgres", f'CREATE DATABASE "{target_db}"')
+    subprocess.run(  # noqa: S603 - generated name in a disposable cluster
+        [
+            "pg_restore",
+            "-h",
+            str(config["HOST"]),
+            "-p",
+            str(config["PORT"]),
+            "-U",
+            str(config["USER"]),
+            "-d",
+            target_db,
+            "--no-owner",
+            "--no-privileges",
+            "--exit-on-error",
+            str(archive),
+        ],
+        env=_pg_env(),
+        check=True,
+        capture_output=True,
+        stdin=subprocess.DEVNULL,
+        timeout=120,
+    )
+
+
+@pytest.mark.parametrize("loss", ["none", "file", "journal"])
 @pytest.mark.django_db(transaction=True)
-def test_real_minio_encrypted_roundtrip_and_remote_restore(bucket, monkeypatch, tmp_path):
+def test_real_minio_encrypted_roundtrip_and_remote_restore(bucket, monkeypatch, tmp_path, loss):
     _client_unused, bucket_name = bucket
     suffix = uuid.uuid4().hex[:8]
     genre_code = f"minio-{suffix}"
@@ -287,21 +350,49 @@ def test_real_minio_encrypted_roundtrip_and_remote_restore(bucket, monkeypatch, 
             assert artifact.exists()
 
             remote_key = full.meta["remote"]["key"]
-            restored = run_restore(
-                target_db=target_db,
-                remote_key=remote_key,
-                remote_target=S3BackupTarget.from_settings(),
-            )
-            assert restored.status == BackupRun.STATUS_SUCCESS, restored.error_message
-            assert restored.meta["restore_source"] == "remote"
-            assert restored.meta["remote_key"] == remote_key
-            assert restored.meta["remote_uri"] == full.remote_uri
-            assert restored.meta["key_id"] == "minio1"
+            assert artifact.resolve().is_relative_to(tmp_path.resolve())
+            if loss != "none":
+                artifact.unlink()
+            # A live copy of the source must not satisfy the row checks below.
+            Genre.objects.filter(code=genre_code).delete()
+            User.objects.filter(login=user_login).delete()
+            assert not Genre.objects.filter(code=genre_code).exists()
+            assert not User.objects.filter(login=user_login).exists()
+            if loss == "journal":
+                # Simulate a trusted receipt stored separately before losing the journal.
+                output = StringIO()
+                call_command("backup_receipt", str(full.id), stdout=output)
+                receipt = json.loads(output.getvalue())
+                assert receipt["bucket"] == bucket_name
+                remote_key = receipt["key"]
+                size, digest = receipt["size_bytes"], receipt["sha256"]
+                plain_digest, key_id = receipt["plaintext_sha256"], receipt["key_id"]
+                BackupRun.objects.all().delete()
+                encrypted = tmp_path / "recovered.baenc"
+                archive = tmp_path / "recovered.dump"
+                target.download(remote_key, encrypted, expected_size=size, expected_sha256=digest)
+                assert sha256_file(encrypted) == digest
+                decrypt_file(encrypted, archive, PASSPHRASE, expected_key_id=key_id)
+                assert sha256_file(archive) == plain_digest
+                _restore_without_journal(target_db, archive)
+                assert not BackupRun.objects.exists()
+            else:
+                restored = run_restore(
+                    target_db=target_db,
+                    remote_key=remote_key,
+                    remote_target=S3BackupTarget.from_settings(),
+                )
+                assert restored.status == BackupRun.STATUS_SUCCESS, restored.error_message
+                assert restored.meta["restore_source"] == "remote"
+                assert restored.meta["remote_key"] == remote_key
+                assert restored.meta["remote_uri"] == full.remote_uri
+                assert restored.meta["key_id"] == "minio1"
 
-            readiness = backup_readiness_status()
-            assert readiness["remote"] == "ok"
-            assert readiness["restore"] == "ok"
-            assert readiness["overall"] == "ok"
+                readiness = backup_readiness_status()
+                assert readiness["remote"] == "ok"
+                assert readiness["restore"] == "ok"
+                assert readiness["local"] == ("missing" if loss == "file" else "ok")
+                assert readiness["overall"] == ("degraded" if loss == "file" else "ok")
 
             assert (
                 _psql(
