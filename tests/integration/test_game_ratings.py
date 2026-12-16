@@ -417,3 +417,40 @@ def test_parallel_votes_keep_aggregate_consistent() -> None:
     assert aggregate.count == 2
     assert aggregate.total == 8
     assert aggregate.average == 4
+
+
+@pytest.mark.django_db(transaction=True)
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_parallel_votes_for_different_games_share_the_last_daily_slot(monkeypatch) -> None:
+    from apps.ratings.services import voting
+
+    # Start with a single slot. Park both requests immediately before either
+    # acquires the account lock, so the test also detects a stale pre-lock count.
+    monkeypatch.setattr(voting, "MAX_VOTES_PER_DAY", 1)
+    first, second = (_game(technical_id=f"last_slot_{i}") for i in range(2))
+    user = _user("lastslot", first)
+    UserGamePlaytime.objects.create(user=user, game=second, verified_seconds=120)
+    barrier = threading.Barrier(2)
+
+    def sync_before_lock(execute, sql, params, many, context):
+        if User._meta.db_table in sql and "FOR UPDATE" in sql:
+            barrier.wait(timeout=10)
+        return execute(sql, params, many, context)
+
+    def worker(game):
+        def run():
+            request = RequestFactory().post("/")
+            request.user = user
+            with connection.execute_wrapper(sync_before_lock):
+                vote(request, game.technical_id, 4)
+
+        return run
+
+    assert sorted(_run_threads([worker(first), worker(second)])) == ["E_RATE_LIMIT", "ok"]
+    saved = GameRatingVote.objects.get(user=user)
+    assert GameRatingAggregate.objects.get(game__in=[first, second]).game_id == saved.game_id
+    request = RequestFactory().post("/")
+    request.user = user
+    assert vote(request, saved.game.technical_id, 4)["my_vote"] == 4
+    saved.refresh_from_db()
+    assert saved.change_count_30d == 0

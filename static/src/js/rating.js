@@ -31,9 +31,18 @@ function initRatingForm(form) {
   const token = form.querySelector("input[name='csrfmiddlewaretoken']");
   const submit = form.querySelector("button[type='submit']");
 
+  const choices = form.querySelector("fieldset");
+  let pending = false;
+
+  function setPending(value) {
+    pending = value;
+    if (submit) submit.disabled = value;
+    if (choices) choices.disabled = value;
+  }
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!form.reportValidity()) {
+    if (pending || !form.reportValidity()) {
       return;
     }
     const selected = form.querySelector("input[name='value']:checked");
@@ -42,36 +51,49 @@ function initRatingForm(form) {
       return;
     }
 
-    if (submit) {
-      submit.disabled = true;
-    }
+    const value = Number(selected.value);
+    const controller = new AbortController();
+    const timeout = globalThis.setTimeout(() => controller.abort(), 12000);
+    setPending(true);
     form.setAttribute("aria-busy", "true");
+    setStatus(status, "", "pending");
+    let confirmed = false;
     try {
       const response = await fetch(form.action, {
         method: "POST",
         credentials: "same-origin",
+        redirect: "error",
+        signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
           "X-CSRFToken": token ? token.value : "",
         },
-        body: JSON.stringify({ value: Number(selected.value) }),
+        body: JSON.stringify({ value }),
       });
       const payload = await parseJson(response);
       if (!response.ok) {
-        setStatus(status, errorMessage(form, payload.code), "error");
+        setStatus(status, errorMessage(form, payload?.code), "error");
         return;
       }
+      // A truncated response cannot tell us whether the vote was committed.
+      // Let the player retry the same value without automatically posting again.
+      if (payload?.my_vote !== value) {
+        setStatus(status, form.dataset.errorMessage, "error");
+        return;
+      }
+      confirmed = true;
       setStatus(status, form.dataset.successMessage, "success");
-      // Reload so the aggregate, vote count and selected star stay in sync
-      // without duplicating plural/localisation logic in JavaScript.
-      globalThis.setTimeout(() => globalThis.location.reload(), 500);
+      // Refresh the localized counts and keep the form locked until navigation.
+      globalThis.setTimeout(() => {
+        setPending(false);
+        globalThis.location.reload();
+      }, 500);
     } catch {
       setStatus(status, form.dataset.errorMessage, "error");
     } finally {
+      globalThis.clearTimeout(timeout);
       form.removeAttribute("aria-busy");
-      if (submit) {
-        submit.disabled = false;
-      }
+      if (!confirmed) setPending(false);
     }
   });
 }

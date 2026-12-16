@@ -88,13 +88,6 @@ def vote(request, game_id: str, value: int) -> dict[str, object]:
     if verified < game.rating_min_playtime_seconds:
         raise SessionError("E_PLAYTIME_REQUIRED", "Not enough playtime to rate", 403)
 
-    today = now.date()
-    votes_today = (
-        GameRatingVote.objects.filter(user=user, changed_at__date=today).exclude(game=game).count()
-    )
-    if votes_today >= MAX_VOTES_PER_DAY:
-        raise SessionError("E_RATE_LIMIT", "Too many ratings today", 429)
-
     with transaction.atomic():
         # Serialize with CRM block/unblock (both take the User row first) and
         # re-check the flag inside the transaction: a block committed after
@@ -105,6 +98,20 @@ def vote(request, game_id: str, value: int) -> dict[str, object]:
         existing = GameRatingVote.objects.select_for_update().filter(game=game, user=user).first()
         if existing is not None and existing.value == value and existing.is_valid:
             return summary(game, user)
+
+        # The account lock serializes votes across different games. Count
+        # only after acquiring it, using the same UTC day as the write.
+        now = timezone.now()
+        day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        votes_today = (
+            GameRatingVote.objects.filter(
+                user=user, changed_at__gte=day, changed_at__lt=day + timedelta(days=1)
+            )
+            .exclude(game=game)
+            .count()
+        )
+        if votes_today >= MAX_VOTES_PER_DAY:
+            raise SessionError("E_RATE_LIMIT", "Too many ratings today", 429)
 
         if existing is None:
             GameRatingVote.objects.create(
