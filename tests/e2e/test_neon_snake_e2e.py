@@ -358,3 +358,37 @@ def test_automatic_pause_waits_for_focus_and_network(page: Page, first: str) -> 
         canvas.evaluate("() => window.dispatchEvent(new Event('focus'))")
     expect(pause).to_be_hidden()
     expect(game.locator("#result-status")).to_contain_text("не сохраняется", timeout=20000)
+
+
+def test_lost_activation_replies_do_not_exhaust_guest_sessions(page: Page) -> None:
+    """Let the server commit three activations, then interrupt the replies."""
+    targets: list[str] = []
+
+    def truncate(route: Route) -> None:
+        reply = route.fetch()
+        assert reply.status == 200
+        targets.append(route.request.url.removesuffix("activate") + "close")
+        route.fulfill(status=200, content_type="application/json", body='{"context":')
+
+    page.route("**/api/v1/sessions/*/activate", truncate, times=3)
+    retry = page.locator(".player-retry")
+    for attempt in range(3):
+        with page.expect_response("**/api/v1/sessions/*/close") as closed:
+            if attempt == 0:
+                page.goto(f"{BASE_URL}/en/games/neon-snake/play/", wait_until="domcontentloaded")
+            else:
+                retry.click()
+        assert closed.value.status == 204
+        assert closed.value.url == targets[attempt]
+        expect(page.locator("#player-status")).to_be_visible()
+        expect(retry).to_be_visible()
+    assert len(set(targets)) == 3
+    with page.expect_response("**/api/v1/sessions/*/activate") as recovered:
+        retry.click()
+    assert recovered.value.status == 200
+    last = recovered.value.url.removesuffix("activate") + "close"
+    assert last not in targets
+    expect(page.frame_locator("#game-frame").locator("#start-button")).to_be_visible(timeout=15000)
+    with page.expect_response(last) as final:
+        page.locator(".player-catalog").click()
+    assert final.value.status == 204

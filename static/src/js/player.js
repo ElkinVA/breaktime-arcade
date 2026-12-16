@@ -1,5 +1,5 @@
 /* Portal-side player host. Owns the launch ticket and talks to the APIs. */
-import { HostBridge } from "./host_protocol.js";
+import { HostBridge, isUuid } from "./host_protocol.js";
 import { roomApiRequest } from "./room_api.js";
 
 const API_TIMEOUT_MS = 10_000;
@@ -25,6 +25,7 @@ if (frame) {
     let sessionSwitch = Promise.resolve();
     let exitRequested = false;
     let closedSession = "";
+    let pendingActivation = null;
     let exitPromise = null;
 
     function headers(extra = {}) {
@@ -101,24 +102,49 @@ if (frame) {
             headers: headers(),
             body: JSON.stringify({ game_id: gameId, runtime_hash: runtimeHash }),
         });
-        const createdPayload = created.payload;
-        const nonce = crypto.randomUUID().replaceAll("-", "");
-        const activated = await api(
-            `/api/v1/sessions/${createdPayload.sessionId}/activate`,
-            {
-                method: "POST",
-                headers: headers(),
-                body: JSON.stringify({
-                    ticket: createdPayload.ticket,
-                    binding_nonce: nonce,
-                }),
-                fallbackMessage: startErrorMessage,
-                retry: false,
-            },
-        );
-        sessionId = createdPayload.sessionId;
-        closedSession = "";
-        currentContext = activated.payload.context;
+        const issued = created.payload;
+        if (!isUuid(issued?.sessionId) || !issued.ticket) {
+            throw new Error(startErrorMessage);
+        }
+        // The server can consume the ticket before the activation reply is lost.
+        // Keep this ID separate from the session currently known to the SDK.
+        const pending = { id: issued.sessionId, abandoned: false, closing: false };
+        pendingActivation = pending;
+        try {
+            const activated = await api(
+                `/api/v1/sessions/${pending.id}/activate`,
+                {
+                    method: "POST",
+                    headers: headers(),
+                    body: JSON.stringify({
+                        ticket: issued.ticket,
+                        binding_nonce: crypto.randomUUID().replaceAll("-", ""),
+                    }),
+                    fallbackMessage: startErrorMessage,
+                    retry: false,
+                },
+            );
+            const context = activated.payload?.context;
+            if (pending.abandoned || context?.sessionId !== pending.id) {
+                throw new Error(startErrorMessage);
+            }
+            pendingActivation = null;
+            sessionId = pending.id;
+            closedSession = "";
+            currentContext = context;
+        } catch (error) {
+            if (!pending.abandoned) {
+                if ([400, 401, 403, 404, 409, 410, 429].includes(error.status)) {
+                    pendingActivation = null;
+                } else {
+                    abandonActivation(pending);
+                    if (startErrorMessage) {
+                        throw new Error(startErrorMessage, { cause: error });
+                    }
+                }
+            }
+            throw error;
+        }
         return { sessionId, seed: currentContext.seed, context: currentContext };
     }
 
@@ -624,7 +650,25 @@ if (frame) {
         }
     });
 
+    function abandonActivation(pending) {
+        pending.abandoned = true;
+        if (pending.closing) {
+            return;
+        }
+        pending.closing = true;
+        void keepaliveClose(pending.id).then(confirmed => {
+            pending.closing = false;
+            if (confirmed && pendingActivation === pending) {
+                pendingActivation = null;
+            }
+        });
+    }
+
     function closeOnPageHide() {
+        if (pendingActivation) {
+            abandonActivation(pendingActivation);
+            return;
+        }
         if (!sessionId || sessionId === closedSession) {
             return;
         }
@@ -635,32 +679,33 @@ if (frame) {
             return;
         }
         const targetSession = sessionId;
+        void keepaliveClose(targetSession).then(confirmed => {
+            // Reload after a history restore fires pagehide again.
+            if (confirmed && sessionId === targetSession) {
+                closedSession = targetSession;
+            }
+        });
+    }
+
+    async function keepaliveClose(targetSession) {
         const url = `/api/v1/sessions/${targetSession}/close`;
-        // sendBeacon cannot attach the CSRF header required by the API;
-        // keepalive fetch is the reliable same-origin close on pagehide.
-        if (typeof fetch === "function") {
-            void fetch(url, {
-                method: "POST",
-                credentials: "same-origin",
-                headers: { "X-CSRFToken": csrf },
-                keepalive: true,
-            }).then(response => {
-                // Reload after a history restore fires pagehide again. Only
-                // suppress the retry if this session was actually closed.
-                if (response.status === 204 && sessionId === targetSession) {
-                    closedSession = targetSession;
-                }
-            }).catch(() => {
-                /* pagehide close is best-effort */
-            });
-            return;
+        try {
+            if (typeof fetch === "function") {
+                const response = await fetch(url, {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "X-CSRFToken": csrf },
+                    keepalive: true,
+                });
+                return response.status === 204;
+            }
+            if (typeof navigator.sendBeacon === "function") {
+                navigator.sendBeacon(url, new URLSearchParams({ csrfmiddlewaretoken: csrf }));
+            }
+        } catch {
+            /* Best effort. An unconfirmed close can be retried on pagehide. */
         }
-        if (typeof navigator.sendBeacon === "function") {
-            navigator.sendBeacon(
-                url,
-                new URLSearchParams({ csrfmiddlewaretoken: csrf }),
-            );
-        }
+        return false;
     }
 
     // Finish the current result and close before navigation. A keepalive
