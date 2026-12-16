@@ -34,7 +34,7 @@
     const REQUIRED_KEYS = Object.freeze([
         "game_title", "start", "pause", "resume", "restart", "game_over", "your_score",
         "best_score", "new_record", "play_again", "exit", "loading", "error_sdk",
-        "error_network", "result_saving", "result_rejected", "result_too_short", "result_retry",
+        "error_network", "offline", "network_lost", "result_saving", "result_rejected", "result_too_short", "result_retry",
         "session_expired", "guest_notice", "register_cta", "controls_hint",
         "orientation_hint", "sound_on", "sound_off", "rank", "top_scores",
     ]);
@@ -62,7 +62,7 @@
         savingSound: false,
         running: false,
         paused: false,
-        pauseReason: "",
+        pauseReasons: new Set(),
         submitted: false,
         submitting: false,
         submitFailed: false,
@@ -115,7 +115,7 @@
             "restart-button", "pause-exit-button", "result-screen", "result-kicker",
             "result-title", "new-record", "your-score-label", "your-score",
             "best-score-label", "best-score", "rank-label", "rank-value",
-            "level-label", "result-level", "result-status", "guest-notice",
+            "level-label", "result-level", "result-status",
             "top-scores-label", "top-scores", "play-again-button",
             "retry-submit-button", "result-exit-button", "register-cta",
             "network-banner", "focus-hint", "touch-controls", "live-region",
@@ -330,7 +330,6 @@
         dom["new-record"].textContent = t("new_record");
         const hasGuest = state.mode === "guest" || state.mode === "preview";
         setHidden(dom["start-guest-notice"], !hasGuest);
-        setHidden(dom["guest-notice"], true);
         setHidden(dom["register-cta"], !hasGuest);
         if (hasGuest) {
             setNode(dom["register-cta"], "register_cta");
@@ -492,7 +491,6 @@
         state.roundId += 1;
         state.running = false;
         state.paused = false;
-        state.pauseReason = "";
         state.clockMs = 0;
         state.accumulator = 0;
         state.tick = 0;
@@ -529,7 +527,6 @@
         dom["result-status"].classList.remove("is-error");
         dom["result-status"].textContent = "";
         dom["top-scores"].replaceChildren();
-        dom["guest-notice"].hidden = true;
         dom["register-cta"].hidden = state.mode !== "guest" && state.mode !== "preview";
         updateHud();
         draw();
@@ -790,7 +787,6 @@
         }
         state.running = false;
         state.paused = false;
-        state.pauseReason = "";
         if (state.rafId) {
             globalThis.cancelAnimationFrame(state.rafId);
             state.rafId = 0;
@@ -842,7 +838,6 @@
         setNodeText(dom["rank-value"], state.resultRank === null ? t("best_unknown") : String(state.resultRank));
         setHidden(dom["new-record"], true);
         setHidden(dom["retry-submit-button"], true);
-        setHidden(dom["guest-notice"], state.mode !== "guest" && state.mode !== "preview");
         setHidden(dom["register-cta"], state.mode !== "guest" && state.mode !== "preview");
         dom["result-status"].classList.remove("is-error");
         dom["result-status"].textContent = t("result_saving");
@@ -957,7 +952,6 @@
             if (state.mode !== "autotest") {
                 setNode(dom["result-status"], "guest_notice");
                 dom["result-status"].classList.remove("is-error");
-                setHidden(dom["guest-notice"], false);
                 setHidden(dom["register-cta"], false);
             }
             announce("guest_notice");
@@ -1059,13 +1053,11 @@
         setHidden(dom["result-screen"], true);
         setHidden(dom["boot-screen"], true);
         setHidden(dom["hud"], false);
-        setHidden(dom["network-banner"], true);
         dom["result-status"].textContent = "";
         dom["result-status"].classList.remove("is-error");
         dom["top-scores"].replaceChildren();
         dom["new-record"].hidden = true;
         dom["retry-submit-button"].hidden = true;
-        dom["guest-notice"].hidden = true;
         dom["register-cta"].hidden = true;
         updateHud();
         if (state.touchMode && state.mode !== "autotest") {
@@ -1087,9 +1079,9 @@
         resetUiForNewRound();
         state.running = true;
         state.paused = false;
-        state.pauseReason = "";
         state.lastFrame = 0;
         state.accumulator = 0;
+        state.pauseReasons.delete("manual");
         logEvent("start", { mode: state.mode });
         updateHud();
         draw();
@@ -1105,30 +1097,64 @@
                 }
             }, 24000);
         }
-        state.rafId = globalThis.requestAnimationFrame(loop);
+        if (state.pauseReasons.size) {
+            pauseRound();
+        } else {
+            state.rafId = globalThis.requestAnimationFrame(loop);
+        }
     }
 
     function startFromGesture() {
-        if (state.running || state.transitioning) {
+        if (state.running || state.transitioning || state.pauseReasons.has("network")) {
             return;
         }
         ensureAudio();
         startRound();
     }
 
-    function manualPause(reason) {
-        if (!state.running || state.paused) {
+    // A reconnect must never clear a manual pause, blur or host suspension.
+    function setPauseReason(reason, active) {
+        if (active) {
+            state.pauseReasons.add(reason);
+        } else {
+            state.pauseReasons.delete(reason);
+        }
+        if (!state.running) {
             return;
         }
-        pauseRound(reason || "manual", true);
+        if (state.pauseReasons.size) {
+            pauseRound();
+        } else if (state.paused) {
+            resumeRound();
+        }
     }
 
-    function pauseRound(reason, showOverlay) {
-        if (!state.running || state.paused) {
+    function manualPause() {
+        if (state.running && !state.paused) {
+            setPauseReason("manual", true);
+        }
+    }
+
+    function pauseRound() {
+        const network = state.pauseReasons.has("network");
+        const manual = state.pauseReasons.has("manual");
+        const blocked = state.pauseReasons.size > (manual ? 1 : 0);
+        const resume = dom["resume-button"];
+        const wasDisabled = resume.disabled;
+        resume.disabled = blocked;
+        dom["restart-button"].disabled = blocked;
+        if (state.mode !== "autotest") {
+            setNode(dom["pause-title"], "pause");
+            setNode(dom["pause-reason"], network ? "network_lost" : "pause_hint");
+        }
+        if (state.paused) {
+            if (manual && !blocked && wasDisabled && document.activeElement === document.body) {
+                resume.focus({ preventScroll: true });
+            }
             return;
         }
         state.paused = true;
-        state.pauseReason = reason;
+        state.swipe.active = false;
         state.accumulator = 0;
         if (state.rafId) {
             globalThis.cancelAnimationFrame(state.rafId);
@@ -1139,12 +1165,10 @@
         if (state.audioContext) {
             state.audioContext.suspend().catch(function () {});
         }
-        if (showOverlay && state.mode !== "autotest") {
+        if (state.mode !== "autotest") {
             setAppState("paused");
-            setNode(dom["pause-title"], reason === "network" ? "error_network" : "pause");
-            setNode(dom["pause-reason"], reason === "network" ? "network_lost" : "pause_hint");
             showOnly("pause-screen");
-            if (reason === "manual") {
+            if (manual) {
                 dom["resume-button"].focus({ preventScroll: true });
             }
         }
@@ -1156,7 +1180,6 @@
             return;
         }
         state.paused = false;
-        state.pauseReason = "";
         state.lastFrame = 0;
         state.accumulator = 0;
         dom["pause-button"].setAttribute("aria-pressed", "false");
@@ -1175,11 +1198,13 @@
     }
 
     function manualResume() {
-        resumeRound();
+        if (!dom["resume-button"].disabled) {
+            setPauseReason("manual", false);
+        }
     }
 
     function restartFromPause() {
-        if (!state.running) {
+        if (!state.running || dom["restart-button"].disabled) {
             return;
         }
         state.running = false;
@@ -1239,7 +1264,7 @@
             announce("session_expired");
         } finally {
             state.transitioning = false;
-            dom["play-again-button"].disabled = false;
+            dom["play-again-button"].disabled = state.pauseReasons.has("network");
         }
     }
 
@@ -1560,7 +1585,7 @@
         }
         if (key === "Escape" || code === "KeyP") {
             event.preventDefault();
-            manualPause("manual");
+            manualPause();
         }
     }
 
@@ -1591,50 +1616,30 @@
     }
 
     function onVisibilityChange() {
-        if (document.visibilityState === "hidden") {
-            if (state.running && !state.paused) {
-                pauseRound("visibility", true);
-            }
-            return;
-        }
-        if (state.running && state.paused && state.pauseReason === "visibility") {
-            resumeRound();
-        }
+        setPauseReason("hidden", document.visibilityState === "hidden");
     }
 
     function onWindowBlur() {
-        if (state.running && !state.paused) {
-            pauseRound("visibility", true);
-        }
+        setPauseReason("blur", true);
     }
 
     function onWindowFocus() {
-        if (state.running && state.paused && state.pauseReason === "visibility"
-            && document.visibilityState === "visible") {
-            resumeRound();
-        }
+        setPauseReason("blur", false);
     }
 
-    function onOffline() {
-        setNode(dom["network-banner"], "error_network");
-        setHidden(dom["network-banner"], false);
-        if (state.running && !state.paused) {
-            pauseRound("network", true);
-        }
-    }
-
-    function onOnline() {
-        setHidden(dom["network-banner"], true);
-        if (state.running && state.paused && state.pauseReason === "network") {
-            resumeRound();
-        }
+    function updateNetwork(offline) {
+        setPauseReason("network", offline);
+        dom["start-button"].disabled = offline;
+        dom["play-again-button"].disabled = offline || state.transitioning;
+        setNode(dom["network-banner"], "offline");
+        setHidden(dom["network-banner"], !offline);
     }
 
     function bindEvents() {
         dom["start-button"].addEventListener("click", startFromGesture);
         dom["sound-toggle"].addEventListener("click", toggleSound);
         dom["pause-button"].addEventListener("click", function () {
-            manualPause("manual");
+            manualPause();
         });
         dom["resume-button"].addEventListener("click", manualResume);
         dom["restart-button"].addEventListener("click", restartFromPause);
@@ -1662,8 +1667,8 @@
         document.addEventListener("visibilitychange", onVisibilityChange);
         globalThis.addEventListener("blur", onWindowBlur);
         globalThis.addEventListener("focus", onWindowFocus);
-        globalThis.addEventListener("offline", onOffline);
-        globalThis.addEventListener("online", onOnline);
+        globalThis.addEventListener("offline", () => updateNetwork(true));
+        globalThis.addEventListener("online", () => updateNetwork(false));
         globalThis.addEventListener("resize", resizeCanvas);
         globalThis.addEventListener("orientationchange", resizeCanvas);
         if (globalThis.matchMedia) {
@@ -1679,16 +1684,8 @@
     }
 
     function bindSdkEvents() {
-        state.ba.on("pause", function () {
-            if (state.running && !state.paused) {
-                pauseRound("host", true);
-            }
-        });
-        state.ba.on("resume", function () {
-            if (state.running && state.paused && state.pauseReason === "host") {
-                resumeRound();
-            }
-        });
+        state.ba.on("pause", () => setPauseReason("host", true));
+        state.ba.on("resume", () => setPauseReason("host", false));
         state.ba.on("autotest:finish", function () {
             if (state.mode === "autotest" && !state.autotestDone) {
                 state.autotestDone = true;
@@ -1700,12 +1697,7 @@
             }
         });
         state.ba.on("visibility", function (payload) {
-            const visible = !payload || payload.visible !== false;
-            if (!visible && state.running && !state.paused) {
-                pauseRound("visibility", true);
-            } else if (visible && state.running && state.paused && state.pauseReason === "visibility") {
-                resumeRound();
-            }
+            setPauseReason("sdk-hidden", payload?.visible === false);
         });
         state.ba.on("session", function (context) {
             if (context && typeof context === "object" && typeof context.seed === "string") {
@@ -1748,6 +1740,8 @@
         await loadSettings();
         applyStaticLabels();
         bindSdkEvents();
+        onVisibilityChange();
+        updateNetwork(globalThis.navigator.onLine === false);
         setHidden(dom["boot-screen"], true);
         resizeCanvas();
         if (state.mode === "autotest") {

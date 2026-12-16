@@ -6,7 +6,7 @@
   "start": "Jugar",
   "pause": "Pausa",
   "pause_title": "En pausa",
-  "pause_hint": "Respira. La cuadrícula te espera.",
+  "pause_hint": "Puedes continuar cuando quieras.",
   "resume": "Continuar",
   "restart": "Reiniciar",
   "game_over": "Fin del juego",
@@ -39,14 +39,15 @@
   "level": "Nivel",
   "level_label": "Nivel",
   "score_label": "Puntuación",
-  "target_label": "Siguiente",
+  "target_label": "Esferas",
   "session_kicker": "Partida completada",
-  "network_lost": "Estás sin conexión. La partida está en pausa y continuará cuando vuelva la conexión.",
+  "network_lost": "Comprueba tu conexión. La partida seguirá en pausa mientras estés sin conexión.",
   "best_unknown": "—",
   "retry": "Reintentar",
   "move_up": "Arriba",
   "move_down": "Abajo",
   "move_left": "Izquierda",
   "move_right": "Derecha",
-  "lives": "{count, plural, one {# vida} other {# vidas}}"
+  "lives": "{count, plural, one {# vida} other {# vidas}}",
+  "offline": "Sin conexión"
 }

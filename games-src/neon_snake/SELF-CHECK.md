@@ -44,9 +44,9 @@ acceptance after merge; it is not reported as passed here.
    listener `autotest:finish` calls immediate submit; test asserts the
    constants and listener. Runtime execution deferred.
 9. **Focus loss pauses; return resumes.**
-   **IMPLEMENTED / DEFERRED (browser).** `visibilitychange`, `blur`, and
-   `focus` handlers pause the only animation-frame loop and suspend audio;
-   only automatic pauses resume.
+   **PASS (Chromium).** `test_neon_snake_e2e.py` combines real offline
+   events with simulated iframe blur and focus in both orders. It checks
+   that manual pause survives reconnection and that Enter resumes play.
 10. **Network loss during submission retries and does not lose the result.**
     **IMPLEMENTED / DEFERRED (browser).** Offline pauses the round; submission
     retries only temporary/network codes up to three times with backoff and
@@ -77,7 +77,7 @@ acceptance after merge; it is not reported as passed here.
     rendered from the game's visual system rather than captured live; live
     capture is deferred to portal acceptance (documented deviation).
 17. **`id` matches the regex and is not reserved; version is semver.**
-    **PASS.** `neon_snake`, version `1.0.3`; schema and `pack.py` checks pass.
+    **PASS.** `neon_snake`, version `1.0.4`; schema and `pack.py` checks pass.
 18. **Opaque-origin mode: no localStorage/IndexedDB/cookies.**
     **PASS (static).** Forbidden-storage scan passes; all persistence goes
     through `ba.storage` with versioned keys.

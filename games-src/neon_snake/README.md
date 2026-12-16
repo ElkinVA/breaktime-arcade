@@ -1,6 +1,6 @@
-# Neon Snake — 1.0.3
+# Neon Snake — 1.0.4
 
-On phones the playfield leaves space for the directional pad below it in portrait and beside it in landscape. The pause button uses a CSS icon so it works without symbol fonts.
+The board has a separate score panel. Touch devices show a directional pad below the board in portrait and beside it in landscape. The pause button uses a CSS icon so it works without symbol fonts.
 
 **Genre:** arcade (single primary genre)
 **Tags:** reflex, skill, endless, neon
@@ -14,7 +14,9 @@ On phones the playfield leaves space for the directional pad below it in portrai
 ## Description
 
 Neon Snake is a complete arcade cartridge: a glowing snake moves across a
-dark neon grid, eats energy orbs, grows, and speeds up every five orbs. The
+dark neon grid and grows by one segment per orb. Each orb earns five points.
+Every fifth orb adds a 15-point bonus and advances the level. The movement
+interval drops by 12 ms per level, from 150 ms to a minimum of 70 ms. The
 run ends on a wall or on the snake's own trail. Short, readable feedback,
 procedural particles and generated WebAudio cues keep the loop immediate
 without external media. The start, pause, gameplay, save, and game-over flow
@@ -56,7 +58,10 @@ and emits the declared log, but the platform has not recorded a replay run.
 ## Failure behaviour
 
 * Offline during a run: the game pauses, shows a localized banner and keeps
-  the in-memory board. Reconnecting resumes automatically from the same spot.
+  the in-memory board. Automatic play resumes once the connection returns,
+  the game is visible and focused, and the host allows play. A manual pause
+  remains in effect until the player selects Resume. The start and replay
+  buttons are disabled while the browser is offline.
 * Submission failure: up to three attempts with exponential backoff for
   temporary/network codes only. Guest answers, verification rejection, score
   bounds, and expired sessions are never retried. The result stays on screen
@@ -113,7 +118,7 @@ Build the cartridge ZIP:
 python3 pack.py
 ```
 
-The archive is written to `dist/neon_snake-1.0.3.zip`.
+The archive is written to `dist/neon_snake-1.0.4.zip`.
 
 ## Third-party materials, licences and AI provenance
 
@@ -150,3 +155,11 @@ The archive is written to `dist/neon_snake-1.0.3.zip`.
   portal host or an external development harness.
 * The heuristic verifier is a platform claim, not a server-side replay result.
 * Sound timbre depends on the browser's Web Audio implementation.
+
+
+## Screenshots
+
+The catalog shows one guest round in Chromium at 1280 × 720 with reduced
+motion and a local SDK fixture. Twelve orbs earned 90 points on level 3.
+The second frame shows the same round after a collision. Guest play leaves
+the rank and personal best empty.

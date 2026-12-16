@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 from types import ModuleType
 
@@ -67,7 +68,7 @@ def test_neon_snake_imports_persists_and_publishes(neon_env: Path) -> None:
 
     result = import_package(
         data,
-        original_filename="neon_snake-1.0.3.zip",
+        original_filename="neon_snake-1.0.4.zip",
         storage_root=neon_env / "store",
         runtime_root=neon_env / "runtime",
         sdk_root=ROOT / "sdk",
@@ -90,7 +91,7 @@ def test_neon_snake_imports_persists_and_publishes(neon_env: Path) -> None:
     assert version.catalog.capabilities["storage"] == "sdk"
     assert version.catalog.capabilities["externalOrigins"] == []
 
-    assert version.semver == "1.0.3"
+    assert version.semver == "1.0.4"
     assert version.package_hash != version.runtime_hash
     assert version.sdk_version == "1.2.0"
     assert version.entry_path == "index.html"
@@ -112,7 +113,10 @@ def test_neon_snake_imports_persists_and_publishes(neon_env: Path) -> None:
     assert translations["en"].name == "Neon Snake"
     assert translations["de"].name == "Neon Snake"
     assert translations["ru"].name == "Neon Snake"
-    assert translations["en"].description.startswith("Neon Snake brings")
+    assert (
+        translations["en"].description
+        == json.loads((PACKAGE / "catalog" / "en.json").read_text(encoding="utf-8"))["description"]
+    )
 
     # Cover + two screenshots, each with alt text in all six languages.
     assert version.catalog_assets.count() == 3

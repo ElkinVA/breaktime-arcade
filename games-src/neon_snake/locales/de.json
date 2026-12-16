@@ -6,7 +6,7 @@
   "start": "Starten",
   "pause": "Pause",
   "pause_title": "Pausiert",
-  "pause_hint": "Atme kurz durch. Das Raster wartet auf dich.",
+  "pause_hint": "Du kannst die Runde fortsetzen, wenn du bereit bist.",
   "resume": "Fortsetzen",
   "restart": "Neustart",
   "game_over": "Spiel vorbei",
@@ -39,14 +39,15 @@
   "level": "Level",
   "level_label": "Level",
   "score_label": "Punkte",
-  "target_label": "Nächstes",
+  "target_label": "Kugeln",
   "session_kicker": "Lauf beendet",
-  "network_lost": "Du bist offline. Das Spiel ist pausiert und läuft weiter, sobald die Verbindung zurück ist.",
+  "network_lost": "Prüfe deine Verbindung. Das Spiel bleibt offline pausiert.",
   "best_unknown": "—",
   "retry": "Erneut versuchen",
   "move_up": "Nach oben",
   "move_down": "Nach unten",
   "move_left": "Nach links",
   "move_right": "Nach rechts",
-  "lives": "{count, plural, one {# Leben} other {# Leben}}"
+  "lives": "{count, plural, one {# Leben} other {# Leben}}",
+  "offline": "Offline"
 }

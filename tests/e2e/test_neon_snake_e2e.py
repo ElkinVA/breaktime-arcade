@@ -70,10 +70,10 @@ def test_guest_can_pause_finish_and_replay_in_a_fresh_session(page: Page) -> Non
     "page",
     [
         {"has_touch": True, "is_mobile": True, "viewport": {"width": w, "height": h}}
-        for w, h in [(360, 740), (740, 360)]
+        for w, h in [(360, 740), (740, 360), (768, 1024), (1024, 768)]
     ],
     indirect=True,
-    ids=["portrait", "landscape"],
+    ids=["portrait", "landscape", "tablet-portrait", "tablet-landscape"],
 )
 def test_touch_pad_is_outside_the_playfield(page: Page) -> None:
     page.goto(f"{BASE_URL}/ru/games/neon-snake/play/", wait_until="domcontentloaded")
@@ -84,7 +84,12 @@ def test_touch_pad_is_outside_the_playfield(page: Page) -> None:
         """canvas => {
             const board = canvas.getBoundingClientRect();
             const pad = document.querySelector("#touch-controls").getBoundingClientRect();
+            const hud = document.querySelector("#hud").getBoundingClientRect();
+            const pause = document.querySelector("#pause-button").getBoundingClientRect();
             return board.width > 0 && board.height > 0 &&
+                (board.top >= hud.bottom || board.right <= hud.left) &&
+                (board.top >= pause.bottom || board.right <= pause.left) &&
+                pause.bottom <= pad.top &&
                 (board.bottom <= pad.top || board.right <= pad.left) &&
                 pad.right <= innerWidth && pad.bottom <= innerHeight;
         }"""
@@ -286,3 +291,70 @@ def test_interrupted_storage_body_reconciles_the_original_write(page: Page) -> N
         "aria-pressed", "false" if initial == "true" else "true", timeout=15000
     )
     assert len(writes) == 2
+
+
+def test_reconnection_preserves_manual_pause_and_keyboard_focus(page: Page) -> None:
+    page.goto(f"{BASE_URL}/en/games/neon-snake/play/", wait_until="domcontentloaded")
+    game = page.frame_locator("#game-frame")
+    start = game.locator("#start-button")
+    banner = game.locator("#network-banner")
+    resume = game.locator("#resume-button")
+    expect(start).to_be_visible(timeout=15000)
+    page.context.set_offline(True)
+    try:
+        expect(banner).to_have_text("Offline")
+        expect(start).to_be_disabled()
+    finally:
+        page.context.set_offline(False)
+    start.press("Enter")
+    page.keyboard.press("Escape")
+    expect(resume).to_be_focused()
+    assert game.locator("#game-canvas").evaluate(
+        """canvas => {
+            const hud = document.querySelector("#hud").getBoundingClientRect();
+            return canvas.getBoundingClientRect().top >= hud.bottom;
+        }"""
+    )
+    page.context.set_offline(True)
+    try:
+        expect(resume).to_be_disabled()
+        expect(game.locator("#restart-button")).to_be_disabled()
+        expect(game.locator("#pause-reason")).to_contain_text("offline")
+    finally:
+        page.context.set_offline(False)
+    expect(banner).to_be_hidden()
+    expect(resume).to_be_focused()
+    expect(game.locator("#pause-reason")).not_to_contain_text("offline")
+    page.keyboard.press("Enter")
+    expect(game.locator("#game-canvas")).to_be_focused()
+    expect(game.locator("#result-status")).to_contain_text("not saved", timeout=20000)
+
+
+@pytest.mark.parametrize("first", ["blur", "offline"])
+def test_automatic_pause_waits_for_focus_and_network(page: Page, first: str) -> None:
+    page.goto(f"{BASE_URL}/ru/games/neon-snake/play/", wait_until="domcontentloaded")
+    game = page.frame_locator("#game-frame")
+    canvas = game.locator("#game-canvas")
+    pause = game.locator("#pause-screen")
+    game.locator("#start-button").click()
+    # Use real offline events and dispatch only the iframe focus events. Switching
+    # headless Chromium tabs does not reliably blur the original document.
+    if first == "blur":
+        canvas.evaluate("() => window.dispatchEvent(new Event('blur'))")
+    page.context.set_offline(True)
+    try:
+        expect(game.locator("#network-banner")).to_have_text("Нет связи")
+        expect(pause).to_be_visible()
+        if first == "offline":
+            canvas.evaluate("() => window.dispatchEvent(new Event('blur'))")
+        else:
+            canvas.evaluate("() => window.dispatchEvent(new Event('focus'))")
+            expect(pause).to_be_visible()
+    finally:
+        page.context.set_offline(False)
+    expect(game.locator("#network-banner")).to_be_hidden()
+    if first == "offline":
+        expect(pause).to_be_visible()
+        canvas.evaluate("() => window.dispatchEvent(new Event('focus'))")
+    expect(pause).to_be_hidden()
+    expect(game.locator("#result-status")).to_contain_text("не сохраняется", timeout=20000)

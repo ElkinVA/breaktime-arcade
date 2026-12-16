@@ -6,7 +6,7 @@
   "start": "Starten",
   "pause": "Pauze",
   "pause_title": "Gepauzeerd",
-  "pause_hint": "Adem even. Het raster wacht op je.",
+  "pause_hint": "Ga verder zodra je er klaar voor bent.",
   "resume": "Doorgaan",
   "restart": "Opnieuw",
   "game_over": "Spel voorbij",
@@ -39,14 +39,15 @@
   "level": "Niveau",
   "level_label": "Niveau",
   "score_label": "Score",
-  "target_label": "Volgende",
+  "target_label": "Bollen",
   "session_kicker": "Ronde voltooid",
-  "network_lost": "Je bent offline. Het spel is gepauzeerd en gaat verder zodra de verbinding terug is.",
+  "network_lost": "Controleer je verbinding. Het spel blijft gepauzeerd zolang je offline bent.",
   "best_unknown": "—",
   "retry": "Opnieuw proberen",
   "move_up": "Omhoog",
   "move_down": "Omlaag",
   "move_left": "Naar links",
   "move_right": "Naar rechts",
-  "lives": "{count, plural, one {# leven} other {# levens}}"
+  "lives": "{count, plural, one {# leven} other {# levens}}",
+  "offline": "Offline"
 }

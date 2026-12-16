@@ -1,14 +1,14 @@
 {
   "name": "Neon Snake",
   "shortDescription": "La serpiente clásica en una cuadrícula neón: come, crece y sobrevive.",
-  "description": "Neon Snake trae el clásico arcade a una cuadrícula retro luminosa. Guía a la serpiente verde con las flechas, W A S D o un deslizamiento, recoge orbes de energía pulsantes y mira cómo crece tu cola con cada bocado. Cada cinco orbes suben el nivel y la velocidad: las rutas seguras se estrechan y cada giro importa. Un generador basado en semilla hace que cada partida sea reproducible para la verificación de la plataforma y mantiene el tablero variado. El HUD muestra puntuación, nivel y progreso hacia la siguiente aceleración; la pantalla final confirma tu puesto, récord personal y el top diez. Partidas cortas, respuesta neón clara, controles completos de teclado y táctil, seis idiomas y un flujo amable para invitados lo convierten en un reto perfecto para una pausa. No hace falta registrarse para jugar.",
-  "instructions": "Come el orbe brillante para sumar puntos y crecer. Cada cinco orbes aumentan el nivel y la velocidad. Evita las paredes y tu propia cola.",
+  "description": "La siguiente esfera dorada está a solo dos giros. ¿Podrás alcanzarla sin quedarte sin salida? En Neon Snake, cada esfera alarga la serpiente y suma 5 puntos. Cada quinta esfera te da 15 puntos extra, así que las primeras cinco suman 40 puntos. La velocidad aumenta en cada nivel hasta llegar al máximo. Juega como invitado o inicia sesión antes de empezar para guardar tus puntuaciones y participar en la clasificación.",
+  "instructions": "Guía la serpiente hacia las esferas. Deja espacio para girar porque no puedes dar media vuelta en un solo movimiento. La partida termina si chocas con una pared o con tu propia cola. El contador indica cuántas esferas llevas en este nivel.",
   "controls": "Ordenador: flechas o W A S D, P o Escape para pausar. Móvil: desliza sobre el campo o usa el panel.",
   "seoTitle": "Neon Snake — juego arcade neón gratis",
   "seoDescription": "Juega a Neon Snake online: come orbes brillantes, haz crecer tu cola neón y bate el récord. Gratis, sin descargas.",
   "coverAlt": "Serpiente verde luminosa en una cuadrícula neón oscura junto a un orbe de energía.",
   "screenshotAlts": [
-    "Partida de Neon Snake con puntuación, nivel y progreso.",
-    "Pantalla final de Neon Snake con puntuación, puesto y mejores jugadores."
+    "Nivel 3 con 90 puntos y dos de las cinco esferas recogidas.",
+    "Un invitado termina con 90 puntos y puede volver a jugar o salir."
   ]
 }

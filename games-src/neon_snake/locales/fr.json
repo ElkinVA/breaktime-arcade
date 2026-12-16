@@ -6,7 +6,7 @@
   "start": "Jouer",
   "pause": "Pause",
   "pause_title": "En pause",
-  "pause_hint": "Respirez. La grille vous attend.",
+  "pause_hint": "Reprenez la partie quand vous le souhaitez.",
   "resume": "Reprendre",
   "restart": "Recommencer",
   "game_over": "Partie terminée",
@@ -39,14 +39,15 @@
   "level": "Niveau",
   "level_label": "Niveau",
   "score_label": "Score",
-  "target_label": "Suivant",
+  "target_label": "Orbes",
   "session_kicker": "Partie terminée",
-  "network_lost": "Vous êtes hors ligne. La partie est en pause et reprendra au retour de la connexion.",
+  "network_lost": "Vérifiez votre connexion. La partie reste en pause tant que vous êtes hors ligne.",
   "best_unknown": "—",
   "retry": "Réessayer",
   "move_up": "Haut",
   "move_down": "Bas",
   "move_left": "Gauche",
   "move_right": "Droite",
-  "lives": "{count, plural, one {# vie} other {# vies}}"
+  "lives": "{count, plural, one {# vie} other {# vies}}",
+  "offline": "Hors ligne"
 }

@@ -101,9 +101,10 @@ canvas:focus-visible {
 
 .game-canvas {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 88px;
   width: 100%;
-  height: 100%;
+  height: calc(100% - 88px);
   display: block;
   touch-action: none;
   user-select: none;
@@ -136,9 +137,9 @@ canvas:focus-visible {
 .hud {
   position: absolute;
   z-index: 6;
-  top: max(10px, env(safe-area-inset-top));
-  left: max(12px, env(safe-area-inset-left));
-  right: max(12px, env(safe-area-inset-right));
+  top: 8px;
+  left: 10px;
+  right: 10px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -164,7 +165,10 @@ canvas:focus-visible {
 }
 
 .hud-right {
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: auto 44px;
+  column-gap: 12px;
+  text-align: right;
   pointer-events: auto;
 }
 
@@ -195,6 +199,19 @@ canvas:focus-visible {
   cursor: pointer;
   transition: background 140ms ease, transform 140ms ease;
 }
+
+#pause-button {
+  grid-area: 1 / 2 / 3 / 3;
+  margin: 0;
+  align-self: center;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+#register-cta { margin-top: 12px; }
 
 #pause-button::before {
   content: "";
@@ -866,20 +883,6 @@ canvas:focus-visible {
     height: 100%;
   }
 
-  .game-canvas {
-    top: 122px;
-    height: calc(100% - 128px);
-  }
-
-  .app[data-touch] .game-canvas {
-    height: calc(100% - 292px);
-  }
-
-  .touch-controls {
-    right: 50%;
-    transform: translateX(50%);
-  }
-
   .start-columns { gap: 10px; margin-top: 12px; }
   .start-panel .section-title { margin: 0; }
   .start-panel .notice { margin-top: 10px; }
@@ -887,14 +890,32 @@ canvas:focus-visible {
   .sound-column { gap: 4px; }
 }
 
-@media (orientation: landscape) and (max-height: 520px) {
+/* Reserve space for the pad on tablets as well as phones. */
+@media (orientation: portrait) {
+  .app[data-touch] .stage {
+    aspect-ratio: auto;
+    height: 100%;
+  }
+  .app[data-touch] .game-canvas { height: calc(100% - 274px); }
+  .touch-controls {
+    right: 50%;
+    bottom: 10px;
+    transform: translateX(50%);
+  }
+}
+
+@media (orientation: landscape) {
   .app[data-touch] .stage {
     width: 100%;
     height: 100%;
     aspect-ratio: auto;
   }
 
-  .app[data-touch] .game-canvas { width: calc(100% - 186px); }
+  .app[data-touch] .game-canvas {
+    width: calc(100% - 186px);
+    top: 0;
+    height: 100%;
+  }
   .app[data-touch] .hud {
     left: auto;
     width: 162px;
@@ -907,7 +928,19 @@ canvas:focus-visible {
     padding: 4px;
   }
   .app[data-touch] .hud-label { font-size: .75rem; letter-spacing: normal; }
-  .app[data-touch] .touch-controls { width: 150px; height: 150px; }
+  .app[data-touch] .hud-right {
+    display: flex;
+    align-items: center;
+  }
+  .app[data-touch] .touch-controls {
+    width: 150px;
+    height: 150px;
+    right: 16px;
+    bottom: 10px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
   .app[data-touch] .start-columns {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     gap: 8px;
