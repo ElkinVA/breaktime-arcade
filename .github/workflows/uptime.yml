@@ -1,0 +1,16 @@
+name: External uptime
+on:
+  push:
+    branches: [main, feat/BA-EXTERNAL-UPTIME-001]
+    paths: ['scripts/uptime/**', '.github/workflows/uptime.yml']
+  pull_request:
+    paths: ['scripts/uptime/**', '.github/workflows/uptime.yml']
+permissions:
+  contents: read
+jobs:
+  offline-https:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/uptime/check.sh

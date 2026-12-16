@@ -1,0 +1,35 @@
+groups:
+  - name: skipster-external
+    interval: 30s
+    rules:
+      - alert: SkipsterExternalUnavailable
+        expr: ba_external_alive != 1 or ba_external_ready != 1
+        labels: {severity: critical}
+        annotations:
+          summary: "Portal liveness or readiness failed"
+      - alert: SkipsterGameTLSFailed
+        expr: ba_external_game_tls != 1
+        labels: {severity: critical}
+        annotations:
+          summary: "Game host TLS handshake failed"
+      - alert: SkipsterTLSUnavailable
+        expr: ba_external_cert_expiry_seconds unless ba_external_cert_expiry_seconds > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "Could not verify the peer certificate"
+      - alert: SkipsterCertificateExpiring
+        expr: ba_external_cert_expiry_seconds > 0 and ba_external_cert_expiry_seconds - time() < 14 * 86400
+        labels: {severity: warning}
+        annotations:
+          summary: "Certificate expires in less than 14 days"
+      - alert: SkipsterExternalProbeMissing
+        expr: |
+          absent(ba_external_checked_seconds)
+          or (ba_external_checked_seconds unless abs(time() - ba_external_checked_seconds) <= 150)
+          or absent(ba_external_alive) or absent(ba_external_ready)
+          or absent(ba_external_game_tls)
+          or absent(ba_external_cert_expiry_seconds{site="portal"})
+          or absent(ba_external_cert_expiry_seconds{site="game"})
+        labels: {severity: critical}
+        annotations:
+          summary: "External observations missing or stale"

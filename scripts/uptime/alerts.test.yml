@@ -1,0 +1,57 @@
+rule_files: [alerts.yml]
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      - {series: 'ba_external_alive', values: '1 1 0 1 1 1 1'}
+      - {series: 'ba_external_ready', values: '1 0 0 1 1 1 1'}
+      - {series: 'ba_external_game_tls', values: '1 0 1 1 1 1 1'}
+      - {series: 'ba_external_checked_seconds', values: '0x6'}
+      - {series: 'ba_external_cert_expiry_seconds{site="game"}', values: '1209600 0 2200000x4'}
+      - {series: 'ba_external_cert_expiry_seconds{site="portal"}', values: '1209600 1209600 0 2200000x3'}
+    alert_rule_test:
+      - {eval_time: 0s, alertname: SkipsterCertificateExpiring, exp_alerts: []}
+      - eval_time: 30s
+        alertname: SkipsterCertificateExpiring
+        exp_alerts:
+          - exp_labels: {severity: warning, site: portal}
+            exp_annotations: {summary: "Certificate expires in less than 14 days"}
+      - eval_time: 30s
+        alertname: SkipsterGameTLSFailed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Game host TLS handshake failed"}
+      - eval_time: 1m
+        alertname: SkipsterTLSUnavailable
+        exp_alerts:
+          - exp_labels: {severity: critical, site: portal}
+            exp_annotations: {summary: "Could not verify the peer certificate"}
+      - eval_time: 30s
+        alertname: SkipsterExternalUnavailable
+        exp_alerts: &failure
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Portal liveness or readiness failed"}
+      - {eval_time: 1m, alertname: SkipsterExternalUnavailable, exp_alerts: *failure}
+      - {eval_time: 90s, alertname: SkipsterExternalUnavailable, exp_alerts: []}
+      - {eval_time: 90s, alertname: SkipsterTLSUnavailable, exp_alerts: []}
+      - {eval_time: 90s, alertname: SkipsterGameTLSFailed, exp_alerts: []}
+      - {eval_time: 150s, alertname: SkipsterExternalProbeMissing, exp_alerts: []}
+      - eval_time: 3m
+        alertname: SkipsterExternalProbeMissing
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "External observations missing or stale"}
+  - interval: 1m
+    input_series:
+      - {series: 'ba_external_alive', values: '1'}
+      - {series: 'ba_external_ready', values: 'NaN'}
+      - {series: 'ba_external_game_tls', values: '1'}
+      - {series: 'ba_external_checked_seconds', values: '0'}
+      - {series: 'ba_external_cert_expiry_seconds{site="portal"}', values: '2200000'}
+    alert_rule_test:
+      - {eval_time: 0s, alertname: SkipsterExternalUnavailable, exp_alerts: *failure}
+      - eval_time: 0s
+        alertname: SkipsterExternalProbeMissing
+        exp_alerts:
+          - exp_labels: {severity: critical, site: game}
+            exp_annotations: {summary: "External observations missing or stale"}
