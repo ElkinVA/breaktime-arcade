@@ -207,9 +207,11 @@ jobs:
       - name: Publish E2E failure summary
         if: failure() && steps.browser_tests.outcome != 'skipped'
         run: |
-          grep -E "FAILED|ERROR|AssertionError|^E |Traceback|Timeout" /tmp/e2e.log \
-            | tail -40 \
-            | while IFS= read -r line; do echo "::error title=E2E::${line:0:900}"; done
+          # Preserve test IDs before Playwright's page snapshots exhaust the annotation limit.
+          awk '/^(FAILED|ERROR) tests\/e2e\// {print $1, $2; if (++n == 8) exit}' /tmp/e2e.log \
+            | while IFS= read -r line; do echo "::error title=E2E::${line:0:300}"; done
+          awk '/^E +[[:alnum:]_.]*(Error|Timeout):/ {print; if (++n == 2) exit}' /tmp/e2e.log \
+            | while IFS= read -r line; do echo "::error title=E2E::${line:0:350}"; done
       - name: Stop dev stack
         if: always() && contains(fromJSON('["success","failure","cancelled"]'), steps.start_stack.outcome)
         run: make down

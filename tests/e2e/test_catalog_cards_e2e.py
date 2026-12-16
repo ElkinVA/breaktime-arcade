@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Browser, Page, expect, sync_playwright
+from playwright.sync_api import Browser, Page, Route, expect, sync_playwright
 from tests.e2e.fixture_utils import compose_args
 
 BASE_URL = os.environ.get("BA_E2E_BASE_URL", "https://portal.test:8443").rstrip("/")
@@ -537,7 +537,12 @@ def test_screenshot_keyboard_zoom_and_focus(page: Page) -> None:
     expect(image).to_have_attribute("src", second.evaluate("el => el.href"))
     expect(dialog.get_by_role("status")).to_have_text(second.locator("img").get_attribute("alt"))
     zoom = dialog.get_by_role("button", name="Zoom")
-    zoom.press("Enter")
+    # A disabled button cannot take focus. Sending Enter too early can
+    # activate the previously focused Close button instead.
+    expect(zoom).to_be_enabled()
+    zoom.focus()
+    expect(zoom).to_be_focused()
+    page.keyboard.press("Enter")
     expect(zoom).to_have_attribute("aria-pressed", "true")
     expect(view).to_be_focused()
     assert view.evaluate("el => el.scrollWidth > el.clientWidth")
@@ -603,3 +608,31 @@ def test_screenshot_links_without_scripts(browser: Browser) -> None:
         expect(page.locator("img")).to_be_visible()
     finally:
         context.close()
+
+
+def test_late_screenshot_error_does_not_replace_current_slide(page: Page) -> None:
+    page.goto(f"{BASE_URL}/en/games/whos-undercover/")
+    links = page.locator("[data-gallery-link]")
+    # Give the full-size request its own URL so a cached thumbnail cannot
+    # satisfy it before the test releases the response.
+    pending: list[Route] = []
+    url = links.last.evaluate("el => el.href += '?delayed'")
+    page.route(url, lambda route: pending.append(route))
+    links.first.click()
+    dialog = page.get_by_role("dialog", name="Screenshots")
+    zoom = dialog.get_by_role("button", name="Zoom")
+    expect(zoom).to_be_enabled()
+    with page.expect_request(url):
+        dialog.get_by_role("button", name="Next screenshot").click()
+    expect(zoom).to_be_disabled()
+    dialog.get_by_role("button", name="Previous screenshot").click()
+    expect(zoom).to_be_enabled()
+    with page.expect_event("requestfailed", predicate=lambda request: request.url == url):
+        pending[0].abort()
+    expect(dialog.get_by_role("status")).to_have_text(
+        links.first.locator("img").get_attribute("alt")
+    )
+    expect(zoom).to_be_enabled()
+    expect(dialog.locator("[data-view] img")).to_have_attribute(
+        "src", links.first.evaluate("el => el.href")
+    )
