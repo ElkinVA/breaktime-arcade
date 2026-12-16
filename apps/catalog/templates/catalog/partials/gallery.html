@@ -1,0 +1,31 @@
+{% load ba_i18n %}
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6" data-testid="game-screenshots">
+    {% for item in screenshots %}
+        <a class="relative rounded-card group cursor-zoom-in" href="{{ item.asset.file.url }}"
+           data-gallery-link>
+            <span class="sr-only">{% ba_t "catalog.open_image" %} {{ forloop.counter }}</span>
+            <img src="{{ item.asset.file.url }}" alt="{{ item.alt }}"{% if item.asset.width %} width="{{ item.asset.width }}" height="{{ item.asset.height }}"{% endif %}
+                 class="w-full rounded-card border border-text/10 object-cover group-hover:border-accent" loading="lazy"
+                 data-testid="game-screenshot">
+            <span class="absolute right-2 bottom-2 bg-black/80 text-white rounded-full p-2 group-hover:text-accent" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <circle cx="10" cy="10" r="7"></circle>
+                    <path d="M15 15l6 6M7 10h6M10 7v6"></path>
+                </svg>
+            </span>
+        </a>
+    {% endfor %}
+</div>
+<dialog class="gallery bg-surface text-text rounded-card" aria-label="{% ba_t 'catalog.screenshots' %}" data-gallery>
+    <div class="flex items-center justify-between gap-1 p-2">
+        {% if screenshots|length > 1 %}
+            <button type="button" class="btn w-11" data-step="-1" aria-label="{% ba_t 'catalog.prev_image' %}">←</button>
+            <span class="text-sm tabular-nums" data-position></span>
+            <button type="button" class="btn w-11" data-step="1" aria-label="{% ba_t 'catalog.next_image' %}">→</button>
+        {% endif %}
+        <button type="button" class="btn w-11" data-zoom aria-pressed="false" aria-label="{% ba_t 'catalog.zoom_image' %}">+</button>
+        <button type="button" class="btn w-11" data-close aria-label="{% ba_t 'catalog.close_gallery' %}" autofocus>×</button>
+    </div>
+    <div class="gallery-view" tabindex="0" data-view></div>
+    <p class="p-3 text-center text-sm" role="status" data-caption data-error="{% ba_t 'catalog.image_error' %}"></p>
+</dialog>

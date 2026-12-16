@@ -319,3 +319,64 @@ summary:focus-visible,
     font-size: .8125rem;
   }
 }
+
+html:has(.gallery[open]) {
+  overflow: hidden;
+}
+
+.gallery[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  margin: auto;
+  width: min(96vw, 80rem);
+  height: min(95dvh, 54rem, calc(54vw + 8rem));
+  max-width: 100vw;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+.gallery[open]:has(.is-zoomed) {
+  height: min(95dvh, 54rem);
+}
+.gallery::backdrop {
+  background: rgb(0 0 0 / 80%);
+}
+.gallery button {
+  padding: 0;
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+.gallery button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.gallery button[aria-pressed="true"] {
+  color: var(--ba-accent);
+  border-color: currentColor;
+}
+.gallery-view {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: black;
+}
+.gallery-view:focus-visible {
+  outline-offset: -3px;
+}
+.gallery-view img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: zoom-in;
+}
+.gallery-view.is-zoomed img {
+  width: auto;
+  cursor: zoom-out;
+  min-width: 150%;
+  max-width: none;
+  height: auto;
+}
+.gallery [data-caption] {
+  overflow: auto;
+  max-height: 25dvh;
+  overflow-wrap: anywhere;
+}

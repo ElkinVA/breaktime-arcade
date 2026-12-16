@@ -40,13 +40,7 @@
         </figure>
     {% endif %}
     {% if screenshots %}
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6" data-testid="game-screenshots">
-            {% for item in screenshots %}
-                <img src="{{ item.asset.file.url }}" alt="{{ item.alt }}"{% if item.asset.width %} width="{{ item.asset.width }}" height="{{ item.asset.height }}"{% endif %}
-                     class="w-full rounded-card border border-text/10 object-cover" loading="lazy"
-                     data-testid="game-screenshot">
-            {% endfor %}
-        </div>
+        {% include "catalog/partials/gallery.html" %}
     {% endif %}
     {% if translation %}
         <p class="text-muted mb-6">{{ translation.short_description }}</p>
@@ -211,5 +205,6 @@
 </section>
 {% endblock %}
 {% block extra_js %}
+{% if screenshots %}<script type="module" src="/static/src/js/gallery.js" nonce="{{ csp_nonce }}"></script>{% endif %}
 <script type="module" src="/static/src/js/rating.js" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

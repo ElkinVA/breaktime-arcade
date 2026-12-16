@@ -517,3 +517,89 @@ def test_mobile_detail_can_launch_without_scrolling(browser: Browser) -> None:
         )
     finally:
         context.close()
+
+
+def test_screenshot_keyboard_zoom_and_focus(page: Page) -> None:
+    page.set_viewport_size({"width": 360, "height": 640})
+    page.goto(f"{BASE_URL}/en/games/whos-undercover/")
+    links = page.locator("[data-gallery-link]")
+    expect(links).to_have_count(2)
+    first, second = links.first, links.last
+    first.focus()
+    first.press("Enter")
+    dialog = page.get_by_role("dialog", name="Screenshots")
+    expect(dialog).to_be_visible()
+    expect(dialog.get_by_role("button", name="Close")).to_be_focused()
+    view = dialog.locator("[data-view]")
+    image = view.locator("img")
+    expect(image).to_have_attribute("src", first.evaluate("el => el.href"))
+    page.keyboard.press("ArrowLeft")
+    expect(image).to_have_attribute("src", second.evaluate("el => el.href"))
+    expect(dialog.get_by_role("status")).to_have_text(second.locator("img").get_attribute("alt"))
+    zoom = dialog.get_by_role("button", name="Zoom")
+    zoom.press("Enter")
+    expect(zoom).to_have_attribute("aria-pressed", "true")
+    expect(view).to_be_focused()
+    assert view.evaluate("el => el.scrollWidth > el.clientWidth")
+    page.keyboard.press("ArrowRight")
+    expect(view).not_to_have_js_property("scrollLeft", 0)
+    expect(image).to_have_attribute("src", second.evaluate("el => el.href"))
+    dialog.get_by_role("button", name="Next screenshot").click()
+    expect(image).to_have_attribute("src", first.evaluate("el => el.href"))
+    expect(zoom).to_have_attribute("aria-pressed", "false")
+    expect(zoom).to_be_enabled()
+    assert view.evaluate("el => el.scrollWidth === el.clientWidth && !el.scrollLeft")
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    expect(first).to_be_focused()
+
+
+def test_mobile_gallery_survives_missing_image(browser: Browser) -> None:
+    context = browser.new_context(
+        viewport={"width": 320, "height": 568},
+        has_touch=True,
+        is_mobile=True,
+        ignore_https_errors=True,
+    )
+    try:
+        page = context.new_page()
+        page.goto(f"{BASE_URL}/ru/games/whos-undercover/")
+        links = page.locator("[data-gallery-link]")
+        first_url = links.first.evaluate("el => el.href")
+        page.route(first_url, lambda route: route.abort())
+        links.first.tap()
+        dialog = page.get_by_role("dialog", name="Снимки игры")
+        expect(dialog.get_by_role("status")).to_contain_text("Не удалось загрузить снимок.")
+        zoom = dialog.get_by_role("button", name="Увеличить")
+        expect(zoom).to_be_disabled()
+        dialog.get_by_role("button", name="Следующий снимок").tap()
+        expect(zoom).to_be_enabled()
+        view = dialog.locator("[data-view]")
+        box = view.bounding_box()
+        assert box
+        page.touchscreen.tap(box["x"] + box["width"] * 0.8, box["y"] + box["height"] / 2)
+        expect(zoom).to_have_attribute("aria-pressed", "true")
+        assert view.evaluate("el => el.scrollLeft > el.scrollWidth / 2")
+        page.set_viewport_size({"width": 568, "height": 320})
+        expect(dialog.locator("[data-view]")).to_be_in_viewport()
+        close = dialog.get_by_role("button", name="Закрыть")
+        expect(close).to_be_in_viewport(ratio=1)
+        close.tap()
+        expect(dialog).to_be_hidden()
+        expect(links.first).to_be_focused()
+    finally:
+        context.close()
+
+
+def test_screenshot_links_without_scripts(browser: Browser) -> None:
+    context = browser.new_context(java_script_enabled=False, ignore_https_errors=True)
+    try:
+        page = context.new_page()
+        page.goto(f"{BASE_URL}/en/games/whos-undercover/")
+        link = page.locator("[data-gallery-link]").first
+        url = link.evaluate("el => el.href")
+        link.click()
+        expect(page).to_have_url(url)
+        expect(page.locator("img")).to_be_visible()
+    finally:
+        context.close()

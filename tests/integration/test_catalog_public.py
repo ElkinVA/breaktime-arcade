@@ -351,6 +351,24 @@ def test_game_detail_renders_cover_and_localized_screenshot_alts() -> None:
     assert "Neon cover" in content
     assert "visual-screen.webp" in content
     assert "Neon screenshot" in content
+    assert "data-gallery-link" in content
+    assert "gallery.js" in content
+    assert "data-step=" not in content
+    for code, label in {
+        "en": "Screenshots",
+        "de": "Screenshots",
+        "nl": "Schermafbeeldingen",
+        "ru": "Снимки игры",
+        "fr": "Captures d’écran",
+        "es": "Capturas de pantalla",
+    }.items():
+        body = Client().get(f"/{code}/games/visual-game/").content.decode()
+        assert f'aria-label="{label}"' in body
+        assert "catalog.zoom_image" not in body
+    game.assets.filter(type=GameAsset.TYPE_SCREENSHOT).delete()
+    body = Client().get("/en/games/visual-game/").content.decode()
+    assert "data-gallery-link" not in body
+    assert "gallery.js" not in body
 
 
 @pytest.mark.django_db
