@@ -626,7 +626,7 @@ def test_room_entry_recovers_from_invalid_and_unavailable_codes(browser: Browser
         ]:
             page.route(
                 join,
-                lambda route, status=status, error=error: route.fulfill(
+                lambda route, _request, status=status, error=error: route.fulfill(
                     status=status, json={"code": error, "message": "internal detail"}
                 ),
                 times=1,
