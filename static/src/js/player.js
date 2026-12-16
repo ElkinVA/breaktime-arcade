@@ -20,7 +20,7 @@ if (frame) {
     let sessionId = "";
     let currentContext = {};
     let bridge = null;
-    const submissionKeys = new Map();
+    const lastSubmissions = new Map();
     const submissionChains = new Map();
     let sessionSwitch = Promise.resolve();
     let exitRequested = false;
@@ -155,9 +155,16 @@ if (frame) {
     }
 
     async function submitResultFor(requestSession, requestId, payload) {
-        const idempotencyKey = submissionKeys.get(requestSession) || crypto.randomUUID();
-        submissionKeys.set(requestSession, idempotencyKey);
         try {
+            const body = JSON.stringify({
+                value: payload.value,
+                durationMs: payload.durationMs,
+                eventLog: payload.eventLog,
+                seed: payload.seed,
+                ...(payload.clientMeta ? { clientMeta: payload.clientMeta } : {}),
+            });
+            const previous = lastSubmissions.get(requestSession);
+            const replay = previous?.body === body;
             // Final heartbeat closes the 30s credit gap before the server
             // compares duration_ms with credited_ms. A transient failure is
             // retried; an expired session is surfaced immediately.
@@ -167,22 +174,20 @@ if (frame) {
                     headers: headers(),
                 });
             } catch (error) {
-                if (error.status === 410) {
+                // All responses may have been lost after the server committed.
+                // Only the original write can recover that stored response.
+                if (error.status === 410 && !(replay && error.code === "E_SESSION_FINISHED")) {
                     throw error;
                 }
             }
+            const idempotencyKey = replay ? previous.key : crypto.randomUUID();
+            lastSubmissions.set(requestSession, { key: idempotencyKey, body });
             const { payload: result } = await api(
                 `/api/v1/sessions/${requestSession}/result`,
                 {
                     method: "POST",
                     headers: headers({ "Idempotency-Key": idempotencyKey }),
-                    body: JSON.stringify({
-                        value: payload.value,
-                        durationMs: payload.durationMs,
-                        eventLog: payload.eventLog,
-                        seed: payload.seed,
-                        ...(payload.clientMeta ? { clientMeta: payload.clientMeta } : {}),
-                    }),
+                    body,
                 },
             );
             // A response from a superseded session must not touch the new round.
@@ -418,7 +423,7 @@ if (frame) {
                 return;
             }
             await closeSession(previousSession);
-            submissionKeys.delete(previousSession);
+            lastSubmissions.delete(previousSession);
             if (exitRequested) {
                 bridge?.sendError(requestId, "E_SESSION_FINISHED", "Session is closed");
                 return;
@@ -428,7 +433,7 @@ if (frame) {
                 // Exit arrived while the replacement was being created. Close
                 // it instead of announcing a session the player already left.
                 await closeSession(created.sessionId);
-                submissionKeys.delete(created.sessionId);
+                lastSubmissions.delete(created.sessionId);
                 bridge?.sendError(requestId, "E_SESSION_FINISHED", "Session is closed");
                 return;
             }
@@ -457,7 +462,7 @@ if (frame) {
         const current = sessionId;
         await Promise.all([waitForSubmission(current), finishStorage()]);
         await closeSession(current);
-        submissionKeys.delete(current);
+        lastSubmissions.delete(current);
         bridge?.markExited();
         // Use the localized portal link, never a destination supplied by the game.
         // Back should not restore a player whose SDK has permanently exited.

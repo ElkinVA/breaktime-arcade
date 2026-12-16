@@ -237,6 +237,68 @@ test("an interrupted result body retries the same write and replies once", async
     }
 });
 
+test("only an identical retry recovers a finished session after all responses break", async () => {
+    await switchToNewSession();
+    const original = globalThis.fetch;
+    const writes = [];
+    let finished = true;
+    let expired = false;
+    globalThis.fetch = async (url, options) => {
+        if (expired && url.endsWith("/heartbeat")) {
+            return Response.json({ code: "E_SESSION_EXPIRED" }, { status: 410 });
+        }
+        if (finished && url.endsWith("/heartbeat")) {
+            return Response.json({ code: "E_SESSION_FINISHED", message: "finished" }, { status: 410 });
+        }
+        if (url.endsWith("/result")) {
+            finished = true;
+            writes.push(options);
+            if (writes.length <= 3) return new Response('{"status":', { status: 200 });
+            if (writes.length === 5) return Response.json({ code: "E_SCORE_RANGE" }, { status: 400 });
+        }
+        return original(url, options);
+    };
+    async function reply(value) {
+        const before = posted.length;
+        await submit(value);
+        for (let i = 0; i < 300 && posted.length === before; i++) {
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert.equal(posted.length, before + 1);
+        return posted.at(-1);
+    }
+    try {
+        assert.equal((await reply(10)).payload.code, "E_SESSION_FINISHED");
+        assert.equal(writes.length, 0);
+        finished = false;
+        assert.equal((await reply(10)).payload.code, "E_INTERNAL");
+        assert.equal(writes.length, 3);
+        expired = true;
+        assert.equal((await reply(10)).payload.code, "E_SESSION_EXPIRED");
+        expired = false;
+        assert.equal((await reply(11)).payload.code, "E_SESSION_FINISHED");
+        assert.equal(writes.length, 3);
+        assert.equal((await reply(10)).payload.status, "saved");
+        assert.equal(writes.length, 4);
+        for (const write of writes) {
+            assert.equal(write.headers["Idempotency-Key"], writes[0].headers["Idempotency-Key"]);
+            assert.equal(write.body, writes[0].body);
+        }
+        // A failed heartbeat must not let a different score reuse the saved key.
+        await switchToNewSession();
+        finished = false;
+        assert.equal((await reply(10)).payload.code, "E_SCORE_RANGE");
+        finished = false;
+        heartbeatMode = "transient";
+        await reply(11);
+        assert.equal(writes.length, 6);
+        assert.notEqual(writes[5].headers["Idempotency-Key"], writes[4].headers["Idempotency-Key"]);
+    } finally {
+        heartbeatMode = "ok";
+        globalThis.fetch = original;
+    }
+});
+
 test("a transient final heartbeat failure still attempts the result", async () => {
     heartbeatMode = "transient";
     await switchToNewSession();
