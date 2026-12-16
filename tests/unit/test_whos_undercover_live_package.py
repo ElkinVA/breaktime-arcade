@@ -10,6 +10,7 @@ from types import ModuleType
 from typing import Any
 
 from apps.pipeline.services.critical_path import measure_critical_path
+from apps.pipeline.validation.assets import validate_assets
 from apps.pipeline.validation.budgets import budget_diagnostics
 from apps.pipeline.validation.catalog import validate_catalog
 from apps.pipeline.validation.locales import validate_locales
@@ -42,7 +43,7 @@ def _manifest() -> dict[str, Any]:
 def test_manifest_declares_the_live_room_sdk() -> None:
     manifest = _manifest()
     assert manifest["id"] == "whos_undercover_live"
-    assert manifest["version"] == "1.0.4"
+    assert manifest["version"] == "1.0.5"
     assert manifest["sdkVersion"] == "^1.2"
     assert manifest["supportedLanguages"] == LANGUAGES
     assert manifest["defaultLanguage"] == "en"
@@ -102,6 +103,10 @@ def test_package_structure_encoding_and_zip_preflight(tmp_path: Path) -> None:
     with zipfile.ZipFile(first) as archive:
         assert archive.namelist() == sorted(archive.namelist())
         assert "js/live.js" in archive.namelist()
+        assert archive.read("assets/cover.webp") == (PACKAGE / "assets/cover.webp").read_bytes()
+        for language in LANGUAGES:
+            path = f"catalog/{language}.json"
+            assert archive.read(path) == (PACKAGE / path).read_bytes()
         assert all(not name.endswith("/") for name in archive.namelist())
 
 
@@ -141,6 +146,20 @@ def test_catalog_and_locales_cover_both_languages() -> None:
 
     manifests = json.loads((PACKAGE / "manifest.json").read_text(encoding="utf-8"))
     assert manifests["supportedLanguages"] == LANGUAGES
+
+
+def test_live_cover_distinguishes_the_online_room_in_both_languages() -> None:
+    local = PACKAGE.parent / "whos_undercover"
+    manifest = _manifest()
+    assets = validate_assets(PACKAGE, manifest)
+    assert not assets.diagnostics and assets.cover is not None
+    cover = (PACKAGE / assets.cover.path).read_bytes()
+    local_assets = json.loads((local / "manifest.json").read_text(encoding="utf-8"))["assets"]
+    assert cover != (local / local_assets["cover"]).read_bytes()
+    assert all(cover != (PACKAGE / shot.path).read_bytes() for shot in assets.screenshots)
+    catalog = validate_catalog(PACKAGE, LANGUAGES, len(assets.screenshots))
+    for language in LANGUAGES:
+        assert "Live" in catalog.entries[language].data["coverAlt"]
 
 
 def test_live_screenshots_are_distinct_from_the_single_device_game() -> None:

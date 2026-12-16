@@ -1,4 +1,4 @@
-# SELF-CHECK — Who's Undercover? Live 1.0.4
+# SELF-CHECK — Who's Undercover? Live 1.0.5
 
 ## Rules
 

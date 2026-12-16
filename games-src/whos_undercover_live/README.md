@@ -61,7 +61,7 @@ usage. Persistence of the current room id goes through `sdk.storage`.
 ## Build
 
 ```bash
-python3 pack.py --output dist/whos_undercover_live-1.0.4.zip
+python3 pack.py --output dist/whos_undercover_live-1.0.5.zip
 ```
 
 The ZIP is deterministic: sorted entries, fixed timestamps, normalized modes,
@@ -76,3 +76,12 @@ no `dist/`, `pack.py` or cache files.
   screen reveals all roles and both words.
 - Localization: English and Russian; other portal languages fall back to
   English with a visible coverage badge.
+
+## Cover artwork
+
+The editable cover is in `scripts/artwork/whos-undercover-live.svg` at the
+repository root. It uses DejaVu Serif Bold and DejaVu Sans Bold. The ZIP only
+includes the exported 1280 × 720 WebP. To export, open the SVG as an image
+in Chromium, draw it at native size to a canvas and use WebP quality 0.93.
+Check the two phones, the Live label, and both catalog descriptions before
+replacing the packaged cover.
