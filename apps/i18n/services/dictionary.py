@@ -11,7 +11,12 @@ from apps.i18n.models import Language, TranslationEntry
 
 # Read both keys in one cache request. Never accept a dictionary from a
 # previous publication, even if a slow reader stored it after invalidation.
-CACHE_KEY = "i18n:dictionary:v4:{code}"
+# Data migrations bypass editorial invalidation. Scope payloads to the
+# i18n migration shipped with this build, so a warm cache or a late write
+# from the previous release cannot mask new labels. Keep generations shared
+# so editorial updates take effect on both releases during a rolling deploy.
+DICTIONARY_REVISION = "0024_catalog_gallery"
+CACHE_KEY = f"i18n:dictionary:v4:{DICTIONARY_REVISION}:{{code}}"
 GENERATION_KEY = "i18n:dictionary:generation:{code}"
 CACHE_TTL = 3600
 Dictionary = dict[str, dict[str, str]]
@@ -105,6 +110,7 @@ def invalidate_language(language: Language) -> None:
         [
             GENERATION_KEY.format(code=language.code),
             CACHE_KEY.format(code=language.code),
+            f"i18n:dictionary:v4:{language.code}",
             f"i18n:dictionary:v3:{language.code}",
         ]
     )

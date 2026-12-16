@@ -72,3 +72,52 @@ def test_partial_eviction_ignores_unpaired_dictionary(evict, django_assert_num_q
         assert cached_dictionaries(["en"]) == {"en": expected}
     finally:
         invalidate_language(language)
+
+
+def test_dictionary_revision_tracks_latest_i18n_migration():
+    from django.db.migrations.loader import MigrationLoader
+
+    from apps.i18n.services.dictionary import DICTIONARY_REVISION
+
+    # A new data migration must use a distinct payload even when Redis was
+    # offline during migrate. The old application can still be draining.
+    assert MigrationLoader(None).graph.leaf_nodes("i18n") == [("i18n", DICTIONARY_REVISION)]
+    assert DICTIONARY_REVISION in CACHE_KEY
+
+
+@pytest.mark.parametrize("backend", ["redis", "local"])
+def test_warm_dictionary_from_previous_release_is_ignored(
+    backend, settings, django_assert_num_queries
+):
+    from apps.i18n.services.dictionary import GENERATION_KEY, cached_dictionaries
+
+    if backend == "local":
+        settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    entry = TranslationEntry.objects.select_related("language").get(
+        language__code="ru", namespace="catalog", key="zoom_image"
+    )
+    language = entry.language
+    previous_key = "i18n:dictionary:v4:ru"
+    generation = GENERATION_KEY.format(code="ru")
+    invalidate_language(language)
+    cache.set(generation, "shared")
+    cache.set(previous_key, ("shared", {"catalog": {"play": "Играть"}}))
+    try:
+        assert cached_dictionaries(["ru"]) == {}
+        with django_assert_num_queries(1):
+            current = get_dictionary(language)
+        assert current["catalog"]["zoom_image"] == entry.value
+        # The old process can finish a read and write its own payload later.
+        cache.set(previous_key, ("shared", {"catalog": {"play": "Старая подпись"}}))
+        with django_assert_num_queries(0):
+            assert get_dictionary(language) == current
+        # Publishing a correction from either release invalidates both.
+        cache.delete_many([previous_key, generation])
+        assert cached_dictionaries(["ru"]) == {}
+        cache.set(previous_key, ("shared", {}))
+        invalidate_language(language)
+        assert cache.get(previous_key) is None
+        assert cache.get(generation) is None
+    finally:
+        invalidate_language(language)
+        cache.delete(previous_key)
