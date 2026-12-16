@@ -73,6 +73,15 @@ def _read_once(user: User, room_id: UUID) -> tuple[float, int]:
     return (time.perf_counter() - started) * 1000, query_count
 
 
+def _pause(deadline: float, interval: float) -> None:
+    # Imitate request completion. Django returns a pooled connection to
+    # psycopg here, so idle simulated clients do not reserve database slots.
+    connections.close_all()
+    remaining = deadline - time.monotonic()
+    if remaining > 0:
+        time.sleep(min(interval, remaining))
+
+
 class Command(BaseCommand):
     help = "Measure Live Room polling/command latency against the real PostgreSQL."
 
@@ -109,8 +118,7 @@ class Command(BaseCommand):
         command_latencies: list[float] = []
         command_errors: list[str] = []
         lock_wait_samples: list[int] = []
-        cpu_start = resource.getrusage(resource.RUSAGE_SELF)
-        started = time.monotonic()
+        sampler_errors: list[str] = []
         try:
             for room_index in range(rooms_count):
                 room_users = [
@@ -178,7 +186,11 @@ class Command(BaseCommand):
                     name=player.get_username(),
                 )
 
-            deadline = time.monotonic() + seconds
+            # Setup must not reserve one of the pool slots while we join workers.
+            connections.close_all()
+            cpu_start = resource.getrusage(resource.RUSAGE_SELF)
+            started = time.monotonic()
+            deadline = started + seconds
             workers: list[threading.Thread] = []
             for active in active_rooms:
                 for user in active.users:
@@ -194,7 +206,7 @@ class Command(BaseCommand):
             )
             sampler = threading.Thread(
                 target=self._lock_sampler,
-                args=(deadline, lock_wait_samples),
+                args=(deadline, lock_wait_samples, sampler_errors),
             )
             for worker in [*workers, command_worker, sampler]:
                 worker.start()
@@ -218,7 +230,11 @@ class Command(BaseCommand):
                 cpu_end,
             )
             if any(worker.is_alive() for worker in [*workers, command_worker, sampler]):
-                self.stdout.write("WARNING: one or more load workers did not finish")
+                raise CommandError("One or more load workers did not finish")
+            if sampler_errors or not lock_wait_samples:
+                raise CommandError(f"Invalid lock samples, errors={len(sampler_errors)}")
+            if metrics.errors or command_errors or not metrics.latencies or not command_latencies:
+                raise CommandError("Incomplete Live Room workload or failed operations")
         finally:
             room_ids = [item.room_id for item in active_rooms]
             if command_room is not None:
@@ -262,7 +278,7 @@ class Command(BaseCommand):
                     last_version = version
                 except Exception as exc:  # noqa: BLE001 - diagnostic aggregation
                     metrics.errors.append(type(exc).__name__)
-                time.sleep(max(0.05, poll_ms / 1000 + jitter))
+                _pause(deadline, max(0.05, poll_ms / 1000 + jitter))
         finally:
             connections.close_all()
 
@@ -291,12 +307,12 @@ class Command(BaseCommand):
                     toggle = not toggle
                 except Exception as exc:  # noqa: BLE001 - diagnostic aggregation
                     errors.append(type(exc).__name__)
-                time.sleep(1.0)
+                _pause(deadline, 1.0)
         finally:
             connections.close_all()
 
     @staticmethod
-    def _lock_sampler(deadline: float, samples: list[int]) -> None:
+    def _lock_sampler(deadline: float, samples: list[int], errors: list[str]) -> None:
         try:
             while time.monotonic() < deadline:
                 try:
@@ -308,9 +324,9 @@ class Command(BaseCommand):
                         )
                         row = cursor.fetchone()
                     samples.append(int(row[0]) if row else 0)
-                except Exception:  # noqa: BLE001, S110 - diagnostic sampler
-                    pass
-                time.sleep(0.5)
+                except Exception as exc:  # noqa: BLE001 - diagnostic aggregation
+                    errors.append(type(exc).__name__)
+                _pause(deadline, 0.5)
         finally:
             connections.close_all()
 
