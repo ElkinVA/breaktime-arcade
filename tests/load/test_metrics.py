@@ -131,3 +131,28 @@ def test_duplicate_visitor_invalidates_fixed_schedule():
     rows[-1] = rows[0]
     with pytest.raises(ValueError, match="Duplicated"):
         report(rows, 1, "s3")
+
+
+def test_s4_slow_requests_match_original_samples():
+    rows = [sample(kind, i) for kind, rate in RATES.items() for i in range(rate * 60)]
+    rows[0] = replace(rows[0], finished=0.5)
+    rows[1] = replace(rows[1], finished=0.501, connect_ms=4)
+    rows[-1] = replace(rows[-1], tick=0, finished=0.9, upstream_ms=8, retries=1)
+    result = report(rows, 1)
+    slow = result["slow_requests"]
+    assert len(slow) == result["overall"]["over500"] == 2
+    assert [(r["tick"], r["kind"]) for r in slow] == [(0, "activate"), (1, "catalog")]
+    assert slow[0]["upstream_retries"] == 1
+    assert slow[0]["upstream_headers_ms"] == 8
+    assert slow[1] == {
+        "kind": "catalog",
+        "tick": 1,
+        "total_ms": 501,
+        "dispatch_ms": 1,
+        "lock_ms": 2,
+        "connect_ms": 4,
+        "after_connect_ms": 6,
+        "body_ms": 488,
+        "upstream_headers_ms": 6,
+        "upstream_retries": 0,
+    }

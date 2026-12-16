@@ -66,6 +66,26 @@ def summary(rows: list[Sample]):
     return result
 
 
+def slow_requests(rows: list[Sample]):
+    """Preserve paired timings without request data or absolute timestamps."""
+    slow = [r for r in rows if (r.finished - r.due) * 1000 > 500]
+    return [
+        {
+            "kind": r.kind,
+            "tick": r.tick,
+            "total_ms": round((r.finished - r.due) * 1000, 3),
+            "dispatch_ms": round((r.dispatched - r.due) * 1000, 3),
+            "lock_ms": round((r.sent - r.dispatched) * 1000, 3),
+            "connect_ms": round(r.connect_ms, 3),
+            "after_connect_ms": round((r.headers - r.sent) * 1000 - r.connect_ms, 3),
+            "body_ms": round((r.finished - r.headers) * 1000, 3),
+            "upstream_headers_ms": round(r.upstream_ms, 3),
+            "upstream_retries": r.retries,
+        }
+        for r in sorted(slow, key=lambda row: (row.tick, row.kind))
+    ]
+
+
 def report(rows: list[Sample], minutes: int, scenario: str = "s4"):
     """Attribute dependent requests to the scheduled tick of their parent operation."""
     if not 1 <= minutes <= 30:
@@ -97,6 +117,7 @@ def report(rows: list[Sample], minutes: int, scenario: str = "s4"):
             per_second[kind] = [summary(ordered[i : i + rate]) for i in range(0, 300, rate)]
     return {
         "scheduled_seconds": per_second,
+        "slow_requests": slow_requests(rows) if scenario == "s4" else [],
         "scenario": scenario,
         "quantiles": ["p50", "p95", "p99", "max"],
         "overall": summary(rows),
