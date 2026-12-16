@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 5s
+rule_files: [/lab/alerts.yml]
+scrape_configs:
+  - job_name: wal-lab
+    metrics_path: /wal.txt
+    static_configs:
+      - targets: ['observer:8000']

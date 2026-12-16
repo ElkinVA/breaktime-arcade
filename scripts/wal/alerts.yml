@@ -1,0 +1,38 @@
+groups:
+  - name: skipster-wal
+    interval: 15s
+    rules:
+      - alert: SkipsterWALObserverMissing
+        expr: |
+          absent(ba_wal_observed_seconds)
+          or (ba_wal_observed_seconds unless abs(time() - ba_wal_observed_seconds) <= 90)
+          or absent(ba_wal_slot_usable) or absent(ba_wal_streaming)
+          or absent(ba_wal_flush_position) or absent(ba_wal_pending_bytes)
+          or absent(ba_wal_flush_lag_seconds) or absent(ba_wal_inactive_seconds)
+        labels: {severity: critical}
+        annotations:
+          summary: "WAL observations missing or stale"
+      - alert: SkipsterWALSlotUnavailable
+        expr: ba_wal_slot_usable != 1
+        labels: {severity: critical}
+        annotations:
+          summary: "Physical WAL slot missing or retention at risk"
+      - alert: SkipsterWALDisconnected
+        expr: ba_wal_streaming != 1
+        for: 45s
+        labels: {severity: critical}
+        annotations:
+          summary: "No recent acknowledgement from WAL receiver"
+      - alert: SkipsterWALStalled
+        expr: |
+          (ba_wal_pending_bytes > 0 and changes(ba_wal_flush_position[5m]) == 0 and ba_wal_flush_position offset 5m)
+          or ba_wal_flush_lag_seconds >= 300
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "WAL receiver stalled or slow to flush"
+      - alert: SkipsterWALRecoveryWindow
+        expr: ba_wal_inactive_seconds >= 600
+        labels: {severity: critical}
+        annotations:
+          summary: "WAL slot inactive for ten minutes, fifteen-minute recovery objective at risk"

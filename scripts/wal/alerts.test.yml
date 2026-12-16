@@ -1,0 +1,65 @@
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - {series: ba_wal_observed_seconds, values: '0+15x50'}
+      - {series: ba_wal_slot_usable, values: '1x50'}
+      - {series: ba_wal_streaming, values: '1 0x42 1x7'}
+      - {series: ba_wal_flush_position, values: '45 -1x42 100x7'}
+      - {series: ba_wal_pending_bytes, values: '0 -1x42 0x7'}
+      - {series: ba_wal_flush_lag_seconds, values: '0 -1x42 0x7'}
+      - {series: ba_wal_inactive_seconds, values: '0+15x43 0x7'}
+    alert_rule_test:
+      - {eval_time: 45s, alertname: SkipsterWALDisconnected, exp_alerts: []}
+      - eval_time: 1m
+        alertname: SkipsterWALDisconnected
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "No recent acknowledgement from WAL receiver"}
+      - {eval_time: 9m45s, alertname: SkipsterWALRecoveryWindow, exp_alerts: []}
+      - eval_time: 10m
+        alertname: SkipsterWALRecoveryWindow
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "WAL slot inactive for ten minutes, fifteen-minute recovery objective at risk"}
+      - {eval_time: 10m, alertname: SkipsterWALStalled, exp_alerts: []}
+      - {eval_time: 10m, alertname: SkipsterWALObserverMissing, exp_alerts: []}
+      - {eval_time: 11m, alertname: SkipsterWALDisconnected, exp_alerts: []}
+      - {eval_time: 11m, alertname: SkipsterWALRecoveryWindow, exp_alerts: []}
+  - interval: 15s
+    input_series:
+      - {series: ba_wal_slot_usable, values: '1x3 0 1x24'}
+      - {series: ba_wal_pending_bytes, values: '0x3 90x26 0x5'}
+      - {series: ba_wal_flush_position, values: '0+1x3 4x26 94x5'}
+      - {series: ba_wal_flush_lag_seconds, values: '-1x32'}
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SkipsterWALSlotUnavailable
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Physical WAL slot missing or retention at risk"}
+      - {eval_time: 5m30s, alertname: SkipsterWALStalled, exp_alerts: []}
+      - eval_time: 6m45s
+        alertname: SkipsterWALStalled
+        exp_alerts: &stalled
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "WAL receiver stalled or slow to flush"}
+      - {eval_time: 8m, alertname: SkipsterWALStalled, exp_alerts: []}
+  - interval: 15s
+    input_series:
+      - {series: ba_wal_observed_seconds, values: '0x10'}
+      - {series: ba_wal_slot_usable, values: '1x10'}
+      - {series: ba_wal_streaming, values: '1x10'}
+      - {series: ba_wal_flush_position, values: '1+1x10'}
+      - {series: ba_wal_pending_bytes, values: '9x10'}
+      - {series: ba_wal_flush_lag_seconds, values: '300x10'}
+      - {series: ba_wal_inactive_seconds, values: '0x10'}
+    alert_rule_test:
+      - {eval_time: 1m, alertname: SkipsterWALStalled, exp_alerts: *stalled}
+      - {eval_time: 90s, alertname: SkipsterWALObserverMissing, exp_alerts: []}
+      - eval_time: 105s
+        alertname: SkipsterWALObserverMissing
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "WAL observations missing or stale"}
