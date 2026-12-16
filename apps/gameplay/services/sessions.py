@@ -365,24 +365,26 @@ def heartbeat(
         if _is_stale(session, current):
             _expire_locked(session, current)
             expired = True
-        else:
-            delta_ms = int(
-                max(0, min((current - last).total_seconds() * 1000, MAX_HEARTBEAT_DELTA_MS))
-            )
+        # Request time is sampled before locking. A delayed request can
+        # acquire the lock after a later one and must not rewind the clock.
+        elif current > last:
+            delta_ms = min((current - last) // timedelta(milliseconds=1), MAX_HEARTBEAT_DELTA_MS)
             previous_credited = session.credited_ms
             session.credited_ms = min(
                 session.credited_ms + delta_ms,
                 session.max_session_seconds * 1000,
             )
-            applied_ms = session.credited_ms - previous_credited
+            # Count whole seconds crossed by the cumulative session credit.
+            # Rounding each interval down separately discards fractional seconds.
+            added_seconds = session.credited_ms // 1000 - previous_credited // 1000
             session.last_heartbeat_at = current
             session.save(update_fields=["credited_ms", "last_heartbeat_at", "updated_at"])
             if (
-                applied_ms > 0
+                added_seconds > 0
                 and session.subject_type == GameSession.SUBJECT_USER
                 and session.mode == GameSession.MODE_USER
             ):
-                _credit_playtime(session.subject_id, session.game_id, applied_ms)
+                _credit_playtime(session.subject_id, session.game_id, added_seconds)
 
     if expired:
         raise SessionError("E_SESSION_EXPIRED", "Session is expired", 410)
@@ -457,9 +459,8 @@ def expire_stale_sessions(now: datetime | None = None) -> int:
     return expired
 
 
-def _credit_playtime(user_id: UUID, game_id: UUID, delta_ms: int) -> None:
+def _credit_playtime(user_id: UUID, game_id: UUID, seconds: int) -> None:
     """§2.12.3: credited time only for mode=user, never for service modes."""
-    seconds = delta_ms // 1000
     if seconds <= 0:
         return
     updated = UserGamePlaytime.objects.filter(user_id=user_id, game_id=game_id).update(

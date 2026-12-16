@@ -1208,6 +1208,49 @@ def test_user_heartbeat_credits_playtime() -> None:
 
 @pytest.mark.django_db
 @override_settings(CACHES=LOCMEM_CACHES)
+@pytest.mark.parametrize(
+    ("arrivals_ms", "expected_ms"),
+    [
+        pytest.param([30_000, 20_000, 30_000, 40_000], 40_000, id="late-and-duplicate"),
+        pytest.param([30_750, 60_000], 60_000, id="fractional-seconds"),
+        pytest.param([750, 1_500, 2_250], 2_250, id="short-intervals"),
+        pytest.param([45_000], 45_000, id="at-interval-limit"),
+        pytest.param([45_001], 45_000, id="past-interval-limit"),
+        pytest.param([44_500, 89_500, 100_000], 100_000, id="at-session-limit"),
+        pytest.param([1_001, 2_000], 2_000, id="millisecond-precision"),
+        pytest.param([500, 90_000, 90_500], 46_000, id="clamped-gap"),
+    ],
+)
+def test_user_heartbeat_order_and_rounding(arrivals_ms: list[int], expected_ms: int) -> None:
+    game = _game(technical_id="heartbeat_order")
+    user = User.objects.create_user(login="vera", password="correct horse battery staple")
+    client, csrf = _client(user)
+    result = _create(client, csrf, game)
+    _activate(client, csrf, str(result["sessionId"]), str(result["ticket"]))
+    session = GameSession.objects.get(pk=UUID(str(result["sessionId"])))
+    base = timezone.now() - timedelta(seconds=100)
+    GameSession.objects.filter(pk=session.pk).update(
+        activated_at=base, last_heartbeat_at=base, max_session_seconds=100
+    )
+
+    latest = base
+    for offset in arrivals_ms:
+        observed = base + timedelta(milliseconds=offset)
+        heartbeat(_user_request(user), session.pk, now=observed)
+        session.refresh_from_db()
+        latest = max(latest, observed)
+        assert session.last_heartbeat_at == latest
+        seconds = (
+            UserGamePlaytime.objects.filter(user=user, game=game)
+            .values_list("verified_seconds", flat=True)
+            .first()
+        )
+        assert (seconds or 0) == session.credited_ms // 1000
+    assert session.credited_ms == expected_ms
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
 def test_guest_and_preview_heartbeats_do_not_credit_playtime() -> None:
     game = _game(technical_id="no_playtime_game")
     guest, csrf = _client()
