@@ -728,19 +728,30 @@ def _artifact_age_hours(run: BackupRun) -> float | None:
     return (timezone.now() - run.started_at).total_seconds() / 3600.0
 
 
+def _artifact_identity(artifact: Path) -> str:
+    info = artifact.stat()
+    return f"{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}"
+
+
 def _artifact_hash_ok(run: BackupRun, artifact: Path) -> bool:
-    """Detect on-disk corruption without hashing a large dump on every probe."""
+    """Reuse a checksum only while the same file is stable across the probe."""
+    if not run.sha256:
+        return False
     try:
-        info = artifact.stat()
-        cache_key = f"ba:backup-hash:{run.id}:{info.st_size}:{int(info.st_mtime)}"
+        identity = _artifact_identity(artifact)
+        cache_key = f"ba:backup-hash:v2:{run.id}:{identity}"
+        cached = None
+        with contextlib.suppress(Exception):
+            cached = cache.get(cache_key)
+        if cached == run.sha256:
+            return _artifact_identity(artifact) == identity
+        actual = _sha256(artifact)
+        if _artifact_identity(artifact) != identity or actual != run.sha256:
+            return False
         ttl = int(getattr(settings, "BACKUP_READINESS_HASH_TTL_SECONDS", 300))
         with contextlib.suppress(Exception):
-            if cache.get(cache_key) == run.sha256:
-                return True
-        actual = _sha256(artifact)
-        with contextlib.suppress(Exception):
             cache.set(cache_key, actual, ttl)
-        return actual == run.sha256
+        return True
     except OSError:
         return False
 
