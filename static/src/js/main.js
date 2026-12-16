@@ -28,7 +28,7 @@ function cancelCatalogSearch() {
   searchTimer = undefined;
 }
 
-document.addEventListener("input", (event) => {
+function scheduleCatalogSearch(event) {
   const search = event.target;
   if (search.id !== "catalog-search" || !search.form) return;
   cancelCatalogSearch();
@@ -39,7 +39,12 @@ document.addEventListener("input", (event) => {
       search.form.dispatchEvent(new Event("catalog-search", { bubbles: true }));
     }
   }, 400);
-});
+}
+
+// Chromium can deliver the final input while isComposing is still true.
+// Browsers firing input afterwards simply replace the same timer.
+document.addEventListener("compositionend", scheduleCatalogSearch);
+document.addEventListener("input", scheduleCatalogSearch);
 
 window.addEventListener("popstate", cancelCatalogSearch, true);
 window.addEventListener("pagehide", cancelCatalogSearch);

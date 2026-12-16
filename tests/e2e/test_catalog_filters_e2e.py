@@ -424,3 +424,20 @@ def test_back_during_search_delay_keeps_forward_history(page: Page) -> None:
     expect(search).to_have_value("first-search")
     search.fill("third-search")
     _wait_for_query(page, "q=third-search")
+
+
+def test_catalog_search_waits_for_ime_commit(page: Page) -> None:
+    page.goto(f"{BASE_URL}/en/games/", wait_until="domcontentloaded")
+    search = page.locator("#catalog-search")
+    search.focus()
+    requests: list[str] = []
+    page.on("request", lambda r: requests.append(r.url) if r.resource_type == "xhr" else None)
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Input.imeSetComposition", {"text": "にほん", "selectionStart": 3, "selectionEnd": 3})
+    expect(search).to_have_value("にほん")
+    page.evaluate("() => new Promise(resolve => setTimeout(resolve, 600))")
+    assert not requests
+    cdp.send("Input.insertText", {"text": "日本"})
+    expect(search).to_have_value("日本")
+    _wait_for_query(page, "q=%E6%97%A5%E6%9C%AC")
+    assert len(requests) == 1
