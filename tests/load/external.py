@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import gzip
 import json
 import os
 import secrets
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPSConnection
 from pathlib import Path
@@ -50,7 +52,23 @@ class Tunnel(HTTPSConnection):
             raise
 
 
-def exercise(config, path, minutes, scenario="s4", trigger=None, *, preconnect=False):
+def decode_body(raw, encoding, gzip_enabled):
+    coding = (encoding or "identity").strip().lower()
+    if coding == "identity":
+        return raw, False
+    if coding != "gzip" or not gzip_enabled:
+        raise RuntimeError("Unexpected content encoding")
+    try:
+        if raw:
+            return gzip.decompress(raw), True
+    except gzip.BadGzipFile, EOFError, zlib.error:
+        pass
+    raise RuntimeError("Invalid gzip response")
+
+
+def exercise(
+    config, path, minutes, scenario="s4", trigger=None, *, preconnect=False, gzip_enabled=False
+):
     if preconnect and scenario not in {"s2", "s3"}:
         raise ValueError("Only S2 and S3 have a preconnected diagnostic run")
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -58,6 +76,8 @@ def exercise(config, path, minutes, scenario="s4", trigger=None, *, preconnect=F
     clients = [Tunnel(path, tls) for _ in range(300)]
     probe = Tunnel(path, tls)
     locks = [Lock() for _ in clients]
+    # Each client updates its totals under its existing connection lock.
+    bodies = [{"gzip_count": 0, "encoded_bytes": 0, "decoded_bytes": 0} for _ in clients]
     ids = config["ids"]
     assert len(ids) == len(config["headers"]) == 300
     rows = []
@@ -84,6 +104,7 @@ def exercise(config, path, minutes, scenario="s4", trigger=None, *, preconnect=F
         with locks[i]:
             c = clients[i]
             headers = {} if kind == "catalog" else config["headers"][i].copy()
+            headers["Accept-Encoding"] = "gzip" if gzip_enabled else "identity"
             headers["Host"] = "portal.test:8443"
             headers["X-Drill-IP"] = f"127.0.{2 + i // 250}.{1 + i % 250}"
             payload = json.dumps(body) if body is not None else None
@@ -93,8 +114,14 @@ def exercise(config, path, minutes, scenario="s4", trigger=None, *, preconnect=F
             response = c.getresponse()
             received = clock()
             connect_ms = c.connect_ms if c.opens != previous_opens else 0.0
-            raw = response.read()
+            encoded = response.read()
+            raw, compressed = decode_body(
+                encoded, response.getheader("Content-Encoding"), gzip_enabled
+            )
             done = clock()
+            bodies[i]["gzip_count"] += int(compressed)
+            bodies[i]["encoded_bytes"] += len(encoded)
+            bodies[i]["decoded_bytes"] += len(raw)
         if response.status != expected:
             raise RuntimeError(f"{kind} HTTP {response.status} at tick {tick}")
         assert response.getheader("X-Drill-Secure") in ("TLSv1.2", "TLSv1.3")
@@ -252,6 +279,8 @@ def exercise(config, path, minutes, scenario="s4", trigger=None, *, preconnect=F
             connection_mode="preconnected" if preconnect else "fresh",
             connection_setup_s=setup_seconds,
             client_cpu_s=used,
+            accept_encoding="gzip" if gzip_enabled else "identity",
+            response_bodies={key: sum(item[key] for item in bodies) for key in bodies[0]},
             connections=sum(c.opens for c in clients),
             ping_ms=pings,
         )
@@ -290,6 +319,7 @@ def main():
         raise RuntimeError("Assertions required")
     parser = argparse.ArgumentParser()
     parser.add_argument("host")
+    parser.add_argument("--gzip", action="store_true", help="Negotiate gzip and time decompression")
     parser.add_argument("--pool-max", type=int, choices=(2, 3, 4), default=4)
     parser.add_argument("--minutes", type=int, choices=range(1, 31), default=1)
     parser.add_argument("--scenario", choices=("s1", "s2", "s3", "s4"), default="s4")
@@ -356,6 +386,7 @@ def main():
                 args.scenario,
                 trigger,
                 preconnect=args.preconnect,
+                gzip_enabled=args.gzip,
             )
             proc.stdin.write("DONE\n")
             proc.stdin.flush()

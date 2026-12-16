@@ -1,5 +1,6 @@
 """Exercise the real S4 schedule offline with an immediate executor and synthetic clock."""
 
+import gzip
 import json
 from concurrent.futures import Future
 from contextlib import nullcontext
@@ -48,6 +49,7 @@ class Connection:
 
     def getheader(self, name):
         return {
+            "Content-Encoding": None,
             "X-Drill-Secure": "TLSv1.3",
             "X-Upstream-Headers": "0.000",
             "X-Drill-Proxy": "0.003",
@@ -91,6 +93,10 @@ def test_two_minutes_and_reuse(inputs):
     report = external.exercise(config, clients, 2)
     assert report["overall"]["count"] == 11400
     assert report["connections"] == 300
+    assert report["accept_encoding"] == "identity"
+    sizes = report["response_bodies"]
+    assert sizes["gzip_count"] == 0
+    assert sizes["encoded_bytes"] == sizes["decoded_bytes"] > 0
     assert report["overall"]["proxy_headers_ms"] == [3, 3, 3, 3]
     assert report["elapsed_s"] == pytest.approx(120 - 1 / 60)
     assert len(report["ping_ms"]) == 13
@@ -259,3 +265,52 @@ def test_backlog_keeps_bounded_timings_without_passing_or_disclosing_requests(
     else:
         assert record["recent_completed_http"] is None
     assert all(c.closed for c in clients)
+
+
+def test_gzip_negotiation_counts_mixed_bodies_and_includes_decode_time(inputs, monkeypatch):
+    config, clients = inputs
+    request, read, header = Connection.request, Connection.read, Connection.getheader
+    decoded = b"Drill 0" * 100
+    encoded = gzip.compress(decoded)
+    original = gzip.decompress
+
+    def decompress(raw):
+        external.time.sleep(0.002)
+        return original(raw)
+
+    def send(self, method, path, body=None, headers=None):
+        if path != "/ping":
+            assert headers["Accept-Encoding"] == "gzip"
+        request(self, method, path, body, headers)
+
+    def getheader(self, name):
+        if name == "Content-Encoding" and self.path == "/en/games/":
+            return "GZip"
+        return header(self, name)
+
+    monkeypatch.setattr(Connection, "request", send)
+    monkeypatch.setattr(Connection, "getheader", getheader)
+    monkeypatch.setattr(
+        Connection, "read", lambda c: encoded if c.path == "/en/games/" else read(c)
+    )
+    monkeypatch.setattr(gzip, "decompress", decompress)
+    result = external.exercise(config, clients, 1, gzip_enabled=True)
+    assert result["accept_encoding"] == "gzip"
+    assert result["overall"]["count"] == 5700
+    assert result["by_kind"]["catalog"]["body_ms"] == [2, 2, 2, 2]
+    sizes = result["response_bodies"]
+    assert sizes["gzip_count"] == 3600
+    assert sizes["decoded_bytes"] - sizes["encoded_bytes"] == 3600 * (len(decoded) - len(encoded))
+    assert "private" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("body", [b"", b"private", gzip.compress(b"private")[:-3]])
+def test_broken_compression_fails_closed(body):
+    with pytest.raises(RuntimeError, match="^Invalid gzip response$"):
+        external.decode_body(body, "gzip", True)
+
+
+@pytest.mark.parametrize("coding,enabled", [("gzip", False), ("br", True), ("gzip, gzip", True)])
+def test_unexpected_content_encoding_is_rejected(coding, enabled):
+    with pytest.raises(RuntimeError, match="^Unexpected content encoding$"):
+        external.decode_body(b"private", coding, enabled)
