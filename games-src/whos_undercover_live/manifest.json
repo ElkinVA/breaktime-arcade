@@ -7,7 +7,7 @@
   "name": "Who's Undercover? Live",
   "entry": "index.html",
   "genre": "casual",
-  "tags": ["party", "social", "deduction", "words", "local-multiplayer"],
+  "tags": ["party", "social", "deduction", "words", "online-multiplayer"],
   "supportedLanguages": ["en", "ru"],
   "defaultLanguage": "en",
   "mobileSupport": true,

@@ -151,3 +151,11 @@ def test_live_screenshots_are_distinct_from_the_single_device_game() -> None:
     live_shots = {(PACKAGE / name).read_bytes() for name in live_paths}
     assert len(live_shots) == len(live_paths)
     assert live_shots.isdisjoint(local_shots)
+
+
+def test_room_and_single_device_games_use_different_catalog_filters() -> None:
+    local = PACKAGE.parent / "whos_undercover" / "manifest.json"
+    local_tags = json.loads(local.read_text(encoding="utf-8"))["tags"]
+    live_tags = _manifest()["tags"]
+    assert "local-multiplayer" in local_tags and "online-multiplayer" not in local_tags
+    assert "online-multiplayer" in live_tags and "local-multiplayer" not in live_tags
