@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from django.contrib.staticfiles.storage import staticfiles_storage
 from django.core.cache import caches
 from django.test import Client, override_settings
 from django.utils import timezone
@@ -142,3 +143,23 @@ def test_player_controls_localized_for_each_portal_language() -> None:
         assert f'data-exit="{leave}"' in html
         assert f'href="/{code}/games/play-runtime/play/">{retry}</a>' in html
         assert f'href="/{code}/games/"' in html
+
+
+@pytest.mark.django_db
+@override_settings(DEBUG=False)
+def test_player_and_catalog_load_the_current_script_versions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _game()
+    for name in ("main", "player"):
+        monkeypatch.setitem(
+            staticfiles_storage.hashed_files,
+            f"src/js/{name}.js",
+            f"src/js/{name}.0123456789ab.js",
+        )
+    client = Client()
+    catalog = client.get("/en/games/")
+    player = client.get("/en/games/play-runtime/play/")
+    assert catalog.status_code == player.status_code == 200
+    assert b'src="/static/src/js/main.0123456789ab.js"' in catalog.content
+    assert b'src="/static/src/js/player.0123456789ab.js"' in player.content

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="{{ current_language_code }}" {% if current_language.is_rtl %}dir="rtl"{% endif %}{% if user.is_authenticated and user.profile.theme %} data-theme="{{ user.profile.theme }}"{% endif %}>
 <head>
     <meta charset="UTF-8">
@@ -36,7 +36,7 @@
     {% include "partials/footer.html" %}
 
     <script src="/static/dist/vendor/htmx.min.js" nonce="{{ csp_nonce }}"></script>
-    <script type="module" src="/static/src/js/main.js" nonce="{{ csp_nonce }}"></script>
+    <script type="module" src="{% static 'src/js/main.js' %}" nonce="{{ csp_nonce }}"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>
