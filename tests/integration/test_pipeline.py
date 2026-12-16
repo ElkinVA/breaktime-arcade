@@ -568,12 +568,13 @@ def _version_for(
     direction: str = "higher_is_better",
     schema_version: object = 1,
     reviewed: bool = True,
+    runtime_hash: str = "8" * 64,
 ) -> GameVersion:
     version = GameVersion.objects.create(
         game=game,
         semver=semver,
         package_hash="9" * 64,
-        runtime_hash="8" * 64,
+        runtime_hash=runtime_hash,
         sdk_version="1.1.0",
         size_bytes=1024,
         manifest={
@@ -923,7 +924,9 @@ def test_rollback_normalizes_legacy_string_schema_version(pipeline_env: Path) ->
     # The importer now rejects non-integer schemaVersion. This directly-created
     # legacy version exercises the defensive score_rules fallback (1), not the
     # importer contract.
-    string_schema = _version_for(game, "2.0.0", schema_version="2")
+    string_schema = _version_for(
+        game, "2.0.0", schema_version="2", runtime_hash=first.version.runtime_hash
+    )
     assert publish_version(game, string_schema).ok
     assert publish_version(game, _version_for(game, "3.0.0")).ok
 
@@ -1240,3 +1243,67 @@ def test_import_rechecks_reservation_under_lock(pipeline_env, monkeypatch):
     result = _run(pipeline_env, _package(), reviewed=False)
     assert not result.ok and "V_HOST_RESERVED" in {item.code for item in result.report.diagnostics}
     assert not Game.objects.filter(technical_id=_manifest()["id"]).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "damage", ["missing", "replaced", "extra", "symlink", "host_symlink", "special"]
+)
+def test_rollback_requires_the_published_bundle(pipeline_env: Path, damage: str) -> None:
+    from apps.crm.models import AdminAuditLog
+
+    first = _run(pipeline_env, _package())
+    game = first.game
+    assert publish_version(game, first.version).ok
+    second = _run(
+        pipeline_env, _package(version="1.1.0", game_js="var second = true;"), target_game=game
+    )
+    assert publish_version(game, second.version).ok
+    game.refresh_from_db()
+    before = (game.current_version_id, game.leaderboard_epoch, game.status, game.updated_at)
+    audits = AdminAuditLog.objects.count()
+    folder = pipeline_env / "runtime" / game.host_label / first.version.runtime_hash
+    entry = folder / "index.html"
+    assert entry.is_file()
+    if damage == "missing":
+        folder.rename(pipeline_env / "absent")
+    elif damage == "replaced":
+        raw = entry.read_bytes()
+        entry.write_bytes(b"!" + raw[1:])
+    elif damage == "extra":
+        (folder / "extra.js").write_bytes(b"unexpected")
+    elif damage == "symlink":
+        entry.rename(pipeline_env / "copy")
+        entry.symlink_to(pipeline_env / "copy")
+    elif damage == "host_symlink":
+        folder.parent.rename(pipeline_env / "moved")
+        folder.parent.symlink_to(pipeline_env / "moved", target_is_directory=True)
+    else:
+        os.mkfifo(folder / "pipe")
+    result = rollback_version(game, first.version)
+    assert not result.ok
+    assert result.reason == "V_RUNTIME_UNAVAILABLE"
+    game.refresh_from_db()
+    assert (game.current_version_id, game.leaderboard_epoch, game.status, game.updated_at) == before
+    assert AdminAuditLog.objects.count() == audits
+
+
+@pytest.mark.django_db
+def test_failed_runtime_rollback_reverts_epoch_decision(pipeline_env: Path) -> None:
+    from apps.crm.models import AdminAuditLog
+
+    first = _run(pipeline_env, _package())
+    game = first.game
+    assert publish_version(game, first.version).ok
+    second = _version_for(game, "2.0.0", direction="lower_is_better")
+    assert publish_version(game, second, epoch_decision=EPOCH_DECISION_NEW).ok
+    game.refresh_from_db()
+    before = AdminAuditLog.objects.count()
+    folder = pipeline_env / "runtime" / game.host_label / first.version.runtime_hash
+    (folder / first.version.entry_path).unlink()
+    result = rollback_version(game, first.version, epoch_decision=EPOCH_DECISION_NEW)
+    assert not result.ok and result.reason == "V_RUNTIME_UNAVAILABLE"
+    game.refresh_from_db()
+    assert game.current_version_id == second.pk and game.leaderboard_epoch == 2
+    assert game.score_direction == "lower_is_better"
+    assert AdminAuditLog.objects.count() == before

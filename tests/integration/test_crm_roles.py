@@ -57,7 +57,9 @@ def _elevate(client: Client) -> None:
     session.save()
 
 
-def _game(technical_id: str = "role_game", *, versions: int = 1) -> Game:
+def _game(
+    technical_id: str = "role_game", *, versions: int = 1, first_hash: str | None = None
+) -> Game:
     genre, _ = Genre.objects.get_or_create(code="arcade")
     game = Game.objects.create(
         technical_id=technical_id,
@@ -73,7 +75,7 @@ def _game(technical_id: str = "role_game", *, versions: int = 1) -> Game:
             game=game,
             semver=f"{index + 1}.0.0",
             package_hash=str(index + 1) * 64,
-            runtime_hash=str(index + 5) * 64,
+            runtime_hash=first_hash if index == 0 and first_hash else str(index + 5) * 64,
             sdk_version="1.1.0",
             size_bytes=1000,
             manifest={},
@@ -319,9 +321,9 @@ def test_last_owner_lockout_is_prevented_at_service_level() -> None:
 
 
 @pytest.mark.django_db
-def test_publish_and_rollback_are_audited_and_log_is_immutable() -> None:
+def test_publish_and_rollback_are_audited_and_log_is_immutable(published_bundle) -> None:
     owner = _staff("publish_owner", StaffRole.OWNER)
-    game = _game("audited_game", versions=2)
+    game = _game("audited_game", versions=2, first_hash=published_bundle("audited-game.games.test"))
     old_version, new_version = list(game.versions.order_by("semver"))
     from apps.pipeline.services.publishing import publish_version
 

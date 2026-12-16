@@ -280,8 +280,15 @@ def test_report_for_one_candidate_cannot_be_reused_for_an_update(browser_game: G
 
 @pytest.mark.django_db
 @override_settings(PUBLISH_REQUIRE_BROWSER_AUTOTEST=True)
-def test_rollback_keeps_historical_static_evidence_usable(browser_game: Game) -> None:
-    first = _version(browser_game, "1.0.0", _static_only_report())
+def test_rollback_keeps_historical_static_evidence_usable(
+    browser_game: Game, published_bundle
+) -> None:
+    first = _version(
+        browser_game,
+        "1.0.0",
+        _static_only_report(),
+        runtime_hash=published_bundle(browser_game.host_label),
+    )
     with override_settings(PUBLISH_REQUIRE_BROWSER_AUTOTEST=False):
         assert publish_version(browser_game, first).ok
 

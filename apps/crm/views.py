@@ -209,6 +209,10 @@ from apps.pipeline.services.snapshot import (
 )
 
 _ACTION_ERRORS = {
+    "V_RUNTIME_UNAVAILABLE": (
+        "Файлы этой версии отсутствуют или повреждены. "
+        "Восстановите их из проверенной копии и повторите операцию."
+    ),
     "V_VERSION_NOT_IN_GAME": "Версия не принадлежит этой игре.",
     "V_VALIDATION_BLOCKED": "Публикация заблокирована отчётом валидации.",
     "V_AUTOTEST_FAILED": "Автотест версии не пройден.",

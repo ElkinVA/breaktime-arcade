@@ -566,7 +566,7 @@ def test_wizard_publish_accepts_recent_session_step_up(wizard_env: Path) -> None
 
 
 @pytest.mark.django_db
-def test_publish_and_rollback_require_step_up_on_game_card() -> None:
+def test_publish_and_rollback_require_step_up_on_game_card(published_bundle) -> None:
     genre = Genre.objects.create(code="stepup_genre")
     game = Game.objects.create(
         technical_id="stepup_game",
@@ -593,7 +593,7 @@ def test_publish_and_rollback_require_step_up_on_game_card() -> None:
         game=game,
         semver="2.0.0",
         package_hash="c" * 64,
-        runtime_hash="d" * 64,
+        runtime_hash=published_bundle(game.host_label),
         sdk_version="1.1.0",
         size_bytes=1000,
         manifest={},

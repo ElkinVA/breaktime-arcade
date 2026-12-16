@@ -920,7 +920,7 @@ def test_active_game_finishes_in_original_epoch(new_max):
 
 
 @pytest.mark.django_db
-def test_return_to_identical_version_does_not_move_inflight_score_to_new_board():
+def test_return_to_identical_version_does_not_move_inflight_score_to_new_board(published_bundle):
     from test_publish_gate_hardening import _game as draft_game
     from test_publish_gate_hardening import _version
 
@@ -928,7 +928,7 @@ def test_return_to_identical_version_does_not_move_inflight_score_to_new_board()
     from apps.pipeline.services.rollback import rollback_version
 
     game = draft_game()
-    first = _version(game, "1.0.0", reviewed=True)
+    first = _version(game, "1.0.0", reviewed=True, runtime_hash=published_bundle(game.host_label))
     assert publish_version(game, first).ok
     game.refresh_from_db()
     user = User.objects.create_user(login="returning", password="correct horse battery staple")

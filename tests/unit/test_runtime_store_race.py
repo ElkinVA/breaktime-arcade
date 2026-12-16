@@ -9,6 +9,7 @@ import pytest
 
 from apps.pipeline.services.artifacts import (
     ArtifactError,
+    published_runtime_valid,
     runtime_hash_for,
     store_runtime,
     tree_hashes,
@@ -76,3 +77,24 @@ def test_store_runtime_rejects_conflicting_existing_bundle(tmp_path: Path) -> No
     with pytest.raises(ArtifactError) as exc:
         store_runtime(tmp_path / "runtime", runtime_hash, other)
     assert exc.value.code == "X_ARTIFACT_CONFLICT"
+
+
+@pytest.mark.parametrize("restricted", ["host", "bundle", "folder", "asset"])
+def test_rollback_rejects_private_modes_even_with_valid_hash(tmp_path: Path, restricted: str):
+    root = tmp_path / "public"
+    staging = _bundle(tmp_path, "<html>test</html>")
+    (staging / "js").mkdir()
+    (staging / "js" / "game.js").write_text("1")
+    digest = runtime_hash_for(tree_hashes(staging))
+    target = store_runtime(root, digest, staging, host_label="game")
+    assert published_runtime_valid(root, "game", digest, "index.html")
+    assert not published_runtime_valid(root, "game", digest, "missing.html")
+    path = {
+        "host": target.parent,
+        "bundle": target,
+        "folder": target / "js",
+        "asset": target / "js" / "game.js",
+    }[restricted]
+    path.chmod(0o700 if path.is_dir() else 0o600)
+    assert runtime_hash_for(tree_hashes(target)) == digest
+    assert not published_runtime_valid(root, "game", digest, "index.html")

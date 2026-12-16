@@ -11,7 +11,9 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
+import re
 import shutil
+import stat
 import tempfile
 from pathlib import Path
 
@@ -81,16 +83,46 @@ def store_immutable(path: Path, data: bytes) -> bool:
     return True
 
 
-def tree_hashes(root: Path) -> dict[str, str]:
+def tree_hashes(root: Path, *, public: bool = False) -> dict[str, str]:
+    # iterdir propagates unreadable directories. A partial walk cannot verify a bundle.
     hashes: dict[str, str] = {}
-    for path in sorted(Path(root).rglob("*")):
-        if path.is_symlink():
-            raise ArtifactError("X_ARTIFACT_UNSAFE", "Symlink в рабочем бандле")
-        if not path.is_file():
-            continue
-        relative = path.relative_to(root).as_posix()
-        hashes[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+    pending = [root]
+    while pending:
+        for path in pending.pop().iterdir():
+            mode = path.lstat().st_mode
+            if public:
+                required = stat.S_IXOTH if stat.S_ISDIR(mode) else stat.S_IROTH
+                if not mode & required:
+                    raise ArtifactError("X_ARTIFACT_UNSAFE", "Файл игры недоступен Nginx")
+            if stat.S_ISDIR(mode):
+                pending.append(path)
+            elif stat.S_ISREG(mode):
+                with path.open("rb") as stream:
+                    digest = hashlib.file_digest(stream, "sha256")
+                hashes[path.relative_to(root).as_posix()] = digest.hexdigest()
+            else:
+                raise ArtifactError("X_ARTIFACT_UNSAFE", "Недопустимый файл в рабочем бандле")
     return hashes
+
+
+def published_runtime_valid(root: Path, host: str, digest: str, entry: str) -> bool:
+    """Check the files actually served by nginx, independently of candidate storage."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", host) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        return False
+    folder = runtime_path(root, digest, host)
+    try:
+        for directory in (root, folder.parent, folder):
+            mode = directory.lstat().st_mode
+            if not stat.S_ISDIR(mode):
+                return False
+            # The root is a separate volume mount. Host and bundle permissions
+            # follow the public store contract (nginx runs under a different UID).
+            if directory != root and not mode & stat.S_IXOTH:
+                return False
+        hashes = tree_hashes(folder, public=True)
+        return entry in hashes and runtime_hash_for(hashes) == digest
+    except ArtifactError, OSError, UnicodeError:
+        return False
 
 
 def runtime_hash_for(hashes: dict[str, str]) -> str:

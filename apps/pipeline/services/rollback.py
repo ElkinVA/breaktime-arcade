@@ -9,16 +9,20 @@ explicit owner epoch decision as a forward publication.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 
 from apps.catalog.models import Game, GameVersion
+from apps.pipeline.services.artifacts import published_runtime_valid
 from apps.pipeline.services.publishing import (
     ALREADY_CURRENT,
     EPOCH_DECISION_CANCEL,
     EPOCH_DECISION_NEW,
     EPOCH_DECISIONS,
+    V_RUNTIME_UNAVAILABLE,
     V_SLUG_CONFLICT,
     V_SNAPSHOT_HASH_MISSING,
     ExpectedPublishState,
@@ -205,6 +209,13 @@ def rollback_version(
             )
         try:
             verify_snapshot_assets(current)
+            if not published_runtime_valid(
+                Path(settings.ZIP_PUBLIC_RUNTIME_ROOT),
+                locked.host_label,
+                current.runtime_hash,
+                current.entry_path,
+            ):
+                raise MaterializationError(V_RUNTIME_UNAVAILABLE)
             with transaction.atomic():
                 # Rollback keeps today's game-level override flags; conflict
                 # decisions made for that version's forward publication are

@@ -38,7 +38,10 @@ def _check(host: str, context: ssl.SSLContext, path: str, port: int) -> tuple[bo
         with closing(http.client.HTTPSConnection(host, port, context=context, timeout=5)) as conn:
             conn.connect()
             cert = conn.sock.getpeercert()
-            expiry = int(ssl.cert_time_to_seconds(cert["notAfter"]))
+            end = cert.get("notAfter") if cert else None
+            if not isinstance(end, str):
+                return False, 0
+            expiry = int(ssl.cert_time_to_seconds(end))
             if not path:
                 return True, expiry
             conn.request(

@@ -106,12 +106,13 @@ def _version(
     blockers: int = 0,
     manual_review_by: User | None = None,
     manual_review_at: datetime | None = None,
+    runtime_hash: str | None = None,
 ) -> GameVersion:
     version = GameVersion.objects.create(
         game=game,
         semver=semver,
         package_hash=(semver * 10)[:64].ljust(64, "0"),
-        runtime_hash=(semver * 10)[:64].ljust(64, "0"),
+        runtime_hash=runtime_hash or (semver * 10)[:64].ljust(64, "0"),
         sdk_version="1.1.0",
         size_bytes=1000,
         manifest={
@@ -317,9 +318,9 @@ def test_concurrent_new_epoch_is_applied_once() -> None:
 
 
 @pytest.mark.django_db
-def test_rollback_with_changed_rules_requires_the_same_decision() -> None:
+def test_rollback_with_changed_rules_requires_the_same_decision(published_bundle) -> None:
     game = _game()
-    first = _version(game, "1.0.0", reviewed=True)
+    first = _version(game, "1.0.0", reviewed=True, runtime_hash=published_bundle(game.host_label))
     assert publish_version(game, first).ok
     second = _version(game, "2.0.0", direction="lower_is_better")
     assert publish_version(game, second, epoch_decision=EPOCH_DECISION_NEW).ok
@@ -574,9 +575,9 @@ def test_repeat_publish_is_an_idempotent_noop() -> None:
 
 
 @pytest.mark.django_db
-def test_repeat_rollback_is_an_idempotent_noop() -> None:
+def test_repeat_rollback_is_an_idempotent_noop(published_bundle) -> None:
     game = _game("idempotent_rollback")
-    first = _version(game, "1.0.0", reviewed=True)
+    first = _version(game, "1.0.0", reviewed=True, runtime_hash=published_bundle(game.host_label))
     assert publish_version(game, first).ok
     second = _version(game, "2.0.0")
     assert publish_version(game, second).ok

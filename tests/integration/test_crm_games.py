@@ -49,12 +49,13 @@ def _version(
     languages: tuple[str, ...] = ("en",),
     blockers: int = 0,
     autotest_passed: bool = False,
+    runtime_hash: str = "b" * 64,
 ) -> GameVersion:
     version = GameVersion.objects.create(
         game=game,
         semver=semver,
         package_hash=("a" * 64),
-        runtime_hash=("b" * 64),
+        runtime_hash=runtime_hash,
         sdk_version="1.1.0",
         size_bytes=1000,
         manifest={},
@@ -245,10 +246,12 @@ def test_staff_game_card_shows_status_versions_and_safe_actions() -> None:
 
 
 @pytest.mark.django_db
-def test_publish_and_rollback_are_post_only_and_switch_current_version() -> None:
+def test_publish_and_rollback_are_post_only_and_switch_current_version(published_bundle) -> None:
     game = _game(technical_id="action_game", status=Game.STATUS_PUBLISHED)
     old = _version(game, "1.0.0", autotest_passed=True)
-    new = _version(game, "2.0.0", autotest_passed=True)
+    new = _version(
+        game, "2.0.0", autotest_passed=True, runtime_hash=published_bundle(game.host_label)
+    )
     _mark_reviewed(new)
     from apps.pipeline.services.publishing import publish_version
 
