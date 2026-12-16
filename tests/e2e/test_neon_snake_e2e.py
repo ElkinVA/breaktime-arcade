@@ -249,3 +249,40 @@ def test_back_to_player_starts_sdk_with_the_new_session(page: Page) -> None:
     with page.expect_response(second.value.url.removesuffix("activate") + "close") as closed:
         page.locator(".player-catalog").click()
     assert closed.value.status == 204
+
+
+def test_interrupted_storage_body_reconciles_the_original_write(page: Page) -> None:
+    page.goto(f"{BASE_URL}/en/games/neon-snake/play/", wait_until="domcontentloaded")
+    sound = page.frame_locator("#game-frame").locator("#sound-toggle")
+    expect(sound).to_be_visible(timeout=15000)
+    initial = sound.get_attribute("aria-pressed")
+    writes = []
+    committed = []
+
+    def interrupt_first_reply(route: Route) -> None:
+        request = route.request
+        if request.method != "PUT":
+            route.continue_()
+            return
+        writes.append((request.headers["if-match"], request.post_data_json))
+        if len(writes) == 1:
+            response = route.fetch()
+            assert response.ok
+            committed.append(response.json())
+            route.fulfill(status=200, content_type="application/json", body='{"revision":')
+        else:
+            route.continue_()
+
+    page.route("**/api/v1/games/*/storage", interrupt_first_reply)
+    with page.expect_response(
+        lambda r: len(writes) == 2 and r.url.endswith("/storage") and r.request.method == "GET"
+    ) as confirmed:
+        sound.click()
+    assert writes[0] == writes[1]
+    assert confirmed.value.ok
+    assert confirmed.value.json() == committed[0]
+    page.reload(wait_until="domcontentloaded")
+    expect(sound).to_have_attribute(
+        "aria-pressed", "false" if initial == "true" else "true", timeout=15000
+    )
+    assert len(writes) == 2

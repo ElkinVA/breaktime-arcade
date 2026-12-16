@@ -205,6 +205,38 @@ test("submit sends a final heartbeat before the result", async () => {
     assert.ok(resultIndex > heartbeatIndex, "result is sent after the final heartbeat");
 });
 
+test("an interrupted result body retries the same write and replies once", async () => {
+    heartbeatMode = "ok";
+    await switchToNewSession();
+    const original = globalThis.fetch;
+    const writes = [];
+    globalThis.fetch = async (url, options) => {
+        if (url.endsWith("/result")) {
+            writes.push(options);
+            if (writes.length === 1) {
+                return new Response('{"status":"sa', {status: 200});
+            }
+        }
+        return original(url, options);
+    };
+    try {
+        const before = posted.length;
+        await submit();
+        for (let i = 0; i < 100 && posted.length === before; i++) {
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert.equal(writes.length, 2);
+        assert.ok(writes[0].headers["Idempotency-Key"]);
+        assert.equal(writes[0].headers["Idempotency-Key"], writes[1].headers["Idempotency-Key"]);
+        assert.equal(writes[0].body, writes[1].body);
+        assert.equal(posted.length, before + 1);
+        assert.equal(posted.at(-1).type, "ba:result");
+        assert.equal(posted.at(-1).payload.status, "saved");
+    } finally {
+        globalThis.fetch = original;
+    }
+});
+
 test("a transient final heartbeat failure still attempts the result", async () => {
     heartbeatMode = "transient";
     await switchToNewSession();

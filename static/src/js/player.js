@@ -55,7 +55,17 @@ if (frame) {
                 const response = await fetch(path, request);
                 let payload = null;
                 if (response.status !== 204) {
-                    payload = await response.json().catch(() => null);
+                    try {
+                        payload = await response.json();
+                    } catch {
+                        // Fetch can resolve before the body is interrupted. Route
+                        // an unreadable success through the same bounded retry
+                        // policy as a lost response, without exposing body text.
+                        // For HTTP errors keep the status (including 409/410).
+                        if (response.ok) {
+                            throw new Error(options.fallbackMessage || "Incomplete response");
+                        }
+                    }
                 }
                 if (response.ok) {
                     return { response, payload };

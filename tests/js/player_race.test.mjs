@@ -223,7 +223,11 @@ test("lost storage acknowledgement reconciles only a matching write", async () =
         await tick();
         oldStorages.shift().resolve(response(200, { data: {room: "old"}, revision: 1 }));
         await tick();
-        oldStorages.shift().reject(new TypeError("response lost"));
+        if (op === "set") {
+            oldStorages.shift().reject(new TypeError("response lost"));
+        } else {
+            oldStorages.shift().resolve(new Response('{"revision":', {status: 200}));
+        }
         for (let i = 0; !oldStorages.length && i < 60; i++) {
             await new Promise((resolve) => setTimeout(resolve, 10));
         }
