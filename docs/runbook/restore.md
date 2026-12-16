@@ -49,7 +49,10 @@ make restore-check
 Ручной `restore_check --file` сохраняет возможность восстановления при сбое S3.
 До планового запуска проверить источник вручную через `restore_backup --remote-key`.
 Для production требуется успешная запись с `restore_source=remote` в пределах
-`BACKUP_RESTORE_MAX_AGE_HOURS`. Отдельно контролировать ошибки новых запусков.
+`BACKUP_RESTORE_MAX_AGE_HOURS`. Ошибка новой проверки вызывает
+`BreaktimeRestoreFailed` даже при наличии свежей успешной проверки.
+После исправления подтвердить новый успешный запуск с требуемым источником
+и `ba_restore_last_attempt_failed=0`.
 
 ## 2. Восстановление из off-site
 

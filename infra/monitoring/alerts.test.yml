@@ -219,3 +219,22 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical, job: breaktime-throttle, instance: empty}
             exp_annotations: {summary: "Internal monitoring endpoint unavailable"}
+
+  - interval: 1m
+    input_series:
+      - series: 'ba_restore_last_attempt_failed'
+        values: '_ 1 1 0'
+      - series: 'ba_backup_last_attempt_failed'
+        values: '0x4'
+      - series: 'ba_probe_success{probe="backup_restore"}'
+        values: '1x4'
+    alert_rule_test:
+      - {eval_time: 0m, alertname: BreaktimeRestoreFailed, exp_alerts: []}
+      - eval_time: 2m
+        alertname: BreaktimeRestoreFailed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Latest restore check failed. Verify the source and repeat recovery"
+      - {eval_time: 2m, alertname: BreaktimeBackupFailed, exp_alerts: []}
+      - {eval_time: 3m, alertname: BreaktimeRestoreFailed, exp_alerts: []}

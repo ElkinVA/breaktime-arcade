@@ -254,3 +254,46 @@ def test_latest_full_backup_failure_is_independent_of_readiness(enabled, monkeyp
     assert scrape()[metric] == 0
     settings.BA_BACKUP_CHECK_ENABLED = False
     assert metric not in scrape()
+
+
+@pytest.mark.django_db
+def test_restore_alert_tracks_required_source_across_retries(settings):
+    from apps.crm.models.backup import BackupRun
+    from apps.crm.services.backup import run_restore_check
+
+    settings.BACKUP_UPLOAD_REQUIRED = True
+    settings.BACKUP_REQUIRE_RESTORE_VERIFICATION = True
+
+    def gauge():
+        return {m.name: m.samples[0].value for m in operations._backup_attempt()}.get(
+            "ba_restore_last_attempt_failed"
+        )
+
+    def record(status, source):
+        BackupRun.objects.create(
+            type="restore_check",
+            status=status,
+            meta={"restore_source": source},
+            verified_at=timezone.now() if status == "success" else None,
+        )
+
+    assert gauge() is None
+    record("success", "remote")
+    assert gauge() == 0
+    # No full copy to select. The failure precedes any download or pg_restore.
+    failed = run_restore_check(use_remote=True)
+    assert failed.status == BackupRun.STATUS_FAILED
+    assert gauge() == 1
+    record("running", "remote")
+    record("success", "local")
+    BackupRun.objects.create(type="full", status="success")
+    assert gauge() == 1
+    record("success", "remote")
+    assert gauge() == 0
+    record("failed", "local")
+    assert gauge() == 0
+    settings.BACKUP_UPLOAD_REQUIRED = False
+    settings.BACKUP_REQUIRE_RESTORE_VERIFICATION = False
+    assert gauge() == 1
+    record("success", "local")
+    assert gauge() == 0

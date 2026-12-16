@@ -14,6 +14,9 @@ The optional overlay collects two sets of metrics from Gunicorn.
   time. `ba_backup_last_attempt_failed` is 1 for failure and 0 for success.
   A running retry or a restore check does not clear a failure. With no terminal
   full run the series is absent. Readiness still checks usable copies separately.
+  `ba_restore_last_attempt_failed` uses the same convention for restore checks.
+  When upload or remote verification is required, only remote attempts count.
+  Before the first matching completed attempt this series is absent.
   Database connections cover the current database. Pool figures sample only
   the Gunicorn worker handling the scrape when pooling is enabled. Cache hit
   ratio covers the cache Redis instance since its last statistics reset.
@@ -89,15 +92,24 @@ or alert resolution alone cannot establish that recovery succeeded.
 Inspect the `backup_attempt` probe and confirm the gauge returned to zero.
 No storage credentials, object keys or exception text are exported.
 
+## Failed restore checks
+
+`BreaktimeRestoreFailed` reports a failed verification even when an earlier
+successful restore still satisfies the freshness window. Check the source
+and error in the backup journal, including failures before download.
+Confirm a successful retry against the required source and a zero gauge.
+Neither a new full backup nor a local restore verifies remote recovery.
+Use readiness to track missing or expired evidence separately.
+
 ## Rehearse email delivery locally
 
 Run `bash infra/monitoring/drill/run.sh` with Docker Compose and Python 3.
 CI also runs this check in the image job. The script starts an isolated
 Compose project with no host ports on an internal network. The drill runs
-`promtool test rules` and serves synthetic publication and backup failures,
-then explicitly resets both values to zero. The remote readiness probe stays
-healthy. Prometheus evaluates the actual `BreaktimePublicationFailed` and
-`BreaktimeBackupFailed` rules at a shorter interval. Alertmanager groups by
+`promtool test rules` and serves synthetic publication, backup and restore failures,
+then explicitly resets all three values to zero. The remote readiness probe stays
+healthy. Prometheus evaluates the actual `BreaktimePublicationFailed`,
+`BreaktimeBackupFailed` and `BreaktimeRestoreFailed` rules at a shorter interval. Alertmanager groups by
 alert name. The check requires a firing email for each alert before clearing
 the failures and a resolved email for each afterwards. It checks the recipient
 in a fresh Mailpit instance and removes the temporary project and volumes.

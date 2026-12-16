@@ -7,7 +7,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 METRICS = Path("metrics.txt")
-ALERTS = ("BreaktimePublicationFailed", "BreaktimeBackupFailed")
+ALERTS = ("BreaktimePublicationFailed", "BreaktimeBackupFailed", "BreaktimeRestoreFailed")
 
 
 def wait_for(status: str, alert: str) -> None:
@@ -35,6 +35,7 @@ for failures, status in [(1, "firing"), (0, "resolved")]:
     pending = METRICS.with_suffix(".new")
     pending.write_text(
         f"ba_publication_failures_last_hour {failures}\n"
+        f"ba_restore_last_attempt_failed {failures}\n"
         f"ba_backup_last_attempt_failed {failures}\n"
         'ba_probe_success{probe="db"} 1\n'
         'ba_probe_success{probe="cache"} 1\n'

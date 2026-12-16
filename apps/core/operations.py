@@ -78,21 +78,24 @@ def _backup_attempt() -> Iterable[GaugeMetricFamily]:
 
     # Readiness can still use an earlier verified artifact. Report a failed
     # attempt until a newer full backup succeeds, including during retries.
-    status = (
-        BackupRun.objects.filter(
-            type=BackupRun.TYPE_FULL,
-            status__in=[BackupRun.STATUS_FAILED, BackupRun.STATUS_SUCCESS],
-        )
-        .order_by("-started_at", "-id")
-        .values_list("status", flat=True)
-        .first()
-    )
-    if status is not None:
-        yield GaugeMetricFamily(
-            "ba_backup_last_attempt_failed",
-            "Failure of the newest full backup attempt with a terminal status.",
-            value=int(status == BackupRun.STATUS_FAILED),
-        )
+    terminal = BackupRun.objects.filter(
+        status__in=[BackupRun.STATUS_FAILED, BackupRun.STATUS_SUCCESS],
+    ).order_by("-started_at", "-id")
+    restores = terminal.filter(type=BackupRun.TYPE_RESTORE_CHECK)
+    if settings.BACKUP_UPLOAD_REQUIRED or settings.BACKUP_REQUIRE_RESTORE_VERIFICATION:
+        # A manual local recovery is useful but cannot clear a remote failure.
+        restores = restores.filter(meta__restore_source="remote")
+    for name, label, attempts in (
+        ("ba_backup_last_attempt_failed", "full backup", terminal.filter(type=BackupRun.TYPE_FULL)),
+        ("ba_restore_last_attempt_failed", "restore check", restores),
+    ):
+        status = attempts.values_list("status", flat=True).first()
+        if status is not None:
+            yield GaugeMetricFamily(
+                name,
+                f"Failure of the newest {label} attempt with a terminal status.",
+                value=int(status == BackupRun.STATUS_FAILED),
+            )
 
 
 def _database() -> Iterable[GaugeMetricFamily]:

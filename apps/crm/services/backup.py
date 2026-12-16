@@ -631,6 +631,7 @@ def _with_restore_lock(run: BackupRun, callback: Callable[[], BackupRun]) -> Bac
                 run.status = BackupRun.STATUS_FAILED
                 run.error_message = RESTORE_CHECK_LOCK_BUSY_MESSAGE
                 run.meta = {
+                    **run.meta,
                     "advisory_lock": "busy",
                     "advisory_lock_key": RESTORE_CHECK_ADVISORY_LOCK_KEY,
                 }
@@ -668,7 +669,9 @@ def _with_restore_lock(run: BackupRun, callback: Callable[[], BackupRun]) -> Bac
 def run_restore_check(backup_path: Path | None = None, *, use_remote: bool = False) -> BackupRun:
     """Проверка восстановления в фиксированную БД ba_restore_check."""
     run = BackupRun.objects.create(
-        type=BackupRun.TYPE_RESTORE_CHECK, status=BackupRun.STATUS_RUNNING
+        type=BackupRun.TYPE_RESTORE_CHECK,
+        status=BackupRun.STATUS_RUNNING,
+        meta={"restore_source": "remote" if use_remote else "local"},
     )
     return _with_restore_lock(
         run,
@@ -697,7 +700,9 @@ def run_restore(
     БД должна отсутствовать; destructive replace не выполняется автоматически.
     """
     run = BackupRun.objects.create(
-        type=BackupRun.TYPE_RESTORE_CHECK, status=BackupRun.STATUS_RUNNING
+        type=BackupRun.TYPE_RESTORE_CHECK,
+        status=BackupRun.STATUS_RUNNING,
+        meta={"restore_source": "remote" if remote_key else "local"},
     )
     return _with_restore_lock(
         run,
