@@ -76,4 +76,4 @@ CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", \
      "--access-logfile", "-", "--error-logfile", "-", \
      "--access-logformat", "{\"time\":\"%(t)s\",\"request_id\":\"%({x-request-id}i)s\",\"method\":\"%(m)s\",\"uri\":\"[redacted]\",\"status\":%(s)s,\"duration_us\":%(D)s}"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:8000/healthz || exit 1
+  CMD curl -fsS -o /dev/null -w '%{http_code}' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/healthz | grep -qx 200

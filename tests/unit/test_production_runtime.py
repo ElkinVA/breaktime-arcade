@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import stat
@@ -3442,3 +3443,46 @@ def test_release_smtp_starttls(tmp_path: Path, host: str) -> None:
     env = _script_env(tmp_path, certs, env_file, _fake_tools(tmp_path))
     result = _run_script("release.sh", ["--check"], env)
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    "source", ["Dockerfile", "compose.yml", "compose.prod.yml", "compose.staging.yml"]
+)
+def test_web_liveness_requires_exact_http_200(source: str) -> None:
+    """Exercise real curl against local responses, including HTTPS redirects."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from threading import Thread
+
+    if source == "Dockerfile":
+        command = (ROOT / source).read_text().rsplit("HEALTHCHECK", 1)[1].split("CMD ", 1)[1]
+    else:
+        check = _load(source)["services"]["web"]["healthcheck"]["test"]
+        command = check[1] if check[0] == "CMD-SHELL" else shlex.join(check[1:])
+    url = "http://127.0.0.1:8000/healthz"
+    assert url in command
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.append((self.path, self.headers.get("X-Forwarded-Proto")))
+            self.send_response(status)
+            self.end_headers()
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        thread.start()
+        try:
+            probe = command.replace(url, f"http://127.0.0.1:{server.server_port}/healthz")
+            for status in (200, 301, 308, 204, 503):
+                result = subprocess.run(
+                    ["sh", "-c", probe],
+                    env={"PATH": os.environ["PATH"]},
+                    capture_output=True,
+                    timeout=5,
+                    check=False,
+                )
+                assert (result.returncode == 0) == (status == 200), status
+            assert seen == [("/healthz", "https")] * 5
+        finally:
+            server.shutdown()
+            thread.join(timeout=2)
