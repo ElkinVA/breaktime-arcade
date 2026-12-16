@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       db:
-        image: postgres:18
+        image: public.ecr.aws/docker/library/postgres:18@sha256:b9f6b8ff03b62f3cfd9d9ba3fe56226a9991c79d3fb46fd46536263bf02be553
         env:
           POSTGRES_DB: ba
           POSTGRES_USER: ba
@@ -23,25 +23,25 @@ jobs:
           --health-cmd "pg_isready -h 127.0.0.1 -U ba" --health-interval 10s
           --health-timeout 5s --health-retries 10
       redis-cache:
-        image: redis:8-alpine
+        image: public.ecr.aws/docker/library/redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 10s
           --health-timeout 5s --health-retries 10
       redis-broker:
-        image: redis:8-alpine
+        image: public.ecr.aws/docker/library/redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
         ports: ["6380:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 10s
           --health-timeout 5s --health-retries 10
       redis-throttle:
-        image: redis:8-alpine
+        image: public.ecr.aws/docker/library/redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
         ports: ["6381:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 10s
           --health-timeout 5s --health-retries 10
       redis-zip:
-        image: redis:8-alpine
+        image: public.ecr.aws/docker/library/redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
         ports: ["6382:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 10s
@@ -65,6 +65,8 @@ jobs:
           version: "0.13.7"
           python-version: "3.14"
           enable-cache: true
+      - run: cat scripts/ci/images.env >> "$GITHUB_ENV"
+      - run: bash scripts/ci/pull.sh quality
       - name: Install PostgreSQL 18 client and GnuPG
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
@@ -89,8 +91,14 @@ jobs:
         run: |
           docker run --rm --network none --entrypoint promtool \
             -v "$PWD:/lab:ro" -w /lab \
-            prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 \
+            "$BA_TEST_PROM" \
             test rules alerts.test.yml
+      - name: Build the isolated MinIO fixture from pinned upstream source
+        timeout-minutes: 12
+        run: |
+          CGO_ENABLED=0 GOBIN="$RUNNER_TEMP" go install github.com/minio/minio@9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a
+          "$RUNNER_TEMP/minio" --version
+          echo "BA_TEST_MINIO=$RUNNER_TEMP/minio" >> "$GITHUB_ENV"
       - name: Recover encrypted backups and locked game assets from disposable MinIO
         timeout-minutes: 8
         run: uv run bash scripts/test_offsite_restore.sh
@@ -164,6 +172,7 @@ jobs:
           python-version: "3.14"
           enable-cache: true
       - run: uv sync --frozen
+      - run: cat scripts/ci/images.env >> "$GITHUB_ENV"
       - run: bash scripts/ci/pull.sh build
       - name: Install Chromium dependencies and browser
         shell: bash
@@ -200,8 +209,11 @@ jobs:
           chmod 644 certs/*.pem
       - run: echo "127.0.0.1 portal.test" | sudo tee -a /etc/hosts
       - run: make build
+        env:
+          PYTHON_IMAGE: ${{ env.BA_TEST_PYTHON }}
+          NODE_IMAGE: ${{ env.BA_TEST_NODE }}
       - id: start_stack
-        run: make up
+        run: make up COMPOSE="docker compose -f compose.yml -f compose.dev-lite.yml -f scripts/ci/compose.yml"
       - run: WAIT_SECS=180 ./verify_stack.sh
       - run: make probe-seed
       - run: make snake-seed
@@ -218,7 +230,7 @@ jobs:
           BA_E2E_SCHEDULED_RELEASE: "1"
         run: |
           set -o pipefail
-          docker compose -f compose.yml -f compose.dev-lite.yml up -d --wait --wait-timeout 240 worker beat
+          docker compose -f compose.yml -f compose.dev-lite.yml -f scripts/ci/compose.yml up -d --wait --wait-timeout 240 worker beat
           .venv/bin/python -m pytest tests/e2e/test_crm_zip_flow_e2e.py -m e2e 2>&1 | tee -a /tmp/e2e.log
       - name: Publish E2E failure summary
         if: failure() && steps.browser_tests.outcome != 'skipped'
@@ -243,6 +255,7 @@ jobs:
           version: "0.13.7"
           python-version: "3.14"
       - run: uv lock --check
+      - run: cat scripts/ci/images.env >> "$GITHUB_ENV"
       - run: bash scripts/ci/pull.sh build
       - name: Build release image
         shell: bash
@@ -252,7 +265,9 @@ jobs:
           log=$(mktemp)
           trap 'rm -f "$log"' EXIT
           for attempt in 1 2 3; do
-            if docker build --progress=plain --build-arg "UV_VERSION=$version" -t ba/app:ci . 2>&1 | tee "$log"; then
+            if docker build --progress=plain --build-arg "UV_VERSION=$version" \
+              --build-arg "PYTHON_IMAGE=$BA_TEST_PYTHON" --build-arg "NODE_IMAGE=$BA_TEST_NODE" \
+              -t ba/app:ci . 2>&1 | tee "$log"; then
               break
             fi
             if ! grep -Eiq 'TLS handshake timeout|i/o timeout|temporary failure in name resolution|connection (reset by peer|timed out)|unexpected status.*(502|503|504)|EAI_AGAIN' "$log"; then

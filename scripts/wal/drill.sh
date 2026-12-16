@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 trap 'echo "FAILED at line $LINENO" >&2' ERR
 cd "$(dirname "$0")"
-image=postgres:18@sha256:b9f6b8ff03b62f3cfd9d9ba3fe56226a9991c79d3fb46fd46536263bf02be553
+image=${BA_TEST_DB:-postgres:18@sha256:b9f6b8ff03b62f3cfd9d9ba3fe56226a9991c79d3fb46fd46536263bf02be553}
 delay=${1:-15}
 [[ "$delay" =~ ^[1-9][0-9]{0,3}$ ]] && ((delay <= 3600)) || exit 2
 slot=drill_wal

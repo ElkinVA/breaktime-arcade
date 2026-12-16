@@ -18,9 +18,10 @@ from typing import Any
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-NGINX_IMAGE = (
+NGINX_IMAGE = os.environ.get(
+    "BA_TEST_NGINX",
     "nginxinc/nginx-unprivileged:1.29-alpine@sha256:"
-    "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
+    "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6",
 )
 APP_IMAGE = os.environ.get("BA_RUNTIME_GATE_APP_IMAGE", "ba/app:dev")
 PROD_DOMAIN = "portal-gate.test"

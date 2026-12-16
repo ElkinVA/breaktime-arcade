@@ -26,12 +26,17 @@ db=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_DB=ba -e POSTGRES_USER=ba
 containers+=("$db")
 cache=$(docker run --rm -d -p 127.0.0.1::6379 redis:8-alpine redis-server --requirepass "$redis_password")
 containers+=("$cache")
-# Archived MinIO build for local testing only. Never mount host data.
+# CI builds the server from source. Local drills retain the original cached fixture.
+if [[ -n ${BA_TEST_MINIO:-} ]]; then
+    minio=(--mount "type=bind,src=$BA_TEST_MINIO,dst=/tmp/minio,readonly"
+           --entrypoint /tmp/minio "${BA_TEST_PYTHON:?}")
+else
+    minio=(--entrypoint /opt/bitnami/minio/bin/minio
+           bitnamilegacy/minio@sha256:953d489a81cc4de7975f90e07202189c4325da39b0b92470b6a13c7ea99e36cd)
+fi
 store=$(docker run --rm -d -p 127.0.0.1::9000 --tmpfs /data:rw,size=512m,mode=1777 \
     -e MINIO_ROOT_USER=localstorage -e MINIO_ROOT_PASSWORD="$secret" \
-    --entrypoint /opt/bitnami/minio/bin/minio \
-    bitnamilegacy/minio@sha256:953d489a81cc4de7975f90e07202189c4325da39b0b92470b6a13c7ea99e36cd \
-    server /data --console-address ':9001')
+    "${minio[@]}" server /data --console-address ':9001')
 containers+=("$store")
 
 endpoint="http://127.0.0.1:$(port "$store" 9000)"

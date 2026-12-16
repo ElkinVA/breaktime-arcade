@@ -836,7 +836,7 @@ def test_nginx_template_passes_nginx_t(tmp_path: Path) -> None:
             f"{certs}:/etc/nginx/certs:ro",
             "--entrypoint",
             "nginx",
-            "nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6",
+            NGINX_IMAGE,
             "-t",
         ],
         capture_output=True,
@@ -862,10 +862,7 @@ def test_live_nginx_rejects_unknown_host_and_separates_routes(tmp_path: Path) ->
     while https_port == http_port:
         https_port = free_port()
     name = f"ba-prod-route-{uuid.uuid4().hex[:10]}"
-    image = (
-        "nginxinc/nginx-unprivileged:1.29-alpine@sha256:"
-        "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
-    )
+    image = NGINX_IMAGE
     subprocess.run(
         [
             "docker",
@@ -1002,10 +999,7 @@ def test_live_nginx_blocks_metrics_on_both_portal_listeners(tmp_path: Path) -> N
         "server { listen 8000; location / { return 200 'backend-ok'; } } }\n",
         encoding="utf-8",
     )
-    image = (
-        "nginxinc/nginx-unprivileged:1.29-alpine@sha256:"
-        "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
-    )
+    image = NGINX_IMAGE
     network = f"ba-metrics-guard-{uuid.uuid4().hex[:8]}"
     backend = f"{network}-backend"
     frontend = f"{network}-frontend"
@@ -1185,10 +1179,7 @@ def test_live_nginx_reresolves_recreated_web_container(tmp_path: Path) -> None:
         )
         return path
 
-    image = (
-        "nginxinc/nginx-unprivileged:1.29-alpine@sha256:"
-        "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
-    )
+    image = NGINX_IMAGE
     network = f"ba-reresolve-{uuid.uuid4().hex[:8]}"
     backend = f"{network}-backend"
     frontend = f"{network}-frontend"
@@ -1300,9 +1291,10 @@ def test_live_nginx_reresolves_recreated_web_container(tmp_path: Path) -> None:
 RUNTIME_HASH = "d" * 64
 OTHER_RUNTIME_HASH = "e" * 64
 PRIVATE_TOKEN = "SECRETTOKEN123"
-NGINX_IMAGE = (
+NGINX_IMAGE = os.environ.get(
+    "BA_TEST_NGINX",
     "nginxinc/nginx-unprivileged:1.29-alpine@sha256:"
-    "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
+    "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6",
 )
 
 
@@ -2843,10 +2835,7 @@ def test_rollback_detects_real_compose_profile_job(
     project = f"ba-profile-{uuid.uuid4().hex[:12]}"
     compose_root = tmp_path / "real-compose"
     compose_root.mkdir()
-    image = (
-        "nginxinc/nginx-unprivileged:1.29-alpine@sha256:"
-        "0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6"
-    )
+    image = NGINX_IMAGE
     (compose_root / "compose.yml").write_text(
         f"""services:
   {service}:

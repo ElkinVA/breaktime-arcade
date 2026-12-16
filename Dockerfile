@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# Use the frontend bundled with BuildKit, including in offline builds.
 # Значения PYTHON_IMAGE/NODE_IMAGE фиксируются по digest на этапе 0 (§2.3).
 ARG PYTHON_IMAGE=python:3.14-slim-bookworm
 ARG NODE_IMAGE=node:22-bookworm-slim

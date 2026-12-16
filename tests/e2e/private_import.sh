@@ -5,9 +5,13 @@ cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
 project="ba-drill-$(openssl rand -hex 8)"
 tag=${IMAGE_TAG:-ci}
+overrides=()
+if [[ -n ${BA_TEST_DB:-} ]]; then
+    overrides=(-f "$PWD/scripts/ci/compose.yml")
+fi
 stack() {
     docker compose -p "$project" --env-file .env.staging --profile browser-autotest \
-        -f compose.yml -f compose.staging.yml -f qa.yml "$@"
+        -f compose.yml -f compose.staging.yml -f qa.yml "${overrides[@]}" "$@"
 }
 cleanup() {
     cd "$work"

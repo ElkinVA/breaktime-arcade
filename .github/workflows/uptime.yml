@@ -2,9 +2,9 @@ name: External uptime
 on:
   push:
     branches: [main, ci/BA-ACTIONS-NODE24-001, feat/BA-EXTERNAL-UPTIME-001]
-    paths: ['scripts/uptime/**', '.github/workflows/uptime.yml', 'scripts/ci/pull.sh']
+    paths: ['scripts/uptime/**', '.github/workflows/uptime.yml', 'scripts/ci/pull.sh', 'scripts/ci/images.env']
   pull_request:
-    paths: ['scripts/uptime/**', '.github/workflows/uptime.yml', 'scripts/ci/pull.sh']
+    paths: ['scripts/uptime/**', '.github/workflows/uptime.yml', 'scripts/ci/pull.sh', 'scripts/ci/images.env']
 permissions:
   contents: read
 jobs:
@@ -15,5 +15,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: cat scripts/ci/images.env >> "$GITHUB_ENV"
       - run: bash scripts/ci/pull.sh prometheus
       - run: bash scripts/uptime/check.sh

@@ -28,8 +28,9 @@ from apps.gameplay.api import throttling
 from apps.rooms.api.throttling import RoomReadIpRateThrottle
 
 ROOT = Path(__file__).resolve().parents[2]
-PROM_IMAGE = (
-    "prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996"
+PROM_IMAGE = os.environ.get(
+    "BA_TEST_PROM",
+    "prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996",
 )
 SECRET_IP = "198.51.100.77"
 SECRET_TEXT = "secret-backend-detail"

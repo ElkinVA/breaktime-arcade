@@ -8,6 +8,7 @@ export work
 cat > "$work/docker" <<'STUB'
 #!/usr/bin/env bash
 set -eu
+if [[ "$1" = tag ]]; then exit 0; fi
 test "$1" = pull
 echo "$2" >> "$work/count"
 if (( $(wc -l < "$work/count") <= failures )); then
@@ -27,13 +28,15 @@ check() {
     test "$(wc -l < "$work/count")" -eq "$calls"
     if grep -q private-data "$work/out"; then exit 1; fi
 }
-check build 0 2 "" 0 1
-while read -r image; do grep -Fq "=$image" Dockerfile; done < "$work/count"
+source scripts/ci/images.env
+check build 0 6 "" 0 1
+diff -u <(printf '%s\n' "$BA_TEST_PYTHON" "$BA_TEST_NODE" "$BA_TEST_MAIL" "$BA_TEST_NGINX" "$BA_TEST_DB" "$BA_TEST_REDIS") "$work/count"
+check quality 0 4 "" 0 1
 check prometheus 0 3 'TLS handshake timeout' 2 1
-grep -Fq "$(head -1 "$work/count")" scripts/uptime/check.sh
-grep -Fq "$(head -1 "$work/count")" .github/workflows/wal.yml
-check wal 0 2 '503 service unavailable' 1 1
-grep -Fq "$(head -1 "$work/count")" scripts/wal/drill.sh
+grep -Fxq "$BA_TEST_PROM" "$work/count"
+check wal 0 3 '503 service unavailable' 1 1
+grep -Fxq "$BA_TEST_DB" "$work/count"
+grep -Fxq "$BA_TEST_PYTHON" "$work/count"
 check build 1 3 '429 Too Many Requests' 4 1
 grep -q 'rate-limit' "$work/out"
 check build 124 3 "" 3 124

@@ -4,16 +4,16 @@ networks:
     internal: true
 services:
   fixture:
-    image: python:3.14-slim-bookworm@sha256:b295aff0442bf828c71e01c8e6f4eab2076635fd84acc31099132efda6baffb7
+    image: ${BA_TEST_PYTHON:-python:3.14-slim-bookworm@sha256:b295aff0442bf828c71e01c8e6f4eab2076635fd84acc31099132efda6baffb7}
     user: "65534:65534"
     working_dir: /tmp
     command: ["python", "-m", "http.server", "8000", "--directory", "/tmp"]
     volumes:
       - ./check.py:/check.py:ro
   mail:
-    image: axllent/mailpit@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce
+    image: ${BA_TEST_MAIL:-axllent/mailpit@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce}
   router:
-    image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+    image: ${BA_TEST_ALERT:-prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba}
     command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--cluster.listen-address="]
     volumes:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
@@ -25,7 +25,7 @@ services:
       start_period: 60s
       start_interval: 5s
       retries: 3
-    image: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+    image: ${BA_TEST_PROM:-prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996}
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ../check-evaluation.sh:/etc/prometheus/check-evaluation.sh:ro

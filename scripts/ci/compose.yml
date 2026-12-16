@@ -1,0 +1,18 @@
+# CI-only overrides. Preserve the digest of each image in the dev and import drills.
+services:
+  db:
+    image: ${BA_TEST_DB:?}
+  redis-cache:
+    image: ${BA_TEST_REDIS:?}
+  redis-broker:
+    image: ${BA_TEST_REDIS:?}
+  redis-zip:
+    image: ${BA_TEST_REDIS:?}
+  redis-throttle:
+    image: ${BA_TEST_REDIS:?}
+  nginx:
+    image: ${BA_TEST_NGINX:?}
+  autotest-gateway:
+    image: ${BA_TEST_NGINX:?}
+  mailpit:
+    image: ${BA_TEST_MAIL:?}

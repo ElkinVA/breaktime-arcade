@@ -2,9 +2,9 @@ name: WAL continuity
 on:
   push:
     branches: [main, ci/BA-ACTIONS-NODE24-001, feat/BA-WAL-CONTINUITY-001]
-    paths: ['scripts/wal/**', '.github/workflows/wal.yml', 'scripts/ci/pull.sh']
+    paths: ['scripts/wal/**', '.github/workflows/wal.yml', 'scripts/ci/pull.sh', 'scripts/ci/images.env']
   pull_request:
-    paths: ['scripts/wal/**', '.github/workflows/wal.yml', 'scripts/ci/pull.sh']
+    paths: ['scripts/wal/**', '.github/workflows/wal.yml', 'scripts/ci/pull.sh', 'scripts/ci/images.env']
 permissions:
   contents: read
 jobs:
@@ -15,13 +15,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: cat scripts/ci/images.env >> "$GITHUB_ENV"
       - run: bash scripts/ci/pull.sh prometheus
       - name: Check WAL monitoring transitions
         working-directory: scripts/wal
         run: |
           docker run --rm --network none --entrypoint promtool \
             -v "$PWD:/lab:ro" -w /lab \
-            prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 \
+            "$BA_TEST_PROM" \
             test rules alerts.test.yml
       - run: bash scripts/ci/pull.sh wal
       - name: Verify catch-up, missing WAL and point-in-time recovery
