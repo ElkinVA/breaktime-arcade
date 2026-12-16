@@ -36,10 +36,12 @@ class WsgiTiming:
     cpu_us: int
     sql_us: int
     calls: int
+    pool_wait_us: int
+    setup_us: int
 
     @classmethod
     def parse(cls, raw: str | None) -> Self:
-        if not raw or not re.fullmatch(r"[0-9]{1,10}(?::[0-9]{1,10}){3}", raw):
+        if not raw or not re.fullmatch(r"[0-9]{1,10}(?::[0-9]{1,10}){5}", raw):
             raise ValueError("Missing or invalid WSGI timing")
         timing = cls(*map(int, raw.split(":")))
         if timing.sql_us > timing.wall_us or (not timing.calls and timing.sql_us):
@@ -49,6 +51,8 @@ class WsgiTiming:
     def measurements(self, upstream_ms: float):
         return {
             "wsgi_ms": self.wall_us / 1000,
+            "pool_wait_ms": self.pool_wait_us / 1000,
+            "worker_setup_ms": self.setup_us / 1000,
             "thread_cpu_ms": self.cpu_us / 1000,
             "sql_execute_ms": self.sql_us / 1000,
             "sql_calls": self.calls,

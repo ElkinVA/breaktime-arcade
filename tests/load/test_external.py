@@ -407,7 +407,7 @@ def test_scheduler_lag_is_measured_before_dispatch(inputs, monkeypatch):
 def test_server_timing_end_to_end_and_missing_header(inputs, monkeypatch):
     config, clients = inputs
     original = Connection.getheader
-    header = "4000:2000:50:1"
+    header = "4000:2000:50:1:3100:120"
 
     def timed(self, name):
         if name == "X-Drill-WSGI":
@@ -420,6 +420,7 @@ def test_server_timing_end_to_end_and_missing_header(inputs, monkeypatch):
     result = external.exercise(config, clients, 1, server_timing=True)
     assert result["server_timing"]
     assert result["overall"]["outside_wsgi_ms"] == [7, 7, 7, 7]
+    assert result["overall"]["pool_wait_ms"] == [3.1] * 4
     assert result["scheduled_seconds"]["all"][59]["sql_calls"] == [1] * 4
     assert result["by_kind"]["catalog"]["thread_cpu_ms"] == [2] * 4
     header = None

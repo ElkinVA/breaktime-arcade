@@ -250,6 +250,7 @@ def main():
             )
 
         target = ["config.wsgi:application"]
+        gunicorn_env = os.environ.copy()
         if source := os.environ.pop("DRILL_WSGI", ""):
             from pathlib import Path
             from tempfile import mkdtemp
@@ -257,7 +258,9 @@ def main():
             # This directory lives only inside the disposable app container.
             directory = Path(mkdtemp(prefix="drill-"))
             (directory / "drill_wsgi.py").write_text(source)
-            target = ["--pythonpath", str(directory), "drill_wsgi:create_app()"]
+            # Gunicorn resolves its worker class before loading the WSGI app.
+            gunicorn_env["PYTHONPATH"] = str(directory)
+            target = ["--worker-class", "drill_wsgi.TimedWorker", "drill_wsgi:create_app()"]
         proc = subprocess.Popen(  # noqa: S603 - fixed Gunicorn targets and private temp path
             [
                 "/opt/venv/bin/gunicorn",
@@ -273,7 +276,8 @@ def main():
                 "--no-control-socket",
                 "--log-level",
                 "error",
-            ]
+            ],
+            env=gunicorn_env,
         )
         try:
             for _ in range(40):

@@ -236,7 +236,16 @@ def test_wrong_tick_inside_one_second_and_late_dependent_response():
 
 @pytest.mark.parametrize(
     "raw",
-    [None, "", "-1:1:0:0", "1:1:0", "1:0:0:0,1:0:0:0", "2:0:3:1", "3:1:2:0", "1" * 11 + ":0:0:0"],
+    [
+        None,
+        "",
+        "-1:1:0:0:0:0",
+        "1:1:0",
+        "1:0:0:0,1:0:0:0:0:0",
+        "2:0:3:1:1:1",
+        "3:1:2:0:2:3",
+        "1" * 11 + ":0:0:0:0:0",
+    ],
 )
 def test_invalid_wsgi_sample(raw):
     from .metrics import WsgiTiming
@@ -248,11 +257,15 @@ def test_invalid_wsgi_sample(raw):
 def test_paired_wsgi_residuals_and_incomplete_instrumentation():
     from .metrics import WsgiTiming, slow_requests
 
-    a = replace(sample(), upstream_ms=20, finished=1, wsgi=WsgiTiming.parse("4000:1000:1200:4"))
-    b = replace(sample(), upstream_ms=30, wsgi=WsgiTiming.parse("28000:21000:0:0"))
-    c = replace(sample(), upstream_ms=6, wsgi=WsgiTiming.parse("6333:1123:2210:2"))
+    a = replace(
+        sample(), upstream_ms=20, finished=1, wsgi=WsgiTiming.parse("4000:1000:1200:4:500:680")
+    )
+    b = replace(sample(), upstream_ms=30, wsgi=WsgiTiming.parse("28000:21000:0:0:1600:400"))
+    c = replace(sample(), upstream_ms=6, wsgi=WsgiTiming.parse("6333:1123:2210:2:0:1"))
     batch = summary([a, b, c])
     assert batch["outside_wsgi_ms"] == [2, 16, 16, 16]
+    assert batch["pool_wait_ms"] == [0.5, 1.6, 1.6, 1.6]
+    assert batch["worker_setup_ms"] == [0.4, 0.68, 0.68, 0.68]
     assert batch["sql_calls"] == [2, 4, 4, 4]
     assert batch["sql_execute_ms"] == [1.2, 2.21, 2.21, 2.21]
     assert batch["thread_cpu_ms"] == [1.123, 21, 21, 21]
