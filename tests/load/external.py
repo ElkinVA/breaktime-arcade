@@ -17,7 +17,15 @@ from http.client import HTTPSConnection
 from pathlib import Path
 from threading import Lock
 
-from .metrics import Sample, burst_summary, meets_thresholds, proxy_timing, report, upstream_timing
+from .metrics import (
+    Sample,
+    burst_summary,
+    meets_thresholds,
+    proxy_timing,
+    report,
+    summary,
+    upstream_timing,
+)
 
 clock = time.perf_counter
 
@@ -211,6 +219,21 @@ def exercise(config, path, minutes, scenario="s4", trigger=None, *, preconnect=F
                         if job.done():
                             job.result()
                     if len(jobs) >= 100:
+                        # Snapshot only timing data. No request arguments, headers,
+                        # exceptions or absolute clock values belong in this log.
+                        observed = clock()
+                        completed = rows.copy()
+                        recent = [row for row in completed if tick - 600 < row.tick <= tick]
+                        record = {
+                            "scenario": scenario,
+                            "tick": tick,
+                            "jobs_at_check": len(jobs),
+                            "completed_http": len(completed),
+                            "scheduler_lag_ms": round((observed - due) * 1000, 3),
+                            "last_ping_ms": pings[-1],
+                            "recent_completed_http": summary(recent) if recent else None,
+                        }
+                        sys.stderr.write("Generator backlog " + json.dumps(record) + "\n")
                         raise RuntimeError("Generator backlog")
                     jobs.append(pool.submit(ping))
                     if tick % 3600 == 3599:

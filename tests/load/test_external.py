@@ -225,3 +225,37 @@ def test_missing_or_duplicate_proxy_measurement_aborts_run(inputs, monkeypatch, 
     with pytest.raises(ValueError, match="proxy timing"):
         external.exercise(config, clients, 1, "s3", Mock())
     assert all(c.closed for c in clients)
+
+
+@pytest.mark.parametrize("finished", [0, 500])
+def test_backlog_keeps_bounded_timings_without_passing_or_disclosing_requests(
+    inputs, monkeypatch, capsys, finished
+):
+    config, clients = inputs
+
+    class Stalled:
+        count = 0
+
+        def submit(self, action, *args):
+            self.count += 1
+            if self.count <= finished:
+                return Immediate().submit(action, *args)
+            return Future()
+
+    monkeypatch.setattr(external, "ThreadPoolExecutor", lambda **kwargs: nullcontext(Stalled()))
+    with pytest.raises(RuntimeError, match="Generator backlog"):
+        external.exercise(config, clients, 1, "s1")
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "private" not in captured.err and "/en/games" not in captured.err
+    record = json.loads(captured.err.removeprefix("Generator backlog "))
+    assert record["tick"] == 599
+    assert record["jobs_at_check"] == 600 - finished
+    assert record["completed_http"] == finished
+    assert record["scheduler_lag_ms"] == record["last_ping_ms"] == 0
+    if finished:
+        assert record["recent_completed_http"]["count"] == finished
+        assert record["recent_completed_http"]["proxy_headers_ms"] == [3, 3, 3, 3]
+    else:
+        assert record["recent_completed_http"] is None
+    assert all(c.closed for c in clients)
