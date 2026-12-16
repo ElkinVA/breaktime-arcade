@@ -4,7 +4,7 @@ import { roomApiRequest } from "./room_api.js";
 
 const API_TIMEOUT_MS = 10_000;
 const GAME_HELLO_TIMEOUT_MS = 20_000;
-const STORAGE_EXIT_TIMEOUT_MS = 3_000;
+const STORAGE_DRAIN_TIMEOUT_MS = 3_000;
 
 let frame = document.getElementById("game-frame");
 if (frame) {
@@ -180,6 +180,10 @@ if (frame) {
                     throw error;
                 }
             }
+            // A successful result ends storage access. Credit the playtime
+            // first, then give accepted writes a bounded chance to finish.
+            // Guest and rejected scores can still use the same storage queue.
+            await finishStorage(lastStorageWrite, { abortOnTimeout: false });
             const idempotencyKey = replay ? previous.key : crypto.randomUUID();
             lastSubmissions.set(requestSession, { key: idempotencyKey, body });
             const { payload: result } = await api(
@@ -292,7 +296,7 @@ if (frame) {
         if (payload.op !== "get") lastStorageWrite = storageQueue;
     }
 
-    async function finishStorage(pending = storageQueue) {
+    async function finishStorage(pending = storageQueue, { abortOnTimeout = true } = {}) {
         if (!pending) return;
         const controller = storageExit;
         // Leaving a room queues two removals. Closing the session between
@@ -301,9 +305,9 @@ if (frame) {
         let timer;
         const deadline = new Promise(resolve => {
             timer = globalThis.setTimeout(() => {
-                controller.abort();
+                if (abortOnTimeout) controller.abort();
                 resolve();
-            }, STORAGE_EXIT_TIMEOUT_MS);
+            }, STORAGE_DRAIN_TIMEOUT_MS);
         });
         try {
             await Promise.race([pending, deadline]);

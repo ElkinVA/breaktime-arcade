@@ -5,7 +5,7 @@ import { setImmediate as tick } from "node:timers/promises";
 const origin = "https://game.test";
 const sessionId = crypto.randomUUID();
 
-async function launch(t, onStorage) {
+async function launch(t, onStorage, { rejectScore = false } = {}) {
     const listeners = new Map();
     const frame = {
         dataset: { gameId: "archer", src: origin + "/v/hash/index.html" },
@@ -26,6 +26,15 @@ async function launch(t, onStorage) {
     t.mock.method(globalThis, "fetch", async (url, options) => {
         if (url.endsWith("/sessions")) return Response.json({ sessionId, ticket: "ticket" });
         if (url.endsWith("/activate")) return Response.json({ context: { sessionId } });
+        if (url.endsWith("/heartbeat")) {
+            events.push("heartbeat");
+            return new Response(null, { status: 204 });
+        }
+        if (url.endsWith("/result")) {
+            events.push("result");
+            if (rejectScore) return Response.json({ code: "E_DURATION_INVALID" }, { status: 400 });
+            return Response.json({ status: "saved", rank: 1 });
+        }
         if (url.endsWith("/close")) {
             events.push("close");
             return new Response(null, { status: 204 });
@@ -41,7 +50,7 @@ async function launch(t, onStorage) {
         data: { type, source: "ba-sdk", protocol: 1, requestId: crypto.randomUUID(), sessionId, payload },
     });
     await send("ba:hello");
-    return { send, events };
+    return { send, events, listeners };
 }
 
 test("exit finishes both accepted room removals before closing, ignoring late writes", async t => {
@@ -137,4 +146,64 @@ test("a delayed write cannot cross into the new round or block its storage", asy
     gate.resolve(Response.json({ data: {}, revision: 0 }));
     await tick();
     assert.deepEqual(events, ["GET", "close", "GET"]);
+});
+
+const result = {
+    value: 5, durationMs: 30000, seed: "seed", eventLog: { v: 1, seed: "seed", events: [] },
+};
+
+test("submit credits playtime immediately but lets a pending setting save before result", async t => {
+    const gate = Promise.withResolvers();
+    const { send, events } = await launch(t, async options => {
+        await gate.promise;
+        const data = options.method === "PUT" ? JSON.parse(options.body) : {};
+        return Response.json({ data, revision: options.method === "PUT" ? 1 : 0 });
+    });
+    await send("ba:storage", { op: "set", key: "sound", value: false });
+    await send("ba:submit", result);
+    await tick();
+    assert.deepEqual(events, ["GET", "heartbeat"]);
+    gate.resolve();
+    await tick();
+    assert.deepEqual(events, ["GET", "heartbeat", "PUT", "result"]);
+});
+
+test("a stalled setting save cannot trap a score or disable storage after a rejected score", async t => {
+    const gate = Promise.withResolvers();
+    let signal;
+    const { send, events } = await launch(t, async options => {
+        signal = options.signal;
+        await gate.promise;
+        return Response.json({ data: {}, revision: 1 });
+    }, { rejectScore: true });
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    await send("ba:storage", { op: "remove", key: "room" });
+    await send("ba:submit", result);
+    await tick();
+    assert.deepEqual(events, ["GET", "heartbeat"]);
+    t.mock.timers.tick(3000);
+    await tick();
+    assert.deepEqual(events, ["GET", "heartbeat", "result"]);
+    assert.equal(signal.aborted, false);
+    gate.resolve();
+    await tick();
+    await send("ba:storage", { op: "get", key: "room" });
+    await tick();
+    assert.deepEqual(events, ["GET", "heartbeat", "result", "PUT", "GET"]);
+});
+
+test("pagehide during the bounded wait never closes ahead of a submitted score", async t => {
+    const gate = Promise.withResolvers();
+    const { send, events, listeners } = await launch(t, async () => {
+        await gate.promise;
+        return Response.json({ data: {}, revision: 1 });
+    });
+    await send("ba:storage", { op: "remove", key: "room" });
+    await send("ba:submit", result);
+    await tick();
+    listeners.get("pagehide")({ persisted: true });
+    assert.deepEqual(events, ["GET", "heartbeat"]);
+    gate.resolve();
+    await tick();
+    assert.deepEqual(events, ["GET", "heartbeat", "PUT", "result"]);
 });
