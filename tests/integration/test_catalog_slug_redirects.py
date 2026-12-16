@@ -183,3 +183,88 @@ def test_record_slug_survives_concurrent_insert_integrity_error() -> None:
         ).count()
         == 1
     )
+
+
+@pytest.mark.django_db
+def test_same_slug_in_two_languages_opens_the_right_game_on_all_three_routes() -> None:
+    from apps.catalog.models import GameVersion
+
+    alpha = _game(technical_id="alpha", slug="alpha")
+    beta = _game(technical_id="beta", slug="beta")
+    _translation(alpha, "de", "shared")
+    _translation(alpha, "en", "alpha-en")
+    _translation(beta, "en", "shared")
+    for game in (alpha, beta):
+        game.current_version = GameVersion.objects.create(
+            game=game,
+            semver="1.0.0",
+            package_hash="a" * 64,
+            runtime_hash="b" * 64,
+            sdk_version="1.1.0",
+            size_bytes=1,
+            manifest={},
+            supported_languages=["en"],
+        )
+        game.save(update_fields=["current_version"])
+    client = Client()
+    for suffix in ("", "play/", "leaderboard/"):
+        for code, game in [("en", beta), ("de", alpha), ("fr", beta)]:
+            response = client.get(f"/{code}/games/shared/{suffix}")
+            assert response.status_code == 200
+            assert response.context_data["game"] == game
+            links = response.context_data["language_paths"]
+            for target in ("de", "en", "fr"):
+                assert client.get(links[target]).context_data["game"] == game
+                assert links[target].endswith(f"/{suffix}")
+
+
+@pytest.mark.django_db
+def test_portal_slug_outranks_another_games_translation_in_links_and_redirects() -> None:
+    alias = _game(technical_id="alias", slug="alias")
+    translation = _translation(alias, "en", "previous")
+    owner = _game(technical_id="owner", slug="owner")
+    translation.slug = owner.slug
+    translation.save(update_fields=["slug"])
+    client = Client()
+    assert client.get("/en/games/owner/").context_data["game"] == owner
+    assert client.get("/en/games/previous/")["Location"] == "/en/games/alias/"
+    detail = client.get("/en/games/alias/")
+    assert detail.context_data["seo"].canonical_url.endswith("/en/games/alias/")
+    assert b"/en/games/alias/" in client.get("/en/sitemap.xml").content
+
+
+@pytest.mark.django_db
+def test_alias_lookup_is_batched_and_only_shadows_the_fallback(django_assert_num_queries) -> None:
+    from apps.catalog.services.catalog import published_games
+    from apps.catalog.services.slugs import public_game_slugs
+
+    original = _game(technical_id="original", slug="original")
+    _translation(original, "en", "cards")
+    _translation(original, "de", "karten")
+    fallback = _game(technical_id="fallback", slug="fallback")
+    _translation(fallback, "en", "karten")
+    games = list(published_games())
+    with django_assert_num_queries(2):
+        paths = public_game_slugs(games, ["en", "de", "fr"])
+    assert paths[original.pk] == {"en": "cards", "de": "karten", "fr": "cards"}
+    assert paths[fallback.pk] == {"en": "karten", "de": "fallback", "fr": "karten"}
+    for game in games:
+        for code, slug in paths[game.pk].items():
+            response = Client().get(f"/{code}/games/{slug}/")
+            assert response.context_data["game"] == game
+
+
+@pytest.mark.django_db
+def test_old_language_switch_bookmarks_require_an_unambiguous_game() -> None:
+    first = _game(technical_id="first", slug="first")
+    _translation(first, "de", "stern")
+    _translation(first, "nl", "stern")
+    client = Client()
+    address = "/fr/games/stern/"
+    page = client.get(address + "?page=2")
+    assert page.context_data["game"] == first
+    assert page.context_data["language_paths"]["nl"] == "/nl/games/first/?page=2"
+    second = _game(technical_id="second", slug="second")
+    _translation(second, "es", "stern")
+    assert client.get(address).status_code == 404
+    assert client.get("/es/games/stern/").context_data["game"] == second

@@ -8,11 +8,12 @@ the canonical current-language detail URL.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError
-from django.db.models import Q
+from django.db.models import Case, Q, QuerySet, Value, When
 
 from apps.catalog.constants import FALLBACK_LANGUAGE_CODE
 from apps.catalog.models import Game, GameSlugHistory, GameTranslation
@@ -73,24 +74,82 @@ def resolve_old_slug(slug: str, language_code: str) -> Game | None:
     )
 
 
-def canonical_game_path(game: Game, language_code: str) -> str:
-    """Current canonical detail URL for ``game`` in ``language_code``.
+def resolve_game_slug(games: QuerySet[Game], slug: str, language_code: str) -> Game | None:
+    """A global portal address wins over localized aliases in the same path."""
+    neutral = Q(slug=slug)
+    local = Q(translations__slug=slug, translations__language__code=language_code)
+    english = Q(translations__slug=slug, translations__language__code=FALLBACK_LANGUAGE_CODE)
+    priority = Case(When(neutral, then=Value(0)), When(local, then=Value(1)), default=Value(2))
+    match = games.filter(neutral | local | english).order_by(priority).first()
+    if match is not None:
+        return match
+    # Older language switchers kept the original alias under a new prefix.
+    # Preserve such bookmarks only if the alias identifies one published game.
+    legacy = list(games.filter(translations__slug=slug).order_by("pk").distinct()[:2])
+    return legacy[0] if len(legacy) == 1 else None
 
-    Mirrors the catalog SEO canonical rule: the localized slug when it exists,
-    then the English slug, then the language-neutral ``Game.slug``.
+
+def public_game_slugs(
+    games: Iterable[Game], language_codes: Iterable[str]
+) -> dict[UUID, dict[str, str]]:
+    """Build routable SEO links in bulk, including English fallback aliases.
+
+    A translation is unique only within its language. A custom alias can be
+    shadowed by a global slug, and a fallback can also be shadowed by a local
+    alias. Only those two cases require a lookup outside the prefetched games.
     """
-    code = str(language_code).lower()
-    slugs = {
-        str(translation.language.code).lower(): translation.slug
-        for translation in game.translations.all()
+    codes = set(language_codes)
+    result: dict[UUID, dict[str, str]] = {}
+    aliases: dict[tuple[UUID, str], str] = {}
+    fallback_codes: set[str] = set()
+    for game in games:
+        localized = {item.language.code.lower(): item.slug for item in game.translations.all()}
+        choices: dict[str, str] = {}
+        result[game.pk] = choices
+        for code in codes:
+            slug = localized.get(code) or localized.get(FALLBACK_LANGUAGE_CODE) or game.slug
+            choices[code] = slug
+            if slug.lower() != game.slug.lower():
+                aliases[game.pk, code] = game.slug
+                if not localized.get(code):
+                    fallback_codes.add(code)
+    if not aliases:
+        return result
+
+    candidates = {result[pk][code] for pk, code in aliases}
+    reserved = {
+        slug.lower()
+        for slug in Game.objects.filter(
+            status=Game.STATUS_PUBLISHED, slug__in=candidates
+        ).values_list("slug", flat=True)
     }
-    slug = slugs.get(code) or slugs.get(FALLBACK_LANGUAGE_CODE) or game.slug
+    overrides = {
+        (code.lower(), slug.lower()): owner
+        for code, slug, owner in GameTranslation.objects.filter(
+            game__status=Game.STATUS_PUBLISHED,
+            language__code__in=fallback_codes,
+            slug__in=candidates,
+        ).values_list("language__code", "slug", "game_id")
+    }
+    for (pk, code), neutral in aliases.items():
+        key = result[pk][code].lower()
+        if key in reserved or overrides.get((code, key), pk) != pk:
+            result[pk][code] = neutral
+    return result
+
+
+def canonical_game_path(game: Game, language_code: str) -> str:
+    """Current canonical detail URL for a rename redirect."""
+    code = str(language_code).lower()
+    slug = public_game_slugs([game], [code])[game.pk][code]
     return f"/{code}/games/{slug}/"
 
 
 __all__ = [
     "canonical_game_path",
+    "public_game_slugs",
     "record_game_slug",
     "record_translation_slug",
+    "resolve_game_slug",
     "resolve_old_slug",
 ]

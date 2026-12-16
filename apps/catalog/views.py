@@ -19,7 +19,7 @@ from django.utils.translation import get_language
 from django.views.decorators.vary import vary_on_headers
 
 from apps.catalog.constants import FALLBACK_LANGUAGE_CODE
-from apps.catalog.models import GameAsset, Genre, GenreTranslation
+from apps.catalog.models import Game, GameAsset, Genre, GenreTranslation
 from apps.catalog.services.catalog import (
     SEARCH_MIN_QUERY_LENGTH,
     card_items,
@@ -46,7 +46,7 @@ from apps.catalog.services.pagination import (
 )
 from apps.catalog.services.popularity import popularity
 from apps.catalog.services.seo import catalog_seo, game_seo, genre_seo, home_seo
-from apps.catalog.services.slugs import canonical_game_path, resolve_old_slug
+from apps.catalog.services.slugs import canonical_game_path, resolve_game_slug, resolve_old_slug
 from apps.i18n.middleware import request_languages
 from apps.i18n.services.language_registry import (
     get_active_language_codes_safely,
@@ -237,20 +237,28 @@ def game_list(request: HttpRequest) -> TemplateResponse:
     return TemplateResponse(request, "catalog/game_list.html", context)
 
 
+def _game_language_paths(request: HttpRequest, game: Game, suffix: str = "") -> dict[str, str]:
+    # The incoming alias may refer to a different game in another language.
+    query = request.META.get("QUERY_STRING", "")
+    tail = f"?{query}" if query else ""
+    return {
+        code: f"/{code}/games/{game.slug}/{suffix}{tail}"
+        for code in get_active_language_codes_safely()
+    }
+
+
 def game_detail(
     request: HttpRequest, slug: str
 ) -> TemplateResponse | HttpResponsePermanentRedirect:
     language = _language(request)
-    game = (
-        published_games()
-        .prefetch_related(
+    game = resolve_game_slug(
+        published_games().prefetch_related(
             "primary_genre__translations__language",
             "additional_genres__translations__language",
             "tags__translations__language",
-        )
-        .filter(Q(slug=slug) | Q(translations__slug=slug))
-        .distinct()
-        .first()
+        ),
+        slug,
+        language,
     )
     if game is None:
         # A slug recorded before a rename: permanent redirect to the current
@@ -284,6 +292,7 @@ def game_detail(
             "title": seo.title,
             "game": game,
             "translation": translation,
+            "language_paths": _game_language_paths(request, game),
             "cover": cover,
             "cover_alt": _asset_alt(cover, language) or fallback_alt,
             "screenshots": [
@@ -317,13 +326,7 @@ def _runtime_origin(host_label: str) -> str:
 
 def game_play(request: HttpRequest, slug: str) -> TemplateResponse:
     """Render the player shell; session creation is a separate POST API call."""
-    game = (
-        published_games()
-        .select_related("current_version")
-        .filter(Q(slug=slug) | Q(translations__slug=slug))
-        .distinct()
-        .first()
-    )
+    game = resolve_game_slug(published_games(), slug, _language(request))
     if game is None or game.current_version is None:
         raise Http404("game is not available")
     version = game.current_version
@@ -338,6 +341,7 @@ def game_play(request: HttpRequest, slug: str) -> TemplateResponse:
         {
             "title": translation.name if translation else game.technical_id,
             "game": game,
+            "language_paths": _game_language_paths(request, game, "play/"),
             "game_id": game.technical_id,
             "csrf_token": get_token(request),
             "runtime_url": runtime_url,
@@ -366,7 +370,7 @@ def game_play(request: HttpRequest, slug: str) -> TemplateResponse:
 
 
 def game_leaderboard(request: HttpRequest, slug: str) -> TemplateResponse:
-    game = published_games().filter(Q(slug=slug) | Q(translations__slug=slug)).distinct().first()
+    game = resolve_game_slug(published_games(), slug, _language(request))
     if game is None or not game.leaderboard_enabled:
         raise Http404("leaderboard is not available")
     translation = localized_translation(game, _language(request))
@@ -390,6 +394,7 @@ def game_leaderboard(request: HttpRequest, slug: str) -> TemplateResponse:
             "title": translation.name if translation else game.technical_id,
             "game": game,
             "translation": translation,
+            "language_paths": _game_language_paths(request, game, "leaderboard/"),
             "entries": entries,
             "page_obj": page_obj,
             "page_entries": page_entries,

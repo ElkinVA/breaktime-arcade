@@ -15,6 +15,7 @@ from django.db.models import Q
 from django.http import Http404, HttpRequest, HttpResponse
 
 from apps.catalog.models import Game, Genre
+from apps.catalog.services.slugs import public_game_slugs
 from apps.content.models import ContentPage
 from apps.content.services.legal import approved_translation
 from apps.core.legal import LEGAL_DOCUMENTS, is_document_draft, ready_language_codes, uses_legal_crm
@@ -37,15 +38,6 @@ def _absolute(path: str) -> str:
 def _ready_language_codes() -> list[str]:
     """Canonical/sitemap locales are the approved ready set, not every active one."""
     return get_ready_language_codes()
-
-
-def _game_location(game: Game, language_code: str) -> str:
-    slugs = {
-        translation.language.code.lower(): translation.slug
-        for translation in game.translations.all()
-    }
-    slug = slugs.get(language_code) or slugs.get(FALLBACK_LANGUAGE_CODE) or game.slug
-    return _absolute(f"/{language_code}/games/{slug}/")
 
 
 def _genre_location(genre: Genre, language_code: str) -> str:
@@ -85,7 +77,10 @@ def sitemap_language(request: HttpRequest) -> HttpResponse:
         .prefetch_related("translations__language")
         .order_by("id")
     )
-    locations.extend(_game_location(game, language_code) for game in games)
+    slugs = public_game_slugs(games, [language_code])
+    locations.extend(
+        _absolute(f"/{language_code}/games/{slugs[game.pk][language_code]}/") for game in games
+    )
 
     genres = (
         Genre.objects.filter(

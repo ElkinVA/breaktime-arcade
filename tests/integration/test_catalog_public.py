@@ -351,3 +351,32 @@ def test_game_detail_renders_cover_and_localized_screenshot_alts() -> None:
     assert "Neon cover" in content
     assert "visual-screen.webp" in content
     assert "Neon screenshot" in content
+
+
+@pytest.mark.django_db
+def test_detail_shows_keyboard_and_touch_controls_with_or_without_instructions() -> None:
+    game = _game(technical_id="keys", slug="keys", genre=_genre("skill", "Skill", "skill"))
+    game.translations.filter(language__code="en").update(
+        instructions="Collect the stars.", controls="Move with <Left> & <Right>.\nSwipe to turn."
+    )
+    game.translations.filter(language__code="de").update(controls="Zum Lenken wischen.")
+    client = Client()
+    for code in ("en", "fr"):
+        body = client.get(f"/{code}/games/keys/").content.decode()
+        assert "Collect the stars." in body
+        assert "Move with &lt;Left&gt; &amp; &lt;Right&gt;." in body
+        assert "Swipe to turn." in body
+        assert "Zum Lenken wischen." not in body
+    german = client.get("/de/games/keys/").content.decode()
+    assert "Zum Lenken wischen." in german
+    assert "Swipe to turn." not in german
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("controls", ["", "  ", "  Tap the screen.  "])
+def test_detail_omits_blank_or_duplicate_controls(controls: str) -> None:
+    game = _game(technical_id="tap", slug="tap", genre=_genre("puzzle", "Puzzle", "puzzle"))
+    game.translations.update(instructions="Tap the screen.", controls=controls)
+    body = Client().get("/en/games/tap/").content.decode()
+    assert body.count("Tap the screen.") == 1
+    assert 'data-testid="game-controls"' not in body

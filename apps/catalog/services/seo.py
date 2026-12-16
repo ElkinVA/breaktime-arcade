@@ -19,6 +19,7 @@ from django.conf import settings
 
 from apps.catalog.constants import FALLBACK_LANGUAGE_CODE
 from apps.catalog.models import Game, GameTranslation, Genre, GenreTranslation
+from apps.catalog.services.slugs import public_game_slugs
 from apps.i18n.models import Language
 from apps.i18n.services import translate
 from apps.i18n.services.dictionary import RequestDictionaries
@@ -105,13 +106,6 @@ def _ui_strings(
         return translate(namespace, key, language, fallback=fallback, dictionaries=dictionaries)
 
     return lookup
-
-
-def _translation_slugs(game: Game) -> dict[str, str]:
-    return {
-        str(translation.language.code).lower(): translation.slug
-        for translation in game.translations.all()
-    }
 
 
 def _slug_for(slugs: dict[str, str], language_code: str, fallback_slug: str) -> str:
@@ -355,14 +349,14 @@ def game_seo(
     if not codes:
         codes = (FALLBACK_LANGUAGE_CODE,)
 
-    slugs = _translation_slugs(game)
+    canonical_language = str(canonical_language_code or language_code).lower()
+    slugs = public_game_slugs([game], (*codes, canonical_language))[game.pk]
 
     def path_for(code: str) -> str:
-        slug = _slug_for(slugs, code, game.slug)
+        slug = slugs[code]
         return f"/{code}/games/{slug}/"
 
-    canonical_language = str(canonical_language_code or language_code).lower()
-    current_slug = _slug_for(slugs, canonical_language, game.slug)
+    current_slug = slugs[canonical_language]
     canonical_url = _absolute(f"/{canonical_language}/games/{current_slug}/")
     title = _game_title(translation, game)
     description = _game_description(translation)
@@ -443,12 +437,12 @@ def catalog_seo(
     ]
     if cards is not None:
         items: list[dict[str, Any]] = []
+        cards = list(cards)
+        slugs = public_game_slugs((card["game"] for card in cards), [language_code])
         for position, card in enumerate(cards, start=1):
             game = card["game"]
             translation = card.get("translation")
-            card_slug = (
-                translation.slug if translation is not None and translation.slug else game.slug
-            )
+            card_slug = slugs[game.pk][language_code]
             card_name = (
                 translation.name.strip()
                 if translation is not None and translation.name.strip()

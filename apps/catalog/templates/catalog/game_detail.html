@@ -51,10 +51,17 @@
     {% if translation %}
         <p class="text-muted mb-6">{{ translation.short_description }}</p>
         <div class="prose prose-invert max-w-none mb-6">{{ translation.description|linebreaks }}</div>
-        {% if translation.instructions %}
-            <h2 class="text-xl font-semibold mb-2">{% ba_t "catalog.instructions" %}</h2>
-            <div class="text-muted mb-6">{{ translation.instructions|linebreaks }}</div>
-        {% endif %}
+        {% with instructions=translation.instructions.strip controls=translation.controls.strip %}
+            {% if instructions or controls %}
+                <h2 class="text-xl font-semibold mb-2">{% ba_t "catalog.instructions" %}</h2>
+                <div class="text-muted mb-6 space-y-3" lang="{{ translation.language.code }}">
+                    {% if instructions %}{{ instructions|linebreaks }}{% endif %}
+                    {% if controls and controls != instructions %}
+                        <div data-testid="game-controls">{{ controls|linebreaks }}</div>
+                    {% endif %}
+                </div>
+            {% endif %}
+        {% endwith %}
     {% endif %}
     <dl class="grid grid-cols-2 gap-3 text-sm mb-8">
         <div><dt class="text-muted">{% ba_t "catalog.estimated_time" %}</dt><dd>{% ba_t "catalog.estimated_minutes" count=game.estimated_play_minutes %}</dd></div>
