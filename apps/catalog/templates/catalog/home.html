@@ -23,7 +23,7 @@
                 {% for genre in genres %}
                     <li>
                         <a class="inline-flex min-h-11 items-center rounded-full border border-text/15 px-4 py-2 text-sm hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                           href="{% url 'catalog:genre_detail' slug=genre.slug %}"
+                           href="{% include "catalog/partials/genre_url.html" with genre=genre only %}"
                            data-testid="home-genre-link">{{ genre.name }}</a>
                     </li>
                 {% endfor %}

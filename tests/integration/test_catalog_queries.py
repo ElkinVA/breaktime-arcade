@@ -27,7 +27,7 @@ def test_filter_lists_reuse_the_rows_that_determine_fallback(code, django_assert
     _genre("puzzle", "Puzzle", "puzzle")
     _tag("retro", "Retro")
     expected = "en" if code == "missing" else code
-    with django_assert_num_queries(4 if code == "missing" else 2):
+    with django_assert_num_queries(2):
         assert genre_options(code)[0]["name"] == f"Puzzle-{expected}"
         assert tag_options(code)[0]["name"] == f"Retro-{expected}"
 
@@ -93,3 +93,51 @@ def test_catalog_varies_full_page_and_card_fragment(client, fragment):
     assert (b'id="catalog-genre"' in response.content) != fragment
     vary = {header.strip().lower() for header in response.headers["Vary"].split(",")}
     assert "hx-request" in vary
+
+
+@pytest.mark.django_db
+def test_partial_localization_keeps_selectable_terms(client, django_assert_num_queries):
+    _genre("puzzle", "Puzzle", "puzzle")
+    _tag("retro", "Retro")
+    genre = _genre("arcade", "Arcade", "arcade")
+    tag = _tag("friends", "Friends")
+    genre.translations.filter(language__code="de").delete()
+    tag.translations.filter(language__code="de").delete()
+    _tag("skill", "Skill").translations.filter(language__code="de").update(name="   ")
+    _tag("internal", "Hidden").translations.all().delete()
+    game = _game(technical_id="party_game", genre=genre)
+    game.tags.add(tag)
+    with django_assert_num_queries(2):
+        tags = tag_options("de")
+        genres = genre_options("de")
+    assert [item["name"] for item in tags] == ["Friends-en", "Retro-de", "Skill-en"]
+    assert [item["name"] for item in genres] == ["Arcade-en", "Puzzle-de"]
+    response = client.get("/de/games/?genre=arcade&tag=friends")
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert 'value="arcade" selected>Arcade-en' in html
+    assert 'value="friends"' in html and "Friends-en" in html
+    assert 'data-technical-id="party_game"' in html
+    assert "Hidden-" not in html
+
+
+@pytest.mark.django_db
+def test_english_fallback_does_not_link_to_a_different_genre(client):
+    local = _genre("puzzle", "Puzzle", "puzzle")
+    fallback = _genre("arcade", "Arcade", "arcade")
+    fallback.translations.filter(language__code="de").delete()
+    local.translations.filter(language__code="de").update(slug="arcade-en")
+    html = client.get("/de/").content.decode()
+    assert 'href="/de/games/?genre=arcade"' in html
+    assert html.count('href="/de/genres/arcade-en/"') == 1
+
+    primary = _game(technical_id="fallback_primary", genre=fallback)
+    additional = _game(technical_id="fallback_extra", genre=local)
+    additional.additional_genres.add(fallback)
+    for game in (primary, additional):
+        page = client.get(f"/de/games/{game.slug}/")
+        assert page.status_code == 200
+        assert 'href="/de/games/?genre=arcade">Arcade-en</a>' in page.content.decode()
+    filtered = client.get("/de/games/?genre=arcade").content.decode()
+    for game in (primary, additional):
+        assert f'data-technical-id="{game.technical_id}"' in filtered

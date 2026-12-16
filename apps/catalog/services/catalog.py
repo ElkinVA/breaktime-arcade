@@ -399,9 +399,7 @@ def _localized_term(
 ) -> tuple[str, str]:
     """Localized name/slug for one genre or tag.
 
-    Mirrors the English-fallback pattern of ``genre_options``/``tag_options``
-    (requested language first, then ``en``) but per term, so a missing
-    translation never hides a term that exists in another language.
+    Prefer the requested language, then English, independently for each term.
     """
     rows = list(translations)
     chosen: GenreTranslation | TagTranslation | None = None
@@ -440,29 +438,69 @@ def _localized_tags(tags: Iterable[Tag], language_code: str) -> list[dict[str, s
     return items
 
 
+def _avoid_shadowed_slugs(options: Iterable[dict[str, str]], local_slugs: dict[str, str]) -> None:
+    # Slugs are unique per language. If a local route shadows another
+    # genre's English slug, the template links by stable filter code.
+    for option in options:
+        local_code = local_slugs.get(option["slug"].casefold())
+        if local_code is not None and local_code != option["code"]:
+            option["slug"] = ""
+
+
 def game_taxonomy(game: Game, language_code: str) -> dict[str, Any]:
     """Localized primary/additional genres and tags for the game detail page."""
+    extra = list(game.additional_genres.all())
     primary = _localized_genres([game.primary_genre], language_code)
+    additional = _localized_genres(extra, language_code)
+    if language_code != "en":
+        # The detail view prefetches translations. Only fallback links can
+        # collide, and all their potential conflicts fit in one lookup.
+        local = {
+            str(genre.code)
+            for genre in [game.primary_genre, *extra]
+            for t in genre.translations.all()
+            if t.language.code == language_code and t.name.strip()
+        }
+        options = primary + additional
+        fallback = [item["slug"] for item in options if item["code"] not in local]
+        if fallback:
+            routes = GenreTranslation.objects.filter(
+                language__code=language_code, slug__in=fallback
+            ).values_list("slug", "genre__code")
+            _avoid_shadowed_slugs(options, {slug.casefold(): code for slug, code in routes})
     return {
         "primary_genre": primary[0] if primary else None,
-        "additional_genres": _localized_genres(game.additional_genres.all(), language_code),
+        "additional_genres": additional,
         "tags": _localized_tags(game.tags.all(), language_code),
     }
 
 
 def tag_options(language_code: str) -> list[dict[str, str]]:
-    options = TagTranslation.objects.order_by("tag__code").values_list("tag__code", "name")
-    rows = list(options.filter(language__code=language_code))
-    if not rows and language_code != "en":
-        rows = list(options.filter(language__code="en"))
-    return [{"code": code, "name": name} for code, name in rows]
+    rows = (
+        TagTranslation.objects.filter(language__code__in=[language_code, "en"])
+        .order_by("tag__code")
+        .values_list("tag__code", "language__code", "name")
+    )
+    names: dict[str, str] = {}
+    for code, language, name in rows:
+        if name.strip() and (code not in names or language == language_code):
+            names[code] = name.strip()
+    return [{"code": code, "name": name} for code, name in names.items()]
 
 
 def genre_options(language_code: str) -> list[dict[str, str]]:
-    options = GenreTranslation.objects.order_by("genre__sort_order", "genre__code").values_list(
-        "genre__code", "name", "slug"
+    rows = (
+        GenreTranslation.objects.filter(language__code__in=[language_code, "en"])
+        .order_by("genre__sort_order", "genre__code")
+        .values_list("genre__code", "language__code", "name", "slug")
     )
-    rows = list(options.filter(language__code=language_code))
-    if not rows and language_code != "en":
-        rows = list(options.filter(language__code="en"))
-    return [{"code": code, "name": name, "slug": slug} for code, name, slug in rows]
+    options: dict[str, dict[str, str]] = {}
+    local_slugs: dict[str, str] = {}
+    for code, language, name, slug in rows:
+        if language == language_code:
+            local_slugs[slug.casefold()] = code
+        if name.strip() and (code not in options or language == language_code):
+            options[code] = {"code": code, "name": name.strip(), "slug": slug}
+
+    _avoid_shadowed_slugs(options.values(), local_slugs)
+    return list(options.values())

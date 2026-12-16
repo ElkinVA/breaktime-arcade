@@ -1,0 +1,1 @@
+{% if genre.slug %}{% url 'catalog:genre_detail' slug=genre.slug %}{% else %}{% url 'catalog:game_list' %}?genre={{ genre.code|urlencode }}{% endif %}
