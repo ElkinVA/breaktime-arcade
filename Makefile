@@ -107,12 +107,12 @@ snake-seed:
 > $(PY) manage.py seed_dev_game /tmp/neon_snake.zip --genre arcade --genre-name-en Arcade --genre-name-ru Аркады
 
 undercover-seed:
-> $(COMPOSE) exec -T web sh -c 'python games-src/whos_undercover/pack.py --output /tmp/whos_undercover-1.0.2.zip'
-> $(PY) manage.py seed_dev_game /tmp/whos_undercover-1.0.2.zip --genre casual --genre-name-en Casual --genre-name-ru Казуальные
+> $(PY) games-src/whos_undercover/pack.py --output /tmp/whos_undercover.zip
+> $(PY) manage.py seed_dev_game /tmp/whos_undercover.zip --genre casual --genre-name-en Casual --genre-name-ru Казуальные
 
 undercover-live-seed:
-> $(COMPOSE) exec -T web sh -c 'python games-src/whos_undercover_live/pack.py --output /tmp/whos_undercover_live-1.0.4.zip'
-> $(PY) manage.py seed_dev_game /tmp/whos_undercover_live-1.0.4.zip --genre casual --genre-name-en Casual --genre-name-ru Казуальные
+> $(PY) games-src/whos_undercover_live/pack.py --output /tmp/whos_undercover_live.zip
+> $(PY) manage.py seed_dev_game /tmp/whos_undercover_live.zip --genre casual --genre-name-en Casual --genre-name-ru Казуальные
 
 coverage:
 > $(PYU) -m pytest --cov=apps --cov-report=term-missing
