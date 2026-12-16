@@ -215,11 +215,16 @@ def test_worker_healthcheck_allows_celery_control_latency(service: str) -> None:
     """
     healthcheck = _load("compose.yml")["services"][service]["healthcheck"]
 
-    command = healthcheck["test"][1]
-    assert "celery -A config inspect ping" in command
-    assert "-t 10" in command
-    if service == "zip-worker":
-        assert "-d zip@$$HOSTNAME" in command
+    prefix = "zip" if service == "zip-worker" else "celery"
+    assert healthcheck["test"][0] == "CMD-SHELL"
+    command = " ".join(healthcheck["test"][1].split())
+    assert command == (
+        "if test -f /app/config/worker_ping.py; then "
+        f"exec timeout -k 2 20 python -I /app/config/worker_ping.py {prefix}; fi; "
+        f"timeout -k 2 20 celery -A config inspect ping -d {prefix}@$$HOSTNAME -t 10 | grep -q pong"
+    )
+    assert healthcheck["interval"] == "30s"
+    assert healthcheck["retries"] == 3
     assert healthcheck["timeout"] == "25s"
 
 

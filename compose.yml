@@ -116,11 +116,15 @@ services:
       redis-broker: { condition: service_healthy }
       web: { condition: service_healthy }
     healthcheck:
-      # `celery inspect ping` can take close to 10 s in the dev-lite solo
-      # worker under load; a 5 s deadline produced false unhealthy states.
-      # Keep the per-container destination check, but allow a realistic
-      # control-queue round trip.
-      test: ["CMD-SHELL", "timeout -k 2 20 celery -A config inspect ping -d celery@$$HOSTNAME -t 10 | grep -q pong"]
+      # Older rollback images only have the CLI. Never retry a failed
+      # targeted probe with the CLI, which would mask a health failure.
+      test:
+        - CMD-SHELL
+        - >-
+          if test -f /app/config/worker_ping.py; then
+          exec timeout -k 2 20 python -I /app/config/worker_ping.py celery;
+          fi;
+          timeout -k 2 20 celery -A config inspect ping -d celery@$$HOSTNAME -t 10 | grep -q pong
       interval: 30s
       timeout: 25s
       retries: 3
@@ -189,7 +193,13 @@ services:
     mem_limit: 512m
     stop_grace_period: 30s
     healthcheck:
-      test: ["CMD-SHELL", "timeout -k 2 20 celery -A config inspect ping -d zip@$$HOSTNAME -t 10 | grep -q pong"]
+      test:
+        - CMD-SHELL
+        - >-
+          if test -f /app/config/worker_ping.py; then
+          exec timeout -k 2 20 python -I /app/config/worker_ping.py zip;
+          fi;
+          timeout -k 2 20 celery -A config inspect ping -d zip@$$HOSTNAME -t 10 | grep -q pong
       interval: 30s
       timeout: 25s
       retries: 3
