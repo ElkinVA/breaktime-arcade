@@ -2,8 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [main, integration/BA-LAUNCH-INTEGRATION-BASELINE-001, feat/BA-LAUNCH-LEGAL-CRM-001, feat/BA-GAME-SCHEDULE-001, feat/BA-LAUNCH-MONITORING-001, feat/BA-LAUNCH-DOMAINS-001, integration/BA-LAUNCH-ACCOUNTS-001, feat/BA-LAUNCH-MOBILE-001, feat/BA-LAUNCH-PLAY-001, feat/BA-LAUNCH-PLAYER-001, feat/BA-BACKUP-PREFLIGHT-001, feat/BA-LIVE-RECOVERY-001, feat/BA-GUEST-JOURNEY-001, feat/BA-PLAYER-RECORDS-001, feat/BA-LIVE-REJOIN-002, feat/BA-CATALOG-RECOVERY-001, feat/BA-PLAYER-RETURN-001, feat/BA-OWNER-SCHEDULE-002, feat/BA-PROFILE-PREFERENCES-001, feat/BA-RELEASE-PREFLIGHT-002, feat/BA-LEGAL-READINESS-002, fix/BA-DELIVERY-RECOVERY-001, fix/BA-ACCESSIBILITY-002, fix/BA-PLAYER-STORAGE-EXIT-001, fix/BA-CONTENT-FALLBACK-001, fix/BA-GAME-REPLAY-001, perf/BA-I18N-RENDER-001, fix/BA-LIVE-TURN-001, fix/BA-STARTUP-VERSION-001, fix/BA-GAME-HOSTS-001, perf/BA-RESULT-RANK-001, fix/BA-SESSION-EPOCH-001, fix/BA-PLAYER-HISTORY-001, perf/BA-RESULT-WRITE-002, perf/BA-WSGI-START-001, fix/BA-HIDDEN-RANK-001, perf/BA-CATALOG-QUERIES-001, feat/BA-TRANSLATION-DRAFTS-001, feat/BA-PORTAL-IDENTITY-001, perf/BA-RESULT-CONCURRENCY-003, fix/BA-RESULT-EXPIRY-001, perf/BA-CATALOG-FRAGMENTS-001, fix/BA-PRIVATE-BROWSER-GATE-001, feat/BA-ACCOUNT-LOCALES-001, feat/BA-GAME-LANGUAGE-001, feat/BA-STAFF-LOCALES-001, perf/BA-EXTERNAL-S4-001, perf/BA-EXTERNAL-CATALOG-001, perf/BA-SESSION-QUERIES-001, perf/BA-LOAD-CONNECTIONS-001, fix/BA-SMTP-PREFLIGHT-001, fix/BA-HEALTH-STATUS-001, perf/BA-PYTHON-STARTUP-001, fix/BA-READINESS-DB-001, fix/BA-LOCALE-COVERAGE-001, test/BA-OFFSITE-RESTORE-001, fix/BA-CLI-POOL-001, fix/BA-BACKUP-CACHE-001, fix/BA-BACKUP-ALERT-001, fix/BA-METRICS-GAPS-001, fix/BA-DR-SCHEDULE-001, fix/BA-RESTORE-ALERT-001, fix/BA-SENTRY-PRIVACY-001, fix/BA-ROLLBACK-RUNTIME-001, fix/BA-UPSTREAM-IDLE-001, feat/BA-ASSET-SNAPSHOT-001, feat/BA-ASSET-TRANSFER-001, test/BA-POOL-MEASUREMENTS-001, fix/BA-ROOM-LOAD-POOL-001, test/BA-RESULT-INTEGRITY-001, feat/BA-MAIL-PREFLIGHT-001, fix/BA-DICTIONARY-PUBLISH-001, perf/BA-CATALOG-STARTUP-001, test/BA-PROXY-TIMING-001, test/BA-LOAD-BACKLOG-001, fix/BA-PLAYER-TRUNCATED-001, fix/BA-CATALOG-DEBOUNCE-001, fix/BA-RESULT-REPLAY-001, fix/BA-STORAGE-ROUND-001, fix/BA-STORAGE-RESULT-001, test/BA-LOAD-GZIP-001, feat/BA-RECEIPT-RECOVERY-001, fix/BA-LIVE-SCREENSHOTS-001, fix/BA-CATALOG-TERM-FALLBACK-001, test/BA-LOAD-CATALOG-TERMS-001, fix/BA-LIVE-COVER-001, fix/BA-GAME-CONTROLS-001, fix/BA-UNDERCOVER-RULES-001, fix/BA-SNAKE-GUIDE-001, test/BA-S4-SECONDS-001, feat/BA-CATALOG-GALLERY-001, fix/BA-DICTIONARY-MIGRATIONS-001, test/BA-LOAD-S4-WSGI-001, test/BA-S4-WORKER-WAIT-001, perf/BA-CATALOG-CARD-FIELDS-001, test/BA-S4-WORKER-DISTRIBUTION-001, fix/BA-PLAYER-HISTORY-CLOSE-001, test/BA-S4-CPU-SAMPLES-001, fix/BA-PLAYER-ACTIVATION-LOSS-001]
+    branches: [main, ci/BA-ACTIONS-NODE24-001, integration/BA-LAUNCH-INTEGRATION-BASELINE-001, feat/BA-LAUNCH-LEGAL-CRM-001, feat/BA-GAME-SCHEDULE-001, feat/BA-LAUNCH-MONITORING-001, feat/BA-LAUNCH-DOMAINS-001, integration/BA-LAUNCH-ACCOUNTS-001, feat/BA-LAUNCH-MOBILE-001, feat/BA-LAUNCH-PLAY-001, feat/BA-LAUNCH-PLAYER-001, feat/BA-BACKUP-PREFLIGHT-001, feat/BA-LIVE-RECOVERY-001, feat/BA-GUEST-JOURNEY-001, feat/BA-PLAYER-RECORDS-001, feat/BA-LIVE-REJOIN-002, feat/BA-CATALOG-RECOVERY-001, feat/BA-PLAYER-RETURN-001, feat/BA-OWNER-SCHEDULE-002, feat/BA-PROFILE-PREFERENCES-001, feat/BA-RELEASE-PREFLIGHT-002, feat/BA-LEGAL-READINESS-002, fix/BA-DELIVERY-RECOVERY-001, fix/BA-ACCESSIBILITY-002, fix/BA-PLAYER-STORAGE-EXIT-001, fix/BA-CONTENT-FALLBACK-001, fix/BA-GAME-REPLAY-001, perf/BA-I18N-RENDER-001, fix/BA-LIVE-TURN-001, fix/BA-STARTUP-VERSION-001, fix/BA-GAME-HOSTS-001, perf/BA-RESULT-RANK-001, fix/BA-SESSION-EPOCH-001, fix/BA-PLAYER-HISTORY-001, perf/BA-RESULT-WRITE-002, perf/BA-WSGI-START-001, fix/BA-HIDDEN-RANK-001, perf/BA-CATALOG-QUERIES-001, feat/BA-TRANSLATION-DRAFTS-001, feat/BA-PORTAL-IDENTITY-001, perf/BA-RESULT-CONCURRENCY-003, fix/BA-RESULT-EXPIRY-001, perf/BA-CATALOG-FRAGMENTS-001, fix/BA-PRIVATE-BROWSER-GATE-001, feat/BA-ACCOUNT-LOCALES-001, feat/BA-GAME-LANGUAGE-001, feat/BA-STAFF-LOCALES-001, perf/BA-EXTERNAL-S4-001, perf/BA-EXTERNAL-CATALOG-001, perf/BA-SESSION-QUERIES-001, perf/BA-LOAD-CONNECTIONS-001, fix/BA-SMTP-PREFLIGHT-001, fix/BA-HEALTH-STATUS-001, perf/BA-PYTHON-STARTUP-001, fix/BA-READINESS-DB-001, fix/BA-LOCALE-COVERAGE-001, test/BA-OFFSITE-RESTORE-001, fix/BA-CLI-POOL-001, fix/BA-BACKUP-CACHE-001, fix/BA-BACKUP-ALERT-001, fix/BA-METRICS-GAPS-001, fix/BA-DR-SCHEDULE-001, fix/BA-RESTORE-ALERT-001, fix/BA-SENTRY-PRIVACY-001, fix/BA-ROLLBACK-RUNTIME-001, fix/BA-UPSTREAM-IDLE-001, feat/BA-ASSET-SNAPSHOT-001, feat/BA-ASSET-TRANSFER-001, test/BA-POOL-MEASUREMENTS-001, fix/BA-ROOM-LOAD-POOL-001, test/BA-RESULT-INTEGRITY-001, feat/BA-MAIL-PREFLIGHT-001, fix/BA-DICTIONARY-PUBLISH-001, perf/BA-CATALOG-STARTUP-001, test/BA-PROXY-TIMING-001, test/BA-LOAD-BACKLOG-001, fix/BA-PLAYER-TRUNCATED-001, fix/BA-CATALOG-DEBOUNCE-001, fix/BA-RESULT-REPLAY-001, fix/BA-STORAGE-ROUND-001, fix/BA-STORAGE-RESULT-001, test/BA-LOAD-GZIP-001, feat/BA-RECEIPT-RECOVERY-001, fix/BA-LIVE-SCREENSHOTS-001, fix/BA-CATALOG-TERM-FALLBACK-001, test/BA-LOAD-CATALOG-TERMS-001, fix/BA-LIVE-COVER-001, fix/BA-GAME-CONTROLS-001, fix/BA-UNDERCOVER-RULES-001, fix/BA-SNAKE-GUIDE-001, test/BA-S4-SECONDS-001, feat/BA-CATALOG-GALLERY-001, fix/BA-DICTIONARY-MIGRATIONS-001, test/BA-LOAD-S4-WSGI-001, test/BA-S4-WORKER-WAIT-001, perf/BA-CATALOG-CARD-FIELDS-001, test/BA-S4-WORKER-DISTRIBUTION-001, fix/BA-PLAYER-HISTORY-CLOSE-001, test/BA-S4-CPU-SAMPLES-001, fix/BA-PLAYER-ACTIVATION-LOSS-001]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   quality:
@@ -54,9 +57,12 @@ jobs:
       CELERY_ZIP_BROKER_URL: redis://127.0.0.1:6382/0
       REDIS_THROTTLE_URL: redis://127.0.0.1:6381/0
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
           python-version: "3.14"
           enable-cache: true
       - name: Install PostgreSQL 18 client and GnuPG
@@ -119,9 +125,12 @@ jobs:
     runs-on: ubuntu-24.04
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
           python-version: "3.14"
       - run: uv sync --frozen
       - run: uv pip install --pre "django>=6.0"
@@ -130,8 +139,10 @@ jobs:
   frontend:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -143,9 +154,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
           python-version: "3.14"
           enable-cache: true
       - run: uv sync --frozen
@@ -219,9 +233,12 @@ jobs:
   image:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
           python-version: "3.14"
       - run: uv lock --check
       - name: Build release image
@@ -246,7 +263,7 @@ jobs:
             echo "::warning::Transient network error during image build (attempt $attempt)"
             sleep "$((attempt * 15))"
           done
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
