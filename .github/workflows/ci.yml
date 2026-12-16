@@ -146,6 +146,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+      - run: bash scripts/ci/test-pull.sh
       - run: npm ci
       - run: npm run check:js
       - run: npm run test:js
@@ -163,6 +164,7 @@ jobs:
           python-version: "3.14"
           enable-cache: true
       - run: uv sync --frozen
+      - run: bash scripts/ci/pull.sh build
       - name: Install Chromium dependencies and browser
         shell: bash
         timeout-minutes: 8
@@ -241,6 +243,7 @@ jobs:
           version: "0.13.7"
           python-version: "3.14"
       - run: uv lock --check
+      - run: bash scripts/ci/pull.sh build
       - name: Build release image
         shell: bash
         run: |
