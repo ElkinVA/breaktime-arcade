@@ -103,6 +103,13 @@ def test_theme_css_serves_active_hash_only(monkeypatch) -> None:
     assert theme_css(request, "other").status_code == 404
 
 
+def test_static_storage_public_urls_without_manifest(tmp_path) -> None:
+    with override_settings(DEBUG=False, STATIC_ROOT=tmp_path, STATIC_URL="/assets/"):
+        storage = BAStaticFilesStorage()
+        assert storage.url(None) == "/assets/"
+        assert storage.url("src/js/example file.js") == "/assets/src/js/example%20file.js"
+
+
 def test_static_storage_falls_back_for_external_imports() -> None:
     storage = BAStaticFilesStorage()
 

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
+
 import pytest
-from django.test import Client
+from django.templatetags.static import static
+from django.test import Client, override_settings
 from django.utils import timezone
 
 from apps.catalog.models import (
@@ -352,7 +355,7 @@ def test_game_detail_renders_cover_and_localized_screenshot_alts() -> None:
     assert "visual-screen.webp" in content
     assert "Neon screenshot" in content
     assert "data-gallery-link" in content
-    assert "gallery.js" in content
+    assert static("src/js/gallery.js") in content
     assert "data-step=" not in content
     for code, label in {
         "en": "Screenshots",
@@ -368,7 +371,7 @@ def test_game_detail_renders_cover_and_localized_screenshot_alts() -> None:
     game.assets.filter(type=GameAsset.TYPE_SCREENSHOT).delete()
     body = Client().get("/en/games/visual-game/").content.decode()
     assert "data-gallery-link" not in body
-    assert "gallery.js" not in body
+    assert static("src/js/gallery.js") not in body
 
 
 @pytest.mark.django_db
@@ -398,3 +401,43 @@ def test_detail_omits_blank_or_duplicate_controls(controls: str) -> None:
     body = Client().get("/en/games/tap/").content.decode()
     assert body.count("Tap the screen.") == 1
     assert 'data-testid="game-controls"' not in body
+
+
+@pytest.mark.django_db
+def test_card_scripts_and_styles_follow_manifest_changes_and_rollback(tmp_path):
+    genre = _genre("assets", "Assets", "assets")
+    game = _game(technical_id="asset_game", slug="asset-game", genre=genre)
+    GameAsset.objects.create(
+        game=game,
+        type=GameAsset.TYPE_SCREENSHOT,
+        file="games/assets/screen.webp",
+        alt={"en": "Example"},
+        sort_order=1,
+    )
+    assets = (
+        "src/js/rating.js",
+        "src/js/gallery.js",
+        "dist/app.css",
+        "dist/vendor/htmx.min.js",
+        "src/js/main.js",
+    )
+    for version in ("a", "b"):
+        root = tmp_path / version
+        root.mkdir()
+        paths = {}
+        for asset in assets:
+            stem, ext = asset.rsplit(".", 1)
+            paths[asset] = f"{stem}.{version * 12}.{ext}"
+        (root / "staticfiles.json").write_text(json.dumps({"version": "1.1", "paths": paths}))
+
+    for version in ("a", "b", "a", None):
+        root = tmp_path / version if version else tmp_path
+        with override_settings(DEBUG=False, STATIC_ROOT=root, STATIC_URL="/assets/"):
+            response = Client().get("/en/games/asset-game/")
+            assert response.status_code == 200
+            html = response.content.decode()
+            for asset in assets:
+                stem, ext = asset.rsplit(".", 1)
+                expected = f"{stem}.{version * 12}.{ext}" if version else asset
+                attr = "href" if ext == "css" else "src"
+                assert html.count(f'{attr}="/assets/{expected}"') == 1

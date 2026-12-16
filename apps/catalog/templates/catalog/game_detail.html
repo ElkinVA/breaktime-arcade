@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load ba_i18n %}
+{% load ba_i18n static %}
 {% block title %}{{ seo.title }} — {% portal_name %}{% endblock %}
 {% block meta %}{% include "partials/seo_meta.html" %}{% endblock %}
 {% block content %}
@@ -205,6 +205,6 @@
 </section>
 {% endblock %}
 {% block extra_js %}
-{% if screenshots %}<script type="module" src="/static/src/js/gallery.js" nonce="{{ csp_nonce }}"></script>{% endif %}
-<script type="module" src="/static/src/js/rating.js" nonce="{{ csp_nonce }}"></script>
+{% if screenshots %}<script type="module" src="{% static 'src/js/gallery.js' %}" nonce="{{ csp_nonce }}"></script>{% endif %}
+<script type="module" src="{% static 'src/js/rating.js' %}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

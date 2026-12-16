@@ -152,7 +152,7 @@ def test_exit_from_result_screen_returns_to_game(page: Page) -> None:
 
 def test_catalog_accepts_search_before_scripts_load(page: Page) -> None:
     delayed: list[Route] = []
-    page.route("**/static/dist/vendor/htmx.min.js", lambda route: delayed.append(route))
+    page.route("**/static/dist/vendor/htmx.min*.js", lambda route: delayed.append(route))
     page.goto(f"{BASE_URL}/ru/games/", wait_until="commit")
     search = page.locator("#catalog-search")
     search.fill("Neon Snake")

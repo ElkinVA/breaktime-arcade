@@ -9,7 +9,7 @@
     {% block meta %}{% endblock %}
 
     <link rel="stylesheet" href="{{ theme_css_url }}">
-    <link rel="stylesheet" href="/static/dist/app.css">
+    <link rel="stylesheet" href="{% static 'dist/app.css' %}">
 
     {% block extra_head %}{% endblock %}
 
@@ -35,7 +35,7 @@
 
     {% include "partials/footer.html" %}
 
-    <script src="/static/dist/vendor/htmx.min.js" nonce="{{ csp_nonce }}"></script>
+    <script src="{% static 'dist/vendor/htmx.min.js' %}" nonce="{{ csp_nonce }}"></script>
     <script type="module" src="{% static 'src/js/main.js' %}" nonce="{{ csp_nonce }}"></script>
     {% block extra_js %}{% endblock %}
 </body>

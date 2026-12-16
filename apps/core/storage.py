@@ -23,6 +23,15 @@ logger = logging.getLogger(__name__)
 class BAStaticFilesStorage(ManifestStaticFilesStorage):
     """Хранилище статики с безопасной обработкой внешних CSS-импортов."""
 
+    def url(self, name: str | None, force: bool = False) -> str:
+        # Keep bare CSS imports unchanged inside post-processing. Public URLs
+        # requested by templates still need STATIC_URL when the manifest is absent.
+        if name is not None:
+            url = str(super().url(name, force=force))
+            if url != name:
+                return url
+        return str(FileSystemStorage.url(self, name))
+
     def hashed_name(
         self,
         name: str,
