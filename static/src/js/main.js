@@ -20,10 +20,36 @@ export function csrfToken() {
 }
 
 // Only the results are cached. The header and filters keep their listeners.
+// Keep the debounce timer cancellable before HTMX has created an XHR.
+// Otherwise a pending search can push a new entry after Back, losing Forward.
+let searchTimer;
+function cancelCatalogSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = undefined;
+}
+
+document.addEventListener("input", (event) => {
+  const search = event.target;
+  if (search.id !== "catalog-search" || !search.form) return;
+  cancelCatalogSearch();
+  if (event.isComposing) return;
+  searchTimer = setTimeout(() => {
+    searchTimer = undefined;
+    if (search.isConnected && search.form) {
+      search.form.dispatchEvent(new Event("catalog-search", { bubbles: true }));
+    }
+  }, 400);
+});
+
+window.addEventListener("popstate", cancelCatalogSearch, true);
+window.addEventListener("pagehide", cancelCatalogSearch);
+document.addEventListener("htmx:historyRestore", cancelCatalogSearch);
+
 let catalogRequest;
 let retrySource;
 document.addEventListener("htmx:beforeRequest", ({ detail }) => {
   if (detail.target?.id !== "game-results") return;
+  cancelCatalogSearch();
   catalogRequest = detail.xhr;
   retrySource = null;
   document.getElementById("catalog-error").hidden = true;

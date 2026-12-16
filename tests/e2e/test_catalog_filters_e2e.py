@@ -392,3 +392,35 @@ def test_catalog_history_cache_miss_restores_whole_page(
     expect(page.locator("header .portal-brand")).to_be_visible()
     expect(page.locator("footer")).to_be_visible()
     expect(page.get_by_role("link", name=filter_seed["game_b_name_en"], exact=True)).to_be_visible()
+
+
+def test_back_during_search_delay_keeps_forward_history(page: Page) -> None:
+    url = f"{BASE_URL}/en/games/"
+    page.goto(url, wait_until="domcontentloaded")
+    search = page.locator("#catalog-search")
+    search.fill("first-search")
+    _wait_for_query(page, "q=first-search")
+    first = page.url
+    # Send input and navigate in the same task so slow test hosts cannot
+    # run the debounce timer between two Playwright calls.
+    search.evaluate(
+        """input => {
+            window.catalogRequests = 0;
+            document.addEventListener("htmx:beforeRequest", event => {
+                if (event.detail.target?.id === "game-results") window.catalogRequests++;
+            });
+            input.value = "second-search";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            history.back();
+        }"""
+    )
+    expect(search).to_have_value("")
+    # Wait past the 400 ms debounce before exercising Forward.
+    page.evaluate("() => new Promise(resolve => setTimeout(resolve, 600))")
+    assert page.evaluate("window.catalogRequests") == 0
+    expect(page).to_have_url(url)
+    page.go_forward()
+    expect(page).to_have_url(first)
+    expect(search).to_have_value("first-search")
+    search.fill("third-search")
+    _wait_for_query(page, "q=third-search")
