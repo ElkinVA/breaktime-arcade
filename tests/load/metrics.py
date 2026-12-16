@@ -55,6 +55,12 @@ class Sample:
             raise ValueError("Invalid upstream sample")
 
 
+def quantiles(values: list[float]) -> list[float]:
+    """Nearest-rank p50, p95, p99 and max for a non-empty timing sample."""
+    ordered = sorted(values)
+    return [round(ordered[ceil(q * len(ordered)) - 1], 3) for q in (0.5, 0.95, 0.99, 1)]
+
+
 def summary(rows: list[Sample]):
     if not rows:
         raise ValueError("Empty window")
@@ -73,10 +79,7 @@ def summary(rows: list[Sample]):
         ("proxy_headers", [r.proxy_ms for r in rows]),
         ("upstream_headers", [r.upstream_ms for r in rows]),
     ]:
-        values.sort()
-        result[label + "_ms"] = [
-            round(values[ceil(q * len(values)) - 1], 3) for q in (0.5, 0.95, 0.99, 1)
-        ]
+        result[label + "_ms"] = quantiles(values)
     return result
 
 
@@ -109,7 +112,7 @@ def report(rows: list[Sample], minutes: int, scenario: str = "s4"):
         raise ValueError("Invalid scenario or duration")
     windows = [[] for _ in range(minutes)]
     for r in rows:
-        if not 0 <= r.tick < minutes * 3600:
+        if type(r.tick) is not int or not 0 <= r.tick < minutes * 3600:
             raise ValueError("Invalid tick")
         windows[r.tick // 3600].append(r)
     expected = {kind: rate * 60 for kind, rate in RATES.items()}
@@ -123,7 +126,26 @@ def report(rows: list[Sample], minutes: int, scenario: str = "s4"):
         if Counter(r.kind for r in batch) != expected:
             raise ValueError("Incomplete load profile")
     per_second = {}
-    if scenario in {"s1", "s2", "s3"}:
+    if scenario == "s4":
+        # All six request types share one 60 Hz clock. Responses arrive out of
+        # order, and a duplicate could otherwise mask a missed request.
+        seconds = minutes * 60
+        grouped = {kind: [[] for _ in range(seconds)] for kind in RATES}
+        seen = {kind: bytearray(rate * seconds) for kind, rate in RATES.items()}
+        for row in rows:
+            slot, remainder = divmod(row.tick, 60 // RATES[row.kind])
+            slots = seen[row.kind]
+            if remainder or slots[slot]:
+                raise ValueError("Off-schedule or duplicated S4 request")
+            slots[slot] = 1
+            grouped[row.kind][row.tick // 60].append(row)
+        for kind, batches in grouped.items():
+            per_second[kind] = [summary(batch) for batch in batches]
+        per_second["all"] = [
+            summary([row for group in groups for row in group])
+            for groups in zip(*grouped.values(), strict=True)
+        ]
+    else:
         for kind in expected:
             rate = {"catalog": 60, "create": 30, "activate": 30, "heartbeat": 10, "result": 60}[
                 kind
@@ -175,10 +197,6 @@ def burst_summary(http, service):
     joined = http + service
     if not all(isfinite(t) and t >= 0 for t in joined):
         raise ValueError("Invalid result timing")
-
-    def quantiles(values):
-        ordered = sorted(values)
-        return [round(ordered[ceil(q * len(ordered)) - 1], 3) for q in (0.5, 0.95, 0.99, 1)]
 
     return {
         "http_ms": quantiles(http),

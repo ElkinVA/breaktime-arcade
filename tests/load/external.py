@@ -26,6 +26,7 @@ from .metrics import (
     burst_summary,
     meets_thresholds,
     proxy_timing,
+    quantiles,
     report,
     summary,
     upstream_timing,
@@ -252,6 +253,7 @@ def exercise(
         begin = clock()
         started = [begin - 60 + i / 5 for i in range(300)]
         jobs = []
+        wake_ms = []
         with ThreadPoolExecutor(max_workers=64) as pool:
             if scenario == "s2":
                 for action, rate in [(start, 30), (beat, 10)]:
@@ -274,6 +276,8 @@ def exercise(
             for tick in range(0 if scenario in {"s2", "s3"} else minutes * 3600):
                 due = begin + tick / 60
                 time.sleep(max(0, due - clock()))
+                # Measure the scheduler before submitting work to the thread pool.
+                wake_ms.append((clock() - due) * 1000)
                 jobs.append(pool.submit(send, tick % 300, "catalog", "/en/games/", 200, tick, due))
                 if scenario == "s4" and tick % 6 == 0:
                     jobs.append(pool.submit(board, tick // 6 % 300, tick, due))
@@ -315,6 +319,12 @@ def exercise(
         if preconnect and any(c.opens != 1 for c in clients):
             raise RuntimeError("Connection reopened during preconnected run")
         result = report(rows, minutes, scenario)
+        if scenario in {"s1", "s4"}:
+            if len(wake_ms) != minutes * 3600:
+                raise RuntimeError("Incomplete scheduler timeline")
+            result["scheduler_wake_ms"] = [
+                quantiles(wake_ms[i : i + 60]) for i in range(0, len(wake_ms), 60)
+            ]
         result.update(
             elapsed_s=elapsed,
             connection_mode="preconnected" if preconnect else "fresh",

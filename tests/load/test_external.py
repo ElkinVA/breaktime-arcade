@@ -92,6 +92,8 @@ def test_two_minutes_and_reuse(inputs):
     config, clients = inputs
     report = external.exercise(config, clients, 2)
     assert report["overall"]["count"] == 11400
+    assert report["scheduler_wake_ms"] == [[0, 0, 0, 0]] * 120
+    assert len(report["scheduled_seconds"]["all"]) == 120
     assert report["connections"] == 300
     assert report["accept_encoding"] == "identity"
     assert report["catalog_terms"] is False
@@ -381,3 +383,22 @@ def test_reject_filters_without_catalog_traffic(monkeypatch, scenario):
     with pytest.raises(SystemExit) as exc:
         external.main()
     assert exc.value.code == 2
+
+
+def test_scheduler_lag_is_measured_before_dispatch(inputs, monkeypatch):
+    config, clients = inputs
+    sleep = external.time.sleep
+    ticks = 0
+
+    def late_once(seconds):
+        nonlocal ticks
+        ticks += 1
+        sleep(seconds + (0.25 if ticks == 60 else 0))
+
+    monkeypatch.setattr(external.time, "sleep", late_once)
+    result = external.exercise(config, clients, 1, "s4")
+    wake = result["scheduler_wake_ms"]
+    assert len(wake) == 60
+    assert wake[0] == [0, 0, 250, 250]
+    assert wake[1][-1] == pytest.approx(233.333)
+    assert wake[2] == [0, 0, 0, 0]

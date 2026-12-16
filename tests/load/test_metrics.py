@@ -30,18 +30,27 @@ def test_invalid_sample(values):
         replace(sample(), **values)
 
 
-def test_delayed_response_stays_in_original_window():
-    rows = [
+def s4_samples(minutes=1):
+    return [
         sample(kind, tick)
-        for tick in (3599, 3600)
         for kind, rate in RATES.items()
-        for _ in range(rate * 60)
+        for tick in range(0, minutes * 3600, 60 // rate)
     ]
-    rows.append(replace(rows.pop(0), finished=61))
+
+
+def test_delayed_response_stays_in_original_window():
+    rows = s4_samples(2)
+    rows.append(replace(rows.pop(3599), finished=61))
     result = report(rows, 2)
     assert result["minutes"][0]["catalog"]["over500"] == 1
     assert result["minutes"][1]["catalog"]["over500"] == 0
     assert result["overall"]["count"] == 11400
+    for kind, count in {**RATES, "all": 95}.items():
+        seconds = result["scheduled_seconds"][kind]
+        assert len(seconds) == 120
+        assert all(second["count"] == count for second in seconds)
+        assert seconds[59]["over500"] == int(kind in {"catalog", "all"})
+        assert seconds[60]["over500"] == 0
     with pytest.raises(ValueError):
         report(rows[:-1], 2)
     with pytest.raises(ValueError):
@@ -134,10 +143,11 @@ def test_duplicate_visitor_invalidates_fixed_schedule():
 
 
 def test_s4_slow_requests_match_original_samples():
-    rows = [sample(kind, i) for kind, rate in RATES.items() for i in range(rate * 60)]
+    rows = s4_samples()
     rows[0] = replace(rows[0], finished=0.5)
     rows[1] = replace(rows[1], finished=0.501, connect_ms=4)
-    rows[-1] = replace(rows[-1], tick=0, finished=0.9, upstream_ms=8, retries=1)
+    activation = next(i for i, r in enumerate(rows) if r.kind == "activate" and r.tick == 0)
+    rows[activation] = replace(rows[activation], finished=0.9, upstream_ms=8, retries=1)
     result = report(rows, 1)
     slow = result["slow_requests"]
     assert len(slow) == result["overall"]["over500"] == 2
@@ -201,3 +211,24 @@ def test_fixed_schedules_retain_slow_http_pairs(scenario):
     result = report(rows, 1, scenario)
     assert len(result["slow_requests"]) == 1
     assert result["slow_requests"][0]["proxy_headers_ms"] == 7
+
+
+@pytest.mark.parametrize("kind", RATES)
+def test_s4_duplicate_does_not_replace_missing_request(kind):
+    rows = s4_samples()
+    first = next(i for i, row in enumerate(rows) if row.kind == kind)
+    rows[first] = rows[first + 1]
+    with pytest.raises(ValueError, match="duplicated S4"):
+        report(rows, 1)
+
+
+def test_wrong_tick_inside_one_second_and_late_dependent_response():
+    rows = s4_samples()
+    i = next(i for i, r in enumerate(rows) if r.kind == "activate" and r.tick == 48)
+    rows[i] = replace(rows[i], finished=2.2)
+    result = report(rows[::-1], 1)
+    assert result["scheduled_seconds"]["activate"][0]["over500"] == 1
+    assert result["scheduled_seconds"]["all"][1]["over500"] == 0
+    rows[i] = replace(rows[i], tick=49)
+    with pytest.raises(ValueError, match="Off-schedule"):
+        report(rows, 1)
