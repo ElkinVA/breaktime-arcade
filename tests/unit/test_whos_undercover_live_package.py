@@ -43,7 +43,7 @@ def _manifest() -> dict[str, Any]:
 def test_manifest_declares_the_live_room_sdk() -> None:
     manifest = _manifest()
     assert manifest["id"] == "whos_undercover_live"
-    assert manifest["version"] == "1.0.5"
+    assert manifest["version"] == "1.0.6"
     assert manifest["sdkVersion"] == "^1.2"
     assert manifest["supportedLanguages"] == LANGUAGES
     assert manifest["defaultLanguage"] == "en"
@@ -178,3 +178,19 @@ def test_room_and_single_device_games_use_different_catalog_filters() -> None:
     live_tags = _manifest()["tags"]
     assert "local-multiplayer" in local_tags and "online-multiplayer" not in local_tags
     assert "online-multiplayer" in live_tags and "local-multiplayer" not in live_tags
+
+
+def test_single_device_catalog_and_private_handoff_translations() -> None:
+    local = PACKAGE.parent / "whos_undercover"
+    catalog = validate_catalog(local, LANGUAGES, 2)
+    assert not catalog.diagnostics, [item.as_dict() for item in catalog.diagnostics]
+    locales = validate_locales(local, LANGUAGES)
+    assert not locales.diagnostics, [item.as_dict() for item in locales.diagnostics]
+    for language in LANGUAGES:
+        labels = locales.locales[language]
+        assert "{name}" in labels["reveal_handoff_title"]
+        assert "{name}" in labels["vote_handoff_title"]
+        assert "{count}" in labels["error_setup_balance"]
+        assert labels["mrwhite_hint"] != labels["role_hint_mrwhite"]
+        text = (local / "locales" / f"{language}.json").read_text(encoding="utf-8")
+        assert text.count('"mrwhite_hint"') == 1

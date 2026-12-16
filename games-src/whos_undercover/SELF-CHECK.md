@@ -1,4 +1,4 @@
-# SELF-CHECK — Who's Undercover? 1.0.2
+# SELF-CHECK — Who's Undercover? 1.0.3
 
 ## Rules
 

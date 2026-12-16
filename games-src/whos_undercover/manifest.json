@@ -1,7 +1,7 @@
 {
   "cartridge": 1,
   "id": "whos_undercover",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "sdkVersion": "1.1.0",
   "protocol": 1,
   "name": "Who's Undercover?",
@@ -49,7 +49,7 @@
       "js/game.js",
       "locales/en.json"
     ],
-    "criticalPathBytes": 27070
+    "criticalPathBytes": 30188
   },
   "credits": [
     {"author": "Breaktime Arcade", "license": "CC0-1.0", "aiGenerated": true}

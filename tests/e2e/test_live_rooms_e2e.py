@@ -580,3 +580,78 @@ def test_delayed_host_tab_does_not_skip_next_speaker(browser: Browser) -> None:
     finally:
         for context in contexts:
             context.close()
+
+
+def test_room_entry_recovers_from_invalid_and_unavailable_codes(browser: Browser) -> None:
+    with _context(browser) as context:
+        page = context.new_page()
+        page.set_viewport_size({"width": 360, "height": 740})
+        page.goto(GAME_URL.replace("/en/", "/ru/"), wait_until="domcontentloaded")
+        frame = page.frame_locator("#game-frame")
+        _wait_for_frame(frame, "#entry-screen")
+        frame.locator("#create-max").select_option("4")
+        frame.locator("label[for=create-mrwhite] .switch").click()
+        warning = frame.locator("#create-warning")
+        expect(warning).to_contain_text("минимум 5 игроков")
+        frame.locator("#create-undercover").select_option("3")
+        expect(warning).to_contain_text("минимум 9 игроков")
+        expect(frame.locator("#create-room")).to_be_disabled()
+        frame.locator("#create-max").select_option("9")
+        expect(warning).to_be_hidden()
+        expect(frame.locator("#create-room")).to_be_enabled()
+
+        join = "**/api/v1/rooms/join"
+        attempts = []
+        page.on("request", lambda r: attempts.append(r) if r.url.endswith("/rooms/join") else None)
+        code = frame.locator("#join-code")
+        name = frame.locator("#join-name")
+        alert = frame.locator("#join-error")
+        name.fill("Майя")
+        for value in ("", "ABCD", "ABCD23X", "аBCD23", "ABCDI2", "ABCDO2", "ABCD01", "ABCDß"):
+            code.fill(value)
+            frame.locator("#join-room").click()
+            expect(alert).to_contain_text("Введите 6 символов")
+            expect(code).to_be_focused()
+            expect(code).to_have_attribute("aria-invalid", "true")
+            expect(code).to_have_attribute("aria-describedby", "join-error")
+        assert frame.locator("#entry-screen").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        assert not attempts
+
+        for status, error, expected in [
+            (404, "E_ROOM_NOT_FOUND", "Комната не найдена"),
+            (410, "E_ROOM_CLOSED", "Комната закрыта"),
+            (409, "E_ROOM_STARTED", "Партия уже началась"),
+            (409, "E_ROOM_FULL", "В комнате нет мест"),
+            (503, "E_INTERNAL", "Не удалось войти"),
+        ]:
+            page.route(
+                join,
+                lambda route, status=status, error=error: route.fulfill(
+                    status=status, json={"code": error, "message": "internal detail"}
+                ),
+                times=1,
+            )
+            code.fill("  aBcL29  ")
+            assert code.input_value() == "  aBcL29  "
+            expect(alert).to_be_hidden()
+            assert code.get_attribute("aria-invalid") is None
+            code.press("Enter")
+            expect(alert).to_contain_text(expected)
+            expect(name).to_have_value("Майя")
+            expect(code).to_be_editable()
+            assert attempts[-1].post_data_json == {"code": "ABCL29", "name": "Майя"}
+        assert len(attempts) == 5
+
+        with _context(browser) as host_context:
+            host_page = host_context.new_page()
+            host_page.goto(GAME_URL, wait_until="domcontentloaded")
+            host = host_page.frame_locator("#game-frame")
+            host.locator("#create-room").click()
+            _wait_for_frame(host, "#lobby-screen")
+            actual = host.locator("#lobby-code").inner_text()
+            code.fill(f" {actual.lower()} ")
+            name.press("Enter")
+            _wait_for_frame(frame, "#lobby-screen")
+            expect(frame.locator("#lobby-code")).to_have_text(actual)
+            expect(frame.locator("#lobby-players")).to_contain_text("Майя")
+            assert len(attempts) == 6

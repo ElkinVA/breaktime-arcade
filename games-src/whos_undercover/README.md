@@ -40,7 +40,7 @@ pack.py                reproducible stdlib-only ZIP builder
 ## Build
 
 ```bash
-python3 pack.py --output dist/whos_undercover-1.0.2.zip
+python3 pack.py --output dist/whos_undercover-1.0.3.zip
 ```
 
 The ZIP is deterministic: sorted entries, fixed timestamps, normalized modes,

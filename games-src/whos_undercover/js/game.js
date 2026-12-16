@@ -192,6 +192,7 @@
     }
 
     function renderPlayerList() {
+        $("setup-error").hidden = true;
         const list = $("player-list");
         if (!list) {
             return;
@@ -271,9 +272,9 @@
         showScreen("setup");
     }
 
-    function setupError(messageKey) {
+    function setupError(messageKey, params = {}) {
         const node = $("setup-error");
-        node.textContent = t(messageKey);
+        node.textContent = t(messageKey, params);
         node.hidden = false;
         node.focus();
     }
@@ -294,7 +295,8 @@
                 return;
             }
             if (result.code === "E_BALANCE") {
-                setupError("error_setup_balance");
+                const infiltrators = settings.undercoverCount + (settings.mrWhite ? 1 : 0);
+                setupError("error_setup_balance", { count: 2 * infiltrators + 1 });
             } else if (result.code === "E_PACK" || result.code === "E_RNG") {
                 setupError("error_generic");
             } else {
@@ -348,7 +350,7 @@
         setText(
             "reveal-hint",
             secret.role === C.ROLE_MR_WHITE
-                ? t("mrwhite_hint")
+                ? t("role_hint_mrwhite")
                 : secret.role === C.ROLE_UNDERCOVER
                   ? t("role_hint_undercover")
                   : t("role_hint_civilian"),
@@ -775,6 +777,7 @@
         });
         $("undercover-count").addEventListener("change", (event) => {
             settings.undercoverCount = Number(event.target.value);
+            $("setup-error").hidden = true;
         });
         $("category").addEventListener("change", (event) => {
             settings.categoryId = event.target.value;
@@ -784,6 +787,7 @@
         });
         $("mr-white").addEventListener("change", (event) => {
             settings.mrWhite = event.target.checked;
+            $("setup-error").hidden = true;
         });
         $("reset-settings").addEventListener("click", () => {
             settings = defaultSettings();

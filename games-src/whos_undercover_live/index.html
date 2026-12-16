@@ -68,13 +68,13 @@
         <div class="panel">
           <h2 id="join-title"></h2>
           <label class="field-label" for="join-code" data-i18n="code"></label>
-          <input id="join-code" class="live-input code-input" maxlength="8" autocomplete="off" autocapitalize="characters">
+          <input id="join-code" class="live-input code-input" aria-describedby="join-error" spellcheck="false" autocomplete="off" autocapitalize="characters">
+          <p id="join-error" class="form-error" role="alert" hidden></p>
           <label class="field-label" for="join-name" data-i18n="name"></label>
           <input id="join-name" class="live-input" maxlength="24" autocomplete="nickname">
           <button id="join-room" class="btn btn-secondary btn-large" type="button" data-i18n="join"></button>
         </div>
       </div>
-      <p id="entry-error" class="form-error" role="alert" hidden></p>
     </section>
 
     <section id="lobby-screen" class="screen" hidden>

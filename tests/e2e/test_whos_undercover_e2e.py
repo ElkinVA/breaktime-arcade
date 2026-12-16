@@ -68,7 +68,7 @@ def test_russian_locale_reveals_a_role_and_projector_board(page: Page) -> None:
     page.goto(f"{BASE_URL}/ru/games/whos-undercover/play/", wait_until="domcontentloaded")
     frame = page.frame_locator("#game-frame")
     expect(frame.locator("#setup-screen")).to_be_visible(timeout=15000)
-    expect(frame.locator("#setup-screen h1")).to_contain_text("Соберите стол")
+    expect(frame.locator("#setup-screen h1")).to_contain_text("Кто играет?")
 
     frame.locator("#start-game").click()
     frame.locator("#reveal-open").click()
@@ -221,3 +221,14 @@ def test_reset_persists_and_removing_a_player_keeps_keyboard_focus(page: Page) -
     page.reload(wait_until="domcontentloaded")
     expect(names.first).to_have_value(default_name, timeout=15000)
     expect(frame.locator("#timer")).to_have_value("60")
+
+
+def test_balance_hint_tracks_local_roles(page: Page) -> None:
+    frame = _start_page(page)
+    frame.locator("#undercover-count").select_option("2")
+    frame.locator("#start-game").click()
+    expect(frame.locator("#setup-error")).to_contain_text("at least 5 players")
+    frame.locator("#undercover-count").select_option("1")
+    expect(frame.locator("#setup-error")).to_be_hidden()
+    frame.locator("#start-game").click()
+    expect(frame.locator("#reveal-open")).to_be_visible()

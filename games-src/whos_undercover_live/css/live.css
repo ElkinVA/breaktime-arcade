@@ -24,7 +24,7 @@
   color: var(--text);
   padding: 10px 12px;
 }
-.code-input { letter-spacing: 0.22em; text-transform: uppercase; font-weight: 750; }
+.code-input { letter-spacing: 0.22em; font-weight: 750; }
 .live-field-row { display: grid; grid-template-columns: 1fr 110px; align-items: center; gap: 10px; }
 .live-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
 .live-player-list { grid-template-columns: minmax(0, 1fr); list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }

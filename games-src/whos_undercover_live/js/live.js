@@ -21,20 +21,20 @@ const STRINGS = {
         connection_offline: "offline",
         connection_connecting: "connecting",
         connection_online: "live",
-        entry_lede: "Play with friends on their own screens. Create a room or join with a code.",
-        create_warning: "Choose more civilians or fewer infiltrators for this table size.",
+        entry_lede: "Each player needs a screen. Give clues out loud in person or on a call.",
+        create_warning: "These roles need at least {count} players. Raise the player limit or choose fewer special roles.",
         create_title: "Create a room",
         join_title: "Join a room",
         name: "Your name",
-        players: "Players",
+        players: "Player limit",
         undercover: "Undercover",
         mrwhite: "Mr. White",
-        mrwhite_hint: "No word. One guess can steal the game.",
+        mrwhite_hint: "No word. If caught, gets one guess at the civilian word.",
         create: "Create room",
         join: "Join room",
-        code: "Room code",
+        code: "Room code (6 characters)",
         copy: "Copy",
-        lobby_title: "The table is gathering",
+        lobby_title: "Waiting for players",
         ready: "I'm ready",
         not_ready: "Not ready",
         start: "Start game",
@@ -45,24 +45,24 @@ const STRINGS = {
         table_ready: "Everyone is ready. Start the game.",
         reconnecting: "Connection lost. Reconnecting to the room…",
         waiting_host: "Waiting for the host to start.",
-        waiting_table: "Waiting for the table.",
+        waiting_table: "Waiting for the other players to get ready.",
         your_role: "Your secret role",
         your_word: "Your word",
         reveal_hint_undercover: "Blend in. Your word is close, but not the same.",
-        reveal_hint_mrwhite: "You have no word. Listen carefully and steal one.",
+        reveal_hint_mrwhite: "Listen for clues. If caught, guess the civilian word to win.",
         reveal_hint_civilian: "Give a clue that only a civilian would understand.",
         seen: "I've seen my card",
         waiting_reveal: "Waiting for the other players to reveal.",
         clues_title: "Give a clue",
         speaker: "Speaking now",
-        clue_prompt: "One short clue. Do not say your word.",
+        clue_prompt: "Give one short clue out loud. Keep your word secret.",
         next_clue: "Next speaker",
         alive_players: "Still in the game",
         vote_title: "Who is undercover?",
         vote_prompt: "Choose one player. Your vote is secret.",
         vote_cast: "Vote cast",
         vote_waiting: "Waiting for the other votes.",
-        vote_result: "The table has voted",
+        vote_result: "Voting results",
         tie: "Tie — nobody leaves this round.",
         eliminated: "Eliminated",
         continue: "Continue",
@@ -77,13 +77,13 @@ const STRINGS = {
         win_undercover: "Undercover wins",
         win_mrwhite: "Mr. White wins",
         reason_all_infiltrators_out: "Every infiltrator is out.",
-        reason_infiltrators_equal: "The infiltrators reached parity.",
+        reason_infiltrators_equal: "There are as many infiltrators as civilians.",
         reason_mr_white_guessed: "Mr. White guessed the word.",
         word_civilian: "Civilian word",
         word_undercover: "Undercover word",
         final_roles: "Final roles",
         restart: "Play again",
-        stale: "The table moved on. Refreshing the room.",
+        stale: "The game has moved on. Updating the room.",
         closed: "This room is closed.",
         error: "The room request failed.",
         leave: "Leave room",
@@ -99,6 +99,12 @@ const STRINGS = {
         players_other: "{count} players",
         copy_done: "Copied",
         copy_failed: "Copy failed",
+        code_format: "Enter 6 letters or digits. Use A–Z except I and O, or 2–9.",
+        join_missing: "Room not found. Check the code with the host.",
+        join_closed: "Room closed. Ask the host for a new code.",
+        join_full: "The room is full. Wait for a spot or ask for another code.",
+        join_started: "The game has started. Join the next game.",
+        join_failed: "Could not join. Check your connection and try again.",
     },
     ru: {
         room_label: "Онлайн-комната",
@@ -111,20 +117,20 @@ const STRINGS = {
         connection_offline: "нет связи",
         connection_connecting: "подключение",
         connection_online: "на связи",
-        entry_lede: "Играйте с друзьями на их экранах. Создайте комнату или войдите по коду.",
-        create_warning: "Выберите больше мирных или меньше нарушителей для этого размера стола.",
+        entry_lede: "У каждого свой экран. Давайте подсказки вслух при встрече или по видеосвязи.",
+        create_warning: "Для этих ролей нужно минимум {count} игроков. Увеличьте лимит или выберите меньше особых ролей.",
         create_title: "Создать комнату",
         join_title: "Войти в комнату",
         name: "Ваше имя",
-        players: "Игроки",
+        players: "Лимит игроков",
         undercover: "Под прикрытием",
         mrwhite: "Мистер Белый",
-        mrwhite_hint: "Без слова. Одна догадка может украсть игру.",
+        mrwhite_hint: "Без слова. Если выбывает, может угадать слово мирных и победить.",
         create: "Создать комнату",
         join: "Войти",
-        code: "Код комнаты",
+        code: "Код комнаты (6 символов)",
         copy: "Копировать",
-        lobby_title: "Стол собирается",
+        lobby_title: "Ждём игроков",
         ready: "Я готов",
         not_ready: "Не готов",
         start: "Начать игру",
@@ -135,47 +141,47 @@ const STRINGS = {
         table_ready: "Все готовы. Начинайте игру.",
         reconnecting: "Связь прервалась. Пробуем вернуться в комнату…",
         waiting_host: "Ждём, когда ведущий начнёт.",
-        waiting_table: "Ждём остальных.",
+        waiting_table: "Ждём, пока остальные подтвердят готовность.",
         your_role: "Ваша секретная роль",
         your_word: "Ваше слово",
         reveal_hint_undercover: "Не выделяйтесь. Ваше слово похоже, но не совпадает.",
-        reveal_hint_mrwhite: "У вас нет слова. Слушайте внимательно и украдите его.",
+        reveal_hint_mrwhite: "Слушайте подсказки. Если вас раскроют, угадайте слово мирных, чтобы победить.",
         reveal_hint_civilian: "Дайте подсказку, которую поймёт только мирный.",
-        seen: "Я увидел карту",
+        seen: "Карта просмотрена",
         waiting_reveal: "Ждём, пока остальные откроют карты.",
         clues_title: "Дайте подсказку",
         speaker: "Сейчас говорит",
-        clue_prompt: "Одна короткая подсказка. Не называйте своё слово.",
+        clue_prompt: "Дайте короткую подсказку вслух. Не называйте своё слово.",
         next_clue: "Следующий игрок",
         alive_players: "Ещё в игре",
         vote_title: "Кто под прикрытием?",
-        vote_prompt: "Выберите одного игрока. Голос тайный.",
+        vote_prompt: "Выберите другого игрока. Голосование тайное.",
         vote_cast: "Голос отдан",
         vote_waiting: "Ждём остальные голоса.",
-        vote_result: "Стол проголосовал",
+        vote_result: "Итоги голосования",
         tie: "Ничья — никто не выбывает.",
         eliminated: "Выбыл",
         continue: "Продолжить",
         mrwhite_phase: "Мистера Белого поймали",
-        mrwhite_title: "Одна догадка",
-        mrwhite_prompt: "Мистер Белый, назовите слово мирных, чтобы украсть игру.",
-        your_guess: "Ваша догадка",
+        mrwhite_title: "Одна попытка",
+        mrwhite_prompt: "Мистер Белый, угадайте слово мирных, чтобы победить.",
+        your_guess: "Ваш ответ",
         guess: "Ответить",
-        waiting_mrwhite: "Ждём догадку Мистера Белого.",
+        waiting_mrwhite: "Ждём ответа Мистера Белого.",
         game_over: "Игра окончена",
         win_civilians: "Победа мирных",
-        win_undercover: "Победа под прикрытием",
+        win_undercover: "Победа игроков под прикрытием",
         win_mrwhite: "Победа Мистера Белого",
         reason_all_infiltrators_out: "Все чужие выбыли.",
         reason_infiltrators_equal: "Чужие сравнялись с мирными.",
         reason_mr_white_guessed: "Мистер Белый угадал слово.",
         word_civilian: "Слово мирных",
-        word_undercover: "Слово под прикрытием",
-        final_roles: "Финальные роли",
+        word_undercover: "Слово игроков под прикрытием",
+        final_roles: "Роли игроков",
         restart: "Играть снова",
-        stale: "Стол изменился. Обновляем комнату.",
+        stale: "Ход уже сделан. Обновляем комнату.",
         closed: "Комната закрыта.",
-        error: "Не удалось выполнить запрос комнаты.",
+        error: "Не удалось обновить комнату. Попробуйте снова.",
         leave: "Выйти",
         host: "Ведущий",
         ready_short: "готов",
@@ -190,6 +196,12 @@ const STRINGS = {
         players_many: "{count} игроков",
         copy_done: "Скопировано",
         copy_failed: "Не удалось скопировать",
+        code_format: "Введите 6 символов. Подойдут латинские буквы A–Z, кроме I и O, и цифры 2–9.",
+        join_missing: "Комната не найдена. Уточните код у ведущего.",
+        join_closed: "Комната закрыта. Попросите у ведущего новый код.",
+        join_full: "В комнате нет мест. Дождитесь свободного места или попросите другой код.",
+        join_started: "Партия уже началась. Присоединяйтесь к следующей.",
+        join_failed: "Не удалось войти. Проверьте связь и попробуйте снова.",
     },
 };
 
@@ -322,6 +334,11 @@ function renderEntry() {
     $("claim-host").hidden = true;
 }
 
+function minimumPlayers(undercover, mrWhite) {
+    // Civilians must outnumber all infiltrators combined.
+    return Math.max(4, 2 * (undercover + (mrWhite ? 1 : 0)) + 1);
+}
+
 function renderLobby(snapshot) {
     showScreen("lobby");
     $("leave-room").hidden = false;
@@ -341,8 +358,7 @@ function renderLobby(snapshot) {
     $("lobby-start").hidden = !you.isHost;
     const unready = snapshot.players.filter((player) => !player.isHost && !player.ready).length;
     const undercover = Number(snapshot.setup?.undercoverCount || 1);
-    const infiltrators = undercover + (snapshot.setup?.mrWhite ? 1 : 0);
-    const minimum = Math.max(4, infiltrators * 2 + 1);
+    const minimum = minimumPlayers(undercover, snapshot.setup?.mrWhite);
     $("lobby-start").disabled = count < minimum || unready > 0;
     let hint = "";
     if (count < minimum) {
@@ -765,13 +781,13 @@ function validateCreate() {
     const max = Number($("create-max").value);
     const undercover = Number($("create-undercover").value);
     const mrWhite = $("create-mrwhite").checked;
-    const infiltrators = undercover + (mrWhite ? 1 : 0);
-    const valid = max >= 4 && max <= 12 && max - infiltrators > infiltrators;
+    const minimum = minimumPlayers(undercover, mrWhite);
+    const valid = max >= minimum && max <= 12;
     $("create-warning").hidden = valid;
     if (!valid) {
-        $("create-warning").textContent = t("create_warning");
+        $("create-warning").textContent = t("create_warning", { count: minimum });
     }
-    $("create-room").disabled = !valid;
+    $("create-room").disabled = state.busy || !valid;
     return { max, undercover, mrWhite, valid };
 }
 
@@ -785,7 +801,9 @@ async function createRoom() {
     }
     clearError();
     state.busy = true;
+    clearJoinError();
     $("create-room").disabled = true;
+    $("join-room").disabled = true;
     if (!state.createRequestId) {
         state.createRequestId = globalThis.crypto.randomUUID();
     }
@@ -814,34 +832,64 @@ async function createRoom() {
         handleRoomError(error);
     } finally {
         state.busy = false;
+        $("join-room").disabled = false;
         validateCreate();
     }
+}
+
+function clearJoinError() {
+    $("join-code").removeAttribute("aria-invalid");
+    $("join-error").hidden = true;
+    $("join-error").textContent = "";
+}
+
+function showJoinError(key) {
+    if (key === "code_format" || key === "join_missing") {
+        $("join-code").setAttribute("aria-invalid", "true");
+        $("join-code").focus();
+    }
+    $("join-error").textContent = t(key);
+    $("join-error").hidden = false;
 }
 
 async function joinRoom() {
     if (state.busy) {
         return;
     }
-    const code = $("join-code").value.trim().toUpperCase();
-    if (code.length < 4) {
-        showError(t("code"));
+    clearJoinError();
+    const code = $("join-code").value.trim();
+    // Check the server alphabet before Unicode case conversion can change the length.
+    if (!/^[A-HJ-NP-Z2-9]{6}$/i.test(code)) {
+        showJoinError("code_format");
         return;
     }
     clearError();
     state.busy = true;
     $("join-room").disabled = true;
+    $("create-room").disabled = true;
+    $("join-code").readOnly = true;
+    $("join-name").readOnly = true;
     try {
         const snapshot = await state.sdk.room.join(
-            code,
+            code.toUpperCase(),
             $("join-name").value.trim() || undefined,
         );
         rememberRoom(snapshot);
         startPolling();
     } catch (error) {
-        handleRoomError(error);
+        const messages = new Map([
+            ["E_ROOM_NOT_FOUND", "join_missing"],
+            ["E_ROOM_CLOSED", "join_closed"],
+            ["E_ROOM_FULL", "join_full"],
+            ["E_ROOM_STARTED", "join_started"],
+        ]);
+        showJoinError(messages.get(roomErrorCode(error)) || "join_failed");
     } finally {
         state.busy = false;
+        $("join-code").readOnly = false;
+        $("join-name").readOnly = false;
         $("join-room").disabled = false;
+        validateCreate();
     }
 }
 
@@ -965,6 +1013,7 @@ async function boot() {
         }
     } finally {
         state.busy = false;
+        validateCreate();
     }
 }
 
@@ -985,6 +1034,15 @@ function wire() {
         validateCreate();
     });
     $("create-room").addEventListener("click", () => void createRoom());
+    $("join-code").addEventListener("input", clearJoinError);
+    for (const field of [$("join-code"), $("join-name")]) {
+        field.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" && !event.isComposing && !event.repeat) {
+                event.preventDefault();
+                void joinRoom();
+            }
+        });
+    }
     $("join-room").addEventListener("click", () => void joinRoom());
     $("lobby-ready").addEventListener("click", () => {
         void command("ready", { ready: !state.snapshot?.you?.ready });
