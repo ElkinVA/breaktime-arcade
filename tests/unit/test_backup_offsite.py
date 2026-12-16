@@ -717,3 +717,45 @@ def test_restore_unlock_failure_discards_session() -> None:
             assert cursor.fetchone() == (True,)
     finally:
         other.close()
+
+
+@pytest.mark.parametrize(
+    ("put", "head", "read", "expected"),
+    [
+        ("v1", "v1", "v1", "v1"),
+        (None, None, "v2", "v2"),
+        ("null", "null", "null", None),
+        ("v1", "v2", "v2", "error"),
+        ("v1", "v1", "v2", "error"),
+        (None, "v1", None, "error"),
+    ],
+)
+def test_upload_binds_version_to_verified_bytes(tmp_path, put, head, read, expected):
+    artifact = tmp_path / "copy.dump.enc"
+    artifact.write_bytes(b"synthetic")
+
+    class Missing(Exception):
+        response = {"Error": {"Code": "404"}}
+
+    class Client:
+        exists = False
+
+        def put_object(self, **kwargs):
+            self.exists = True
+            return {"VersionId": put}
+
+        def head_object(self, **kwargs):
+            if not self.exists:
+                raise Missing
+            return {"ContentLength": artifact.stat().st_size, "VersionId": head}
+
+        def get_object(self, **kwargs):
+            return {"Body": io.BytesIO(artifact.read_bytes()), "VersionId": read}
+
+    target = S3BackupTarget("s3://bucket/private", client=Client())
+    if expected == "error":
+        with pytest.raises(BackupRemoteError, match="Версия объекта"):
+            target.upload(artifact, artifact.name)
+    else:
+        uploaded = target.upload(artifact, artifact.name)
+        assert uploaded.readback_verified and uploaded.version_id == expected

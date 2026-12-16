@@ -31,6 +31,7 @@ import pytest
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import connection
 from django.test import override_settings
 
@@ -290,37 +291,17 @@ def test_real_minio_retention_boundary() -> None:
         client.delete_bucket(Bucket=name)
 
 
-def _restore_without_journal(target_db: str, archive: Path) -> None:
-    config = connection.settings_dict
-    _psql("postgres", f'CREATE DATABASE "{target_db}"')
-    subprocess.run(  # noqa: S603 - generated name in a disposable cluster
-        [
-            "pg_restore",
-            "-h",
-            str(config["HOST"]),
-            "-p",
-            str(config["PORT"]),
-            "-U",
-            str(config["USER"]),
-            "-d",
-            target_db,
-            "--no-owner",
-            "--no-privileges",
-            "--exit-on-error",
-            str(archive),
-        ],
-        env=_pg_env(),
-        check=True,
-        capture_output=True,
-        stdin=subprocess.DEVNULL,
-        timeout=120,
-    )
-
-
 @pytest.mark.parametrize("loss", ["none", "file", "journal"])
 @pytest.mark.django_db(transaction=True)
-def test_real_minio_encrypted_roundtrip_and_remote_restore(bucket, monkeypatch, tmp_path, loss):
-    _client_unused, bucket_name = bucket
+def test_real_minio_encrypted_roundtrip_and_remote_restore(
+    bucket, monkeypatch, tmp_path, loss, django_db_blocker
+):
+    client, bucket_name = bucket
+    versioned = (
+        loss == "journal"
+        and os.getenv("BA_DISPOSABLE_MINIO") == "1"
+        and ENDPOINT.startswith("http://127.0.0.1:")
+    )
     suffix = uuid.uuid4().hex[:8]
     genre_code = f"minio-{suffix}"
     user_login = f"minio{suffix}"
@@ -340,6 +321,10 @@ def test_real_minio_encrypted_roundtrip_and_remote_restore(bucket, monkeypatch, 
         "BACKUP_VERIFY_MAX_AGE_HOURS": 48,
     }
     try:
+        if versioned:
+            client.put_bucket_versioning(
+                Bucket=bucket_name, VersioningConfiguration={"Status": "Enabled"}
+            )
         with override_settings(**settings):
             target = S3BackupTarget.from_settings()
             full = run_full_backup(tmp_path, remote_target=target)
@@ -368,17 +353,29 @@ def test_real_minio_encrypted_roundtrip_and_remote_restore(bucket, monkeypatch, 
                 call_command("backup_receipt", str(full.id), stdout=output)
                 receipt = json.loads(output.getvalue())
                 assert receipt["bucket"] == bucket_name
-                remote_key = receipt["key"]
-                size, digest = receipt["size_bytes"], receipt["sha256"]
-                plain_digest, key_id = receipt["plaintext_sha256"], receipt["key_id"]
+                if versioned:
+                    obj = {"Bucket": bucket_name, "Key": receipt["key"]}
+                    assert receipt["version_id"] == client.head_object(**obj)["VersionId"]
+                    assert client.delete_object(**obj)["DeleteMarker"] is True
+                    assert target.head(receipt["key"]) is None
+                journal = tmp_path / "receipt.json"
+                journal.write_text(output.getvalue())
                 BackupRun.objects.all().delete()
-                encrypted = tmp_path / "recovered.baenc"
-                archive = tmp_path / "recovered.dump"
-                target.download(remote_key, encrypted, expected_size=size, expected_sha256=digest)
-                assert sha256_file(encrypted) == digest
-                decrypt_file(encrypted, archive, PASSPHRASE, expected_key_id=key_id)
-                assert sha256_file(archive) == plain_digest
-                _restore_without_journal(target_db, archive)
+                # PostgreSQL itself is reachable via its maintenance DB, but
+                # neither the application database nor ORM access is available.
+                missing_db = _test_db_url().rsplit("/", 1)[0] + "/absent_source"
+                monkeypatch.setenv("DATABASE_URL", missing_db)
+                with django_db_blocker.block():
+                    recovered = StringIO()
+                    call_command(
+                        "recover_from_receipt", str(journal), target_db=target_db, stdout=recovered
+                    )
+                    assert f"OK target={target_db} tables=" in recovered.getvalue()
+                    # A second recovery must not replace the first database.
+                    _psql(target_db, "CREATE TABLE recovery_sentinel(id int);")
+                    with pytest.raises(CommandError, match="создание новой БД"):
+                        call_command("recover_from_receipt", str(journal), target_db=target_db)
+                    assert _psql(target_db, "SELECT count(*) FROM recovery_sentinel;") == "0"
                 assert not BackupRun.objects.exists()
             else:
                 restored = run_restore(
@@ -414,6 +411,12 @@ def test_real_minio_encrypted_roundtrip_and_remote_restore(bucket, monkeypatch, 
             )
     finally:
         _drop_database(target_db)
+        if versioned:
+            listing = client.list_object_versions(Bucket=bucket_name)
+            for item in listing.get("Versions", []) + listing.get("DeleteMarkers", []):
+                client.delete_object(
+                    Bucket=bucket_name, Key=item["Key"], VersionId=item["VersionId"]
+                )
 
 
 @pytest.mark.django_db(transaction=True)

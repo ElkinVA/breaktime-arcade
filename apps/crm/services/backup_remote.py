@@ -49,6 +49,26 @@ def _close_body(body: Any | None) -> None:
             closer()
 
 
+def valid_version_id(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(value)
+        and value != "null"
+        and value.isprintable()
+        and value.strip() == value
+        and len(value.encode()) <= 1024
+    )
+
+
+def _response_version(response: dict[str, Any]) -> str | None:
+    version = response.get("VersionId")
+    if version is None or version == "null":
+        return None
+    if not isinstance(version, str) or not valid_version_id(version):
+        raise BackupRemoteError("Некорректная версия объекта")
+    return version
+
+
 @dataclass(frozen=True)
 class RemoteObject:
     uri: str
@@ -58,6 +78,7 @@ class RemoteObject:
     sha256: str
     checksum_verified: bool = False
     readback_verified: bool = False
+    version_id: str | None = None
 
 
 class BackupTarget(Protocol):
@@ -230,6 +251,7 @@ class S3BackupTarget:
             key=key,
             size_bytes=size,
             sha256=checksum or "",
+            version_id=_response_version(head),
             checksum_verified=checksum is not None,
         )
 
@@ -250,7 +272,7 @@ class S3BackupTarget:
 
     def _readback_hash(
         self, remote_key: str, *, expected_size: int | None = None
-    ) -> tuple[int, str]:
+    ) -> tuple[int, str, str | None]:
         client = self._get_client()
         body: Any | None = None
         try:
@@ -270,7 +292,7 @@ class S3BackupTarget:
                 if expected_size is not None and size > expected_size:
                     raise BackupRemoteError("Размер удалённого объекта превышает ожидаемый")
                 digest.update(chunk)
-            return size, digest.hexdigest()
+            return size, digest.hexdigest(), _response_version(response)
         except BackupRemoteError:
             raise
         except Exception as exc:
@@ -300,9 +322,11 @@ class S3BackupTarget:
             return remote
         # No native ChecksumSHA256 (or a composite multipart checksum): verify
         # the actual bytes with a bounded read-back instead of trusting ETag.
-        actual_size, actual_sha = self._readback_hash(
+        actual_size, actual_sha, version = self._readback_hash(
             self._remote_key(key), expected_size=size_bytes
         )
+        if remote.version_id is not None and version != remote.version_id:
+            raise BackupRemoteError("Версия объекта изменилась при чтении")
         if actual_size != size_bytes or actual_sha != sha256:
             raise BackupRemoteError("Read-back SHA-256 удалённого объекта не совпадает")
         return RemoteObject(
@@ -313,6 +337,7 @@ class S3BackupTarget:
             sha256=actual_sha,
             checksum_verified=True,
             readback_verified=True,
+            version_id=version,
         )
 
     def upload(self, path: Path, key: str) -> RemoteObject:
@@ -338,7 +363,7 @@ class S3BackupTarget:
         if self.head(key) is not None:
             raise BackupRemoteError("Удалённый объект с таким key уже существует")
 
-        def put_once(*, with_checksum: bool) -> None:
+        def put_once(*, with_checksum: bool) -> str | None:
             kwargs = {
                 "Bucket": self.bucket,
                 "Key": remote_key,
@@ -347,10 +372,10 @@ class S3BackupTarget:
             if with_checksum:
                 kwargs["ChecksumAlgorithm"] = "SHA256"
             with path.open("rb") as stream:
-                client.put_object(Body=stream, **kwargs)
+                return _response_version(client.put_object(Body=stream, **kwargs) or {})
 
         try:
-            put_once(with_checksum=True)
+            uploaded_version = put_once(with_checksum=True)
         except Exception as exc:
             code = _error_code(exc)
             if code in {"InvalidRequest", "NotImplemented", "501"}:
@@ -358,7 +383,7 @@ class S3BackupTarget:
                 # mandatory verify() below still uses native HEAD checksum or
                 # a full read-back, so integrity is not weakened.
                 try:
-                    put_once(with_checksum=False)
+                    uploaded_version = put_once(with_checksum=False)
                 except Exception as retry_exc:
                     retry_code = _error_code(retry_exc)
                     if retry_code in {"PreconditionFailed", "412"}:
@@ -369,6 +394,8 @@ class S3BackupTarget:
             else:
                 raise BackupRemoteError(f"Ошибка S3-загрузки: {code}") from exc
         remote = self.verify(key, size_bytes=local_size, sha256=local_sha)
+        if uploaded_version is not None and remote.version_id != uploaded_version:
+            raise BackupRemoteError("Версия объекта изменилась после загрузки")
         return RemoteObject(
             uri=remote.uri,
             bucket=remote.bucket,
@@ -377,6 +404,7 @@ class S3BackupTarget:
             sha256=local_sha,
             checksum_verified=remote.checksum_verified,
             readback_verified=remote.readback_verified,
+            version_id=remote.version_id,
         )
 
     def download(
@@ -396,7 +424,7 @@ class S3BackupTarget:
         checksum: str | None = None
         request = {"Bucket": self.bucket, "Key": remote_key}
         if version_id is not None:
-            if not version_id.strip() or version_id == "null" or not expected_sha256:
+            if not valid_version_id(version_id) or not expected_sha256:
                 raise BackupRemoteError("Для версии нужны идентификатор и SHA-256")
             request["VersionId"] = version_id
         body: Any | None = None

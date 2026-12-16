@@ -10,7 +10,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from apps.crm.models.backup import BackupRun
 from apps.crm.services.backup_crypto import FORMAT_VERSION, KEY_ID_PATTERN
-from apps.crm.services.backup_remote import BackupRemoteError, parse_s3_uri
+from apps.crm.services.backup_remote import BackupRemoteError, parse_s3_uri, valid_version_id
 
 
 class Command(BaseCommand):
@@ -44,6 +44,7 @@ class Command(BaseCommand):
             )
             and remote.get("bucket") == bucket
             and remote.get("uri") == run.remote_uri == f"s3://{bucket}/{key}"
+            and ("version_id" not in remote or valid_version_id(remote["version_id"]))
             and remote.get("checksum_verified") is True
             and type(remote.get("size_bytes")) is int
             and run.size_bytes is not None
@@ -66,6 +67,7 @@ class Command(BaseCommand):
                     "finished_at": run.finished_at.isoformat(),
                     "bucket": bucket,
                     "key": key,
+                    **({"version_id": remote["version_id"]} if "version_id" in remote else {}),
                     "size_bytes": run.size_bytes,
                     "sha256": run.sha256,
                     "plaintext_sha256": plain,

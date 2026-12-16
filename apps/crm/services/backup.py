@@ -437,6 +437,7 @@ def run_full_backup(
                     "sha256": remote.sha256,
                     "checksum_verified": remote.checksum_verified,
                     "readback_verified": remote.readback_verified,
+                    **({"version_id": remote.version_id} if remote.version_id else {}),
                     "verified_at": timezone.now().isoformat(),
                 }
 
@@ -943,6 +944,66 @@ def _validate_restore_archive(path: Path) -> None:
         raise RestoreCheckError("Не удалось проверить PostgreSQL archive") from exc
 
 
+def _admin_psql(p: dict[str, str]) -> list[str]:
+    return ["psql", "-X", "-h", p["host"], "-p", p["port"], "-U", p["user"], "-d", "postgres"]
+
+
+def _create_and_restore(
+    target_db: str,
+    restore_path: Path,
+    p: dict[str, str],
+    env: dict[str, str],
+    *,
+    allow_service_db: bool = False,
+) -> tuple[int, int, int]:
+    """Create only. Never reuse or remove a target, even on a concurrent CREATE."""
+    _assert_safe_target(target_db, allow_service_db=allow_service_db)
+    base_psql = _admin_psql(p)
+    commands = [
+        base_psql + ["-c", f'CREATE DATABASE "{target_db}";'],
+        [
+            "pg_restore",
+            "-h",
+            p["host"],
+            "-p",
+            p["port"],
+            "-U",
+            p["user"],
+            "-d",
+            target_db,
+            "--no-owner",
+            "--no-privileges",
+            "--exit-on-error",
+            str(restore_path),
+        ],
+    ]
+    for command in commands:
+        subprocess.run(  # noqa: S603 - fixed argv, no shell
+            command,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=_command_timeout(),
+        )
+    target_psql = base_psql[:-1] + [target_db]
+    table_count = _psql_scalar(
+        target_psql,
+        env,
+        "SELECT count(*) FROM information_schema.tables WHERE table_schema='public';",
+    )
+    required_count = _psql_scalar(target_psql, env, _required_tables_sql())
+    migration_count = _psql_scalar(target_psql, env, "SELECT count(*) FROM django_migrations;")
+    if table_count <= 0:
+        raise RestoreCheckError("В восстановленной БД нет таблиц")
+    if required_count != len(REQUIRED_TABLES):
+        raise RestoreCheckError(f"Обязательных таблиц {required_count} из {len(REQUIRED_TABLES)}")
+    if migration_count <= 0:
+        raise RestoreCheckError("Таблица django_migrations пуста")
+    return table_count, required_count, migration_count
+
+
 def _run_restore_locked(
     run: BackupRun,
     backup_path: Path | None,
@@ -956,7 +1017,7 @@ def _run_restore_locked(
     _assert_safe_target(target_db, allow_service_db=allow_service_db)
     p = _db_params()
     env = _pg_env()
-    base_psql = ["psql", "-h", p["host"], "-p", p["port"], "-U", p["user"], "-d", "postgres"]
+    base_psql = _admin_psql(p)
     remote_dir: tempfile.TemporaryDirectory[str] | None = None
     decrypt_dir: tempfile.TemporaryDirectory[str] | None = None
     backup_run: BackupRun | None = None
@@ -1076,32 +1137,9 @@ def _run_restore_locked(
             )
             if exists:
                 raise RestoreCheckError("Target DB уже существует; укажите новую/пустую БД")
-        commands: list[list[str]] = []
         if target_db == RESTORE_CHECK_TARGET_DB:
-            commands.append(
-                base_psql + ["-c", f'DROP DATABASE IF EXISTS "{target_db}" WITH (FORCE);']
-            )
-        commands.append(base_psql + ["-c", f'CREATE DATABASE "{target_db}";'])
-        commands.append(
-            [
-                "pg_restore",
-                "-h",
-                p["host"],
-                "-p",
-                p["port"],
-                "-U",
-                p["user"],
-                "-d",
-                target_db,
-                "--no-owner",
-                "--no-privileges",
-                "--exit-on-error",
-                str(restore_path),
-            ]
-        )
-        for command in commands:
-            subprocess.run(  # noqa: S603 - fixed argv, no shell
-                command,
+            subprocess.run(  # noqa: S603 - fixed service database
+                base_psql + ["-c", f'DROP DATABASE IF EXISTS "{target_db}" WITH (FORCE);'],
                 env=env,
                 check=True,
                 capture_output=True,
@@ -1109,24 +1147,11 @@ def _run_restore_locked(
                 stdin=subprocess.DEVNULL,
                 timeout=_command_timeout(),
             )
+        table_count, required_count, migration_count = _create_and_restore(
+            target_db, restore_path, p, env, allow_service_db=allow_service_db
+        )
         if _sha256(backup_path) != backup_run.sha256:
             raise RestoreCheckError("SHA-256 дампа изменился во время восстановления")
-        target_psql = base_psql[:-1] + [target_db]
-        table_count = _psql_scalar(
-            target_psql,
-            env,
-            "SELECT count(*) FROM information_schema.tables WHERE table_schema='public';",
-        )
-        required_count = _psql_scalar(target_psql, env, _required_tables_sql())
-        migration_count = _psql_scalar(target_psql, env, "SELECT count(*) FROM django_migrations;")
-        if table_count <= 0:
-            raise RestoreCheckError("В восстановленной БД нет таблиц")
-        if required_count != len(REQUIRED_TABLES):
-            raise RestoreCheckError(
-                f"Обязательных таблиц {required_count} из {len(REQUIRED_TABLES)}"
-            )
-        if migration_count <= 0:
-            raise RestoreCheckError("Таблица django_migrations пуста")
         run.status = BackupRun.STATUS_SUCCESS
         run.verified_at = timezone.now()
         run.meta = {
