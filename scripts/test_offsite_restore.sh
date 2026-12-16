@@ -49,5 +49,5 @@ env -i PATH="$PATH" HOME="$scratch" TMPDIR="$scratch" DJANGO_SETTINGS_MODULE=con
     DATABASE_URL="postgres://ba:$password@127.0.0.1:$(port "$db" 5432)/ba" \
     REDIS_CACHE_URL="$redis/1" REDIS_BROKER_URL="$redis/2" CELERY_BROKER_URL="$redis/2" \
     REDIS_THROTTLE_URL="$redis/3" CELERY_ZIP_BROKER_URL="$redis/4" \
-    BA_TEST_S3_ENDPOINT="$endpoint" BA_TEST_S3_ACCESS_KEY=localstorage BA_TEST_S3_SECRET_KEY="$secret" \
+    BA_DISPOSABLE_MINIO=1 BA_TEST_S3_ENDPOINT="$endpoint" BA_TEST_S3_ACCESS_KEY=localstorage BA_TEST_S3_SECRET_KEY="$secret" \
     python -m pytest -o addopts=--strict-markers -v --tb=short tests/integration/test_backup_minio.py

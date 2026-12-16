@@ -18,8 +18,10 @@ import contextlib
 import hashlib
 import json
 import os
+import shutil
 import subprocess  # noqa: S404 - real PostgreSQL utilities are the subject
 import uuid
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from urllib.parse import quote
@@ -27,6 +29,7 @@ from urllib.parse import quote
 import boto3
 import pytest
 from botocore.config import Config
+from botocore.exceptions import ClientError
 from django.core.management import call_command
 from django.db import connection
 from django.test import override_settings
@@ -41,7 +44,7 @@ from apps.crm.services.backup import (
     run_full_backup,
     run_restore,
 )
-from apps.crm.services.backup_crypto import decrypt_file, sha256_file
+from apps.crm.services.backup_crypto import decrypt_file, encrypt_file, sha256_file
 from apps.crm.services.backup_remote import BackupRemoteError, S3BackupTarget
 
 ENDPOINT = os.environ.get("BA_TEST_S3_ENDPOINT", "")
@@ -466,3 +469,68 @@ def test_scheduled_restore_requires_current_remote_object(bucket, monkeypatch, t
         client.delete_object(Bucket=name, Key=full.meta["remote"]["key"])
         assert Path(full.file_path).is_file()
         assert tasks.restore_check().startswith("failed ")
+
+
+@pytest.mark.skipif(
+    os.getenv("BA_DISPOSABLE_MINIO") != "1" or not ENDPOINT.startswith("http://127.0.0.1:"),
+    reason="Locked versions can only be discarded with the disposable container",
+)
+def test_locked_asset_recovery_after_delete_marker(tmp_path):
+    """Simulate two generations and loss of the source. Receipts survive separately."""
+    client = _client()
+    bucket_name = f"ba-assets-{uuid.uuid4().hex[:16]}"
+    client.create_bucket(Bucket=bucket_name, ObjectLockEnabledForBucket=True)
+    client.put_object_lock_configuration(
+        Bucket=bucket_name,
+        ObjectLockConfiguration={
+            "ObjectLockEnabled": "Enabled",
+            "Rule": {"DefaultRetention": {"Mode": "COMPLIANCE", "Days": 30}},
+        },
+    )
+    assert client.get_bucket_versioning(Bucket=bucket_name)["Status"] == "Enabled"
+    source = tmp_path / "source"
+    source.mkdir()
+    for key in ("media/cover.webp.enc", "packages/game.zip.enc"):
+        obj = {"Bucket": bucket_name, "Key": key}
+        receipts = {}
+        raw, encrypted = source / "raw", source / "encrypted"
+        for generation in (1, 2):
+            raw.write_bytes(f"synthetic {key} generation {generation}".encode())
+            encrypt_file(raw, encrypted, PASSPHRASE)
+            before = datetime.now(UTC)
+            result = client.put_object(**obj, Body=encrypted.read_bytes())
+            version = result["VersionId"]
+            assert version and version != "null" and version not in receipts
+            receipts[version] = (sha256_file(encrypted), sha256_file(raw))
+            locked = client.get_object_retention(**obj, VersionId=version)["Retention"]
+            assert locked["Mode"] == "COMPLIANCE"
+            assert abs(locked["RetainUntilDate"] - before - timedelta(days=30)) < timedelta(
+                minutes=1
+            )
+            encrypted.unlink()
+            raw.unlink()
+
+        assert client.head_object(**obj)["VersionId"] == version
+        assert client.delete_object(**obj)["DeleteMarker"] is True
+        with pytest.raises(ClientError) as missing:
+            client.get_object(**obj)
+        assert missing.value.response["ResponseMetadata"]["HTTPStatusCode"] == 404
+
+        for version_id, (cipher_hash, original_hash) in receipts.items():
+            with pytest.raises(ClientError) as denied:
+                client.delete_object(**obj, VersionId=version_id)
+            # This pinned MinIO build uses 400 for WORM. Reject unrelated 400s.
+            error = denied.value.response["Error"]
+            assert denied.value.response["ResponseMetadata"]["HTTPStatusCode"] == 400
+            assert error["Code"] == "InvalidRequest" and "WORM protected" in error["Message"]
+            destination = tmp_path / uuid.uuid4().hex
+            destination.mkdir()
+            response = client.get_object(**obj, VersionId=version_id)
+            assert response["VersionId"] == version_id
+            download = destination / "encrypted"
+            with contextlib.closing(response["Body"]) as stream, download.open("xb") as output:
+                shutil.copyfileobj(stream, output)
+            assert sha256_file(download) == cipher_hash
+            restored = destination / "restored"
+            decrypt_file(download, restored, PASSPHRASE)
+            assert sha256_file(restored) == original_hash
