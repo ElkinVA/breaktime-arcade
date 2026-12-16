@@ -62,8 +62,12 @@ COPY --from=builder /opt/venv /opt/venv
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN python -m playwright install --with-deps chromium-headless-shell \
  && chmod -R a+rX /ms-playwright
+# Cache immutable dependency bytecode independently of application changes.
+RUN python -I -m compileall -q -j 2 /opt/venv/lib/python*/site-packages
 COPY --chown=app:app . /app
 COPY --from=assets --chown=app:app /build/static/dist /app/static/dist
+# Check source hashes even when an overlay preserves file sizes and timestamps.
+RUN python -I -m compileall -q -j 2 -f --invalidation-mode checked-hash /app/apps /app/config
 RUN DJANGO_SETTINGS_MODULE=config.settings.build DJANGO_SECRET_KEY=build-only \
     python manage.py collectstatic --noinput \
  && chown -R app:app /app/staticfiles \
