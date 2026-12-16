@@ -402,3 +402,26 @@ def test_scheduler_lag_is_measured_before_dispatch(inputs, monkeypatch):
     assert wake[0] == [0, 0, 250, 250]
     assert wake[1][-1] == pytest.approx(233.333)
     assert wake[2] == [0, 0, 0, 0]
+
+
+def test_server_timing_end_to_end_and_missing_header(inputs, monkeypatch):
+    config, clients = inputs
+    original = Connection.getheader
+    header = "4000:2000:50:1"
+
+    def timed(self, name):
+        if name == "X-Drill-WSGI":
+            return header
+        if name == "X-Upstream-Headers":
+            return "0.011"
+        return original(self, name)
+
+    monkeypatch.setattr(Connection, "getheader", timed)
+    result = external.exercise(config, clients, 1, server_timing=True)
+    assert result["server_timing"]
+    assert result["overall"]["outside_wsgi_ms"] == [7, 7, 7, 7]
+    assert result["scheduled_seconds"]["all"][59]["sql_calls"] == [1] * 4
+    assert result["by_kind"]["catalog"]["thread_cpu_ms"] == [2] * 4
+    header = None
+    with pytest.raises(ValueError, match="WSGI"):
+        external.exercise(config, [], 1, server_timing=True)

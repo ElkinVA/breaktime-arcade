@@ -146,7 +146,7 @@ cert=$(drill_docker exec "$proxy" cat /tmp/cert.pem|base64 -w0)
 
 app=${SOCKET_DIR##*/}
 timeout "$((MINUTES*60+240))" sudo -n docker run --label "$label" --name "$app" \
-    -e CATALOG_TERMS="$CATALOG_TERMS" -e SCENARIO="$SCENARIO" -e MINUTES="$MINUTES" \
+    -e DRILL_WSGI="$DRILL_WSGI" -e CATALOG_TERMS="$CATALOG_TERMS" -e SCENARIO="$SCENARIO" -e MINUTES="$MINUTES" \
     --rm -i \
     --network "container:$tmpdb" --memory 1024m --cpus 2 \
     -e CELERY_BROKER_URL=redis://127.0.0.1:6379/2 \

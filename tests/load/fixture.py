@@ -249,10 +249,19 @@ def main():
                 worker.poll() is None and celery_app.control.ping(timeout=2) for _ in range(6)
             )
 
-        proc = subprocess.Popen(
+        target = ["config.wsgi:application"]
+        if source := os.environ.pop("DRILL_WSGI", ""):
+            from pathlib import Path
+            from tempfile import mkdtemp
+
+            # This directory lives only inside the disposable app container.
+            directory = Path(mkdtemp(prefix="drill-"))
+            (directory / "drill_wsgi.py").write_text(source)
+            target = ["--pythonpath", str(directory), "drill_wsgi:create_app()"]
+        proc = subprocess.Popen(  # noqa: S603 - fixed Gunicorn targets and private temp path
             [
                 "/opt/venv/bin/gunicorn",
-                "config.wsgi:application",
+                *target,
                 "--bind",
                 "127.0.0.1:8000",
                 "--workers",

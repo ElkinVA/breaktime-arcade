@@ -232,3 +232,31 @@ def test_wrong_tick_inside_one_second_and_late_dependent_response():
     rows[i] = replace(rows[i], tick=49)
     with pytest.raises(ValueError, match="Off-schedule"):
         report(rows, 1)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [None, "", "-1:1:0:0", "1:1:0", "1:0:0:0,1:0:0:0", "2:0:3:1", "3:1:2:0", "1" * 11 + ":0:0:0"],
+)
+def test_invalid_wsgi_sample(raw):
+    from .metrics import WsgiTiming
+
+    with pytest.raises(ValueError):
+        WsgiTiming.parse(raw)
+
+
+def test_paired_wsgi_residuals_and_incomplete_instrumentation():
+    from .metrics import WsgiTiming, slow_requests
+
+    a = replace(sample(), upstream_ms=20, finished=1, wsgi=WsgiTiming.parse("4000:1000:1200:4"))
+    b = replace(sample(), upstream_ms=30, wsgi=WsgiTiming.parse("28000:21000:0:0"))
+    c = replace(sample(), upstream_ms=6, wsgi=WsgiTiming.parse("6333:1123:2210:2"))
+    batch = summary([a, b, c])
+    assert batch["outside_wsgi_ms"] == [2, 16, 16, 16]
+    assert batch["sql_calls"] == [2, 4, 4, 4]
+    assert batch["sql_execute_ms"] == [1.2, 2.21, 2.21, 2.21]
+    assert batch["thread_cpu_ms"] == [1.123, 21, 21, 21]
+    (slow,) = slow_requests([a, b, c])
+    assert slow["outside_wsgi_ms"] == 16 and slow["wsgi_ms"] == 4
+    with pytest.raises(ValueError, match="Incomplete WSGI"):
+        summary([a, sample()])

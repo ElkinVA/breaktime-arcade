@@ -23,6 +23,7 @@ from threading import Lock
 from .fixture import TAG_NAMES
 from .metrics import (
     Sample,
+    WsgiTiming,
     burst_summary,
     meets_thresholds,
     proxy_timing,
@@ -100,6 +101,7 @@ def exercise(
     preconnect=False,
     gzip_enabled=False,
     catalog_terms=False,
+    server_timing=False,
 ):
     if preconnect and scenario not in {"s2", "s3"}:
         raise ValueError("Only S2 and S3 have a preconnected diagnostic run")
@@ -180,6 +182,7 @@ def exercise(
                 proxy,
                 retries,
                 connect_ms,
+                WsgiTiming.parse(response.getheader("X-Drill-WSGI")) if server_timing else None,
             )
         )
         if kind == "catalog":
@@ -331,6 +334,7 @@ def exercise(
             connection_setup_s=setup_seconds,
             client_cpu_s=used,
             catalog_terms=catalog_terms,
+            server_timing=server_timing,
             accept_encoding="gzip" if gzip_enabled else "identity",
             response_bodies=totals(bodies),
             catalog_bodies=totals(catalog_bodies),
@@ -378,6 +382,11 @@ def main():
         help="Seed and verify ten tags and three genres in S1/S4",
     )
     parser.add_argument("--gzip", action="store_true", help="Negotiate gzip and time decompression")
+    parser.add_argument(
+        "--server-timing",
+        action="store_true",
+        help="Measure WSGI, thread CPU and SQL during diagnostics",
+    )
     parser.add_argument("--pool-max", type=int, choices=(2, 3, 4), default=4)
     parser.add_argument("--minutes", type=int, choices=range(1, 31), default=1)
     parser.add_argument("--scenario", choices=("s1", "s2", "s3", "s4"), default="s4")
@@ -401,6 +410,7 @@ def main():
         "SCENARIO": args.scenario,
         "CATALOG_TERMS": "1" if args.catalog_terms else "0",
         "POOL_MAX": str(args.pool_max),
+        "DRILL_WSGI": (folder / "timed_wsgi.py").read_text() if args.server_timing else "",
         "FIXTURE": (folder / "fixture.py").read_text(),
     }
     for key in ("APP_IMAGE", "DB_IMAGE", "CACHE_IMAGE", "PROXY_IMAGE"):
@@ -449,6 +459,7 @@ def main():
                 preconnect=args.preconnect,
                 gzip_enabled=args.gzip,
                 catalog_terms=args.catalog_terms,
+                server_timing=args.server_timing,
             )
             proc.stdin.write("DONE\n")
             proc.stdin.flush()

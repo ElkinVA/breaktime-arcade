@@ -4,6 +4,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 from math import ceil, isfinite
+from typing import Self
 
 RATES = {"catalog": 60, "api": 10, "heartbeat": 10, "result": 5, "create": 5, "activate": 5}
 
@@ -30,6 +31,33 @@ def proxy_timing(value: str | None) -> float:
 
 
 @dataclass(frozen=True, slots=True)
+class WsgiTiming:
+    wall_us: int
+    cpu_us: int
+    sql_us: int
+    calls: int
+
+    @classmethod
+    def parse(cls, raw: str | None) -> Self:
+        if not raw or not re.fullmatch(r"[0-9]{1,10}(?::[0-9]{1,10}){3}", raw):
+            raise ValueError("Missing or invalid WSGI timing")
+        timing = cls(*map(int, raw.split(":")))
+        if timing.sql_us > timing.wall_us or (not timing.calls and timing.sql_us):
+            raise ValueError("Inconsistent SQL timing")
+        return timing
+
+    def measurements(self, upstream_ms: float):
+        return {
+            "wsgi_ms": self.wall_us / 1000,
+            "thread_cpu_ms": self.cpu_us / 1000,
+            "sql_execute_ms": self.sql_us / 1000,
+            "sql_calls": self.calls,
+            # Paired durations, not a difference of independently ranked samples.
+            "outside_wsgi_ms": round(max(0.0, upstream_ms - self.wall_us / 1000), 3),
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class Sample:
     kind: str
     tick: int
@@ -42,6 +70,7 @@ class Sample:
     proxy_ms: float
     retries: int = 0
     connect_ms: float = 0.0
+    wsgi: WsgiTiming | None = None
 
     def __post_init__(self):
         times = self.due, self.dispatched, self.sent, self.headers, self.finished
@@ -80,6 +109,12 @@ def summary(rows: list[Sample]):
         ("upstream_headers", [r.upstream_ms for r in rows]),
     ]:
         result[label + "_ms"] = quantiles(values)
+    timed = [r.wsgi.measurements(r.upstream_ms) for r in rows if r.wsgi is not None]
+    if timed:
+        if len(timed) != len(rows):
+            raise ValueError("Incomplete WSGI timing")
+        for key in timed[0]:
+            result[key] = quantiles([t[key] for t in timed])
     return result
 
 
@@ -99,6 +134,7 @@ def slow_requests(rows: list[Sample]):
             "proxy_headers_ms": round(r.proxy_ms, 3),
             "upstream_headers_ms": round(r.upstream_ms, 3),
             "upstream_retries": r.retries,
+            **(r.wsgi.measurements(r.upstream_ms) if r.wsgi else {}),
         }
         for r in sorted(slow, key=lambda row: (row.tick, row.kind))
     ]
