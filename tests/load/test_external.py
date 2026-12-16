@@ -27,7 +27,7 @@ class Connection:
     path = ""
     closed = False
 
-    def __init__(self, path, tls):
+    def __init__(self, path, tls, clock):
         path.append(self)
 
     def request(self, method, path, body=None, headers=None):
@@ -80,8 +80,12 @@ def inputs(monkeypatch):
     def sleep(seconds):
         clock.now += seconds
 
-    monkeypatch.setattr(external, "clock", lambda: clock.now)
-    monkeypatch.setattr(external, "time", SimpleNamespace(sleep=sleep, process_time=lambda: 0))
+    monkeypatch.setattr(external, "raw_clock", lambda: clock.now)
+    monkeypatch.setattr(
+        external,
+        "time",
+        SimpleNamespace(sleep=sleep, process_time=lambda: 0, perf_counter=lambda: clock.now),
+    )
     monkeypatch.setattr(external, "ThreadPoolExecutor", lambda **kwargs: nullcontext(Immediate()))
     monkeypatch.setattr(external, "ssl", Mock())
     monkeypatch.setattr(external, "Tunnel", Connection)
@@ -428,3 +432,28 @@ def test_server_timing_end_to_end_and_missing_header(inputs, monkeypatch):
     header = None
     with pytest.raises(ValueError, match="WSGI"):
         external.exercise(config, [], 1, server_timing=True)
+
+
+def test_cpu_schedule_is_paired_with_results(inputs):
+    from contextlib import contextmanager
+
+    @contextmanager
+    def monitor():
+        result = {}
+        yield 1234.5, result
+        result.update(aligned=True)
+
+    config, clients = inputs
+    report = external.exercise(config, clients, 1, cpu_probe=monitor())
+    assert report["cpu_timeline"] == {"aligned": True}
+    assert report["scheduler_wake_ms"] == [[0, 0, 0, 0]] * 60
+    assert report["overall"]["count"] == 5700
+    assert report["elapsed_s"] == pytest.approx(60 - 1 / 60)
+
+
+@pytest.mark.parametrize("scenario", ["s2", "s3"])
+def test_fixed_schedules_reject_cpu_samples(monkeypatch, scenario):
+    monkeypatch.setattr("sys.argv", ["load", "host", "--scenario", scenario, "--cpu-samples"])
+    with pytest.raises(SystemExit) as exc:
+        external.main()
+    assert exc.value.code == 2

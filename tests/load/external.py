@@ -16,10 +16,13 @@ import tempfile
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from http.client import HTTPSConnection
 from pathlib import Path
 from threading import Lock
 
+from .cpu_monitor import observe
+from .cpu_probe import raw_clock
 from .fixture import TAG_NAMES
 from .metrics import (
     Sample,
@@ -33,24 +36,23 @@ from .metrics import (
     upstream_timing,
 )
 
-clock = time.perf_counter
-
 
 class Tunnel(HTTPSConnection):
-    def __init__(self, path, tls):
+    def __init__(self, path, tls, clock):
+        self.clock = clock
         super().__init__("127.0.0.1", timeout=15, context=tls)
         self.path = path
         self.opens = 0
 
     def connect(self):
-        started = clock()
+        started = self.clock()
         self.opens += 1
         sock = socket.socket(socket.AF_UNIX)
         sock.settimeout(self.timeout)
         try:
             sock.connect(self.path)
             self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
-            self.connect_ms = (clock() - started) * 1000
+            self.connect_ms = (self.clock() - started) * 1000
         except BaseException:
             sock.close()
             raise
@@ -102,13 +104,23 @@ def exercise(
     gzip_enabled=False,
     catalog_terms=False,
     server_timing=False,
+    cpu_probe=None,
 ):
     if preconnect and scenario not in {"s2", "s3"}:
         raise ValueError("Only S2 and S3 have a preconnected diagnostic run")
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     tls.load_verify_locations(cadata=base64.b64decode(config["cert"]).decode())
-    clients = [Tunnel(path, tls) for _ in range(300)]
-    probe = Tunnel(path, tls)
+    clock = time.perf_counter if cpu_probe is None else raw_clock
+    clients = [Tunnel(path, tls, clock) for _ in range(300)]
+    probe = Tunnel(path, tls, clock)
+
+    def wait_until(due):
+        time.sleep(max(0, due - clock()))
+        # Linux sleep and the raw diagnostic clock can advance at different rates.
+        if cpu_probe is not None:
+            while (remaining := due - clock()) > 0:
+                time.sleep(remaining)
+
     locks = [Lock() for _ in clients]
     # Each client updates its totals under its existing connection lock.
     empty = {"gzip_count": 0, "encoded_bytes": 0, "decoded_bytes": 0}
@@ -240,7 +252,10 @@ def exercise(
         reply = send(i, "api", "/api/v1/games/different_users/leaderboard", 200, tick, due)
         assert "entries" in reply
 
-    try:
+    with ExitStack() as stack:
+        stack.callback(probe.close)
+        for client in clients:
+            stack.callback(client.close)
         ping()
         setup_start = clock()
         if preconnect:
@@ -252,8 +267,12 @@ def exercise(
                 for future in pending:
                     future.result()
         setup_seconds = clock() - setup_start if preconnect else 0
+        scheduled = timeline = None
+        if cpu_probe is not None:
+            scheduled, timeline = stack.enter_context(cpu_probe)
+            wait_until(scheduled)
         cpu = time.process_time()
-        begin = clock()
+        begin = clock() if scheduled is None else scheduled
         started = [begin - 60 + i / 5 for i in range(300)]
         jobs = []
         wake_ms = []
@@ -264,7 +283,7 @@ def exercise(
                     tasks = []
                     for i in range(300):
                         due = phase_start + i / rate
-                        time.sleep(max(0, due - clock()))
+                        wait_until(due)
                         tasks.append(pool.submit(action, i, i, due))
                     for task in tasks:
                         task.result()
@@ -272,13 +291,13 @@ def exercise(
             if scenario == "s3":
                 for i in range(300):
                     due = begin + i / 60
-                    time.sleep(max(0, due - clock()))
+                    wait_until(due)
                     jobs.append(pool.submit(save, i, due))
                     if i == 120:
                         trigger()
             for tick in range(0 if scenario in {"s2", "s3"} else minutes * 3600):
                 due = begin + tick / 60
-                time.sleep(max(0, due - clock()))
+                wait_until(due)
                 # Measure the scheduler before submitting work to the thread pool.
                 wake_ms.append((clock() - due) * 1000)
                 jobs.append(pool.submit(send, tick % 300, "catalog", "/en/games/", 200, tick, due))
@@ -319,9 +338,12 @@ def exercise(
                 job.result()
         elapsed = clock() - begin
         used = time.process_time() - cpu
+        stack.close()
         if preconnect and any(c.opens != 1 for c in clients):
             raise RuntimeError("Connection reopened during preconnected run")
         result = report(rows, minutes, scenario)
+        if timeline is not None:
+            result["cpu_timeline"] = timeline
         if scenario in {"s1", "s4"}:
             if len(wake_ms) != minutes * 3600:
                 raise RuntimeError("Incomplete scheduler timeline")
@@ -344,10 +366,6 @@ def exercise(
         if scenario == "s3":
             result["http_samples"] = [(r.finished - r.due) * 1000 for r in rows]
         return result
-    finally:
-        probe.close()
-        for c in clients:
-            c.close()
 
 
 def check_pool(check, expected, scenario):
@@ -387,6 +405,11 @@ def main():
         action="store_true",
         help="Measure WSGI, thread CPU and SQL during diagnostics",
     )
+    parser.add_argument(
+        "--cpu-samples",
+        action="store_true",
+        help="Collect per-second cgroup v2 CPU counters for disposable S1/S4 app and database",
+    )
     parser.add_argument("--pool-max", type=int, choices=(2, 3, 4), default=4)
     parser.add_argument("--minutes", type=int, choices=range(1, 31), default=1)
     parser.add_argument("--scenario", choices=("s1", "s2", "s3", "s4"), default="s4")
@@ -396,6 +419,10 @@ def main():
         help="Diagnostic S2/S3 run using existing TLS connections",
     )
     args = parser.parse_args()
+    if args.cpu_samples and not hasattr(time, "CLOCK_MONOTONIC_RAW"):
+        parser.error("--cpu-samples needs CLOCK_MONOTONIC_RAW")
+    if args.cpu_samples and args.scenario not in {"s1", "s4"}:
+        parser.error("--cpu-samples requires --scenario s1 or --scenario s4")
     if args.catalog_terms and args.scenario not in {"s1", "s4"}:
         parser.error("--catalog-terms requires --scenario s1 or --scenario s4")
     if args.preconnect and args.scenario not in {"s2", "s3"}:
@@ -460,6 +487,9 @@ def main():
                 gzip_enabled=args.gzip,
                 catalog_terms=args.catalog_terms,
                 server_timing=args.server_timing,
+                cpu_probe=observe(args.host, Path(remote).name, variables["DB_IMAGE"], args.minutes)
+                if args.cpu_samples
+                else None,
             )
             proc.stdin.write("DONE\n")
             proc.stdin.flush()
