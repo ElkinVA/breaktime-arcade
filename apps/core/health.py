@@ -13,13 +13,27 @@ def healthz(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"status": "ok"})
 
 
+def _probe_database() -> None:
+    # Do not change the timeout of normal requests or check out a second
+    # connection when this thread already holds one.
+    if getattr(connection, "connection", None) is None:
+        pool = getattr(connection, "pool", None)
+        if pool is not None:
+            pool.open()
+            with pool.connection(timeout=2) as session, session.cursor() as cursor:
+                cursor.execute("SELECT 1")
+                cursor.fetchone()
+            return
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1")
+        cursor.fetchone()
+
+
 def readiness_checks() -> dict[str, str]:
     checks: dict[str, str] = {}
 
     try:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT 1")
-            cursor.fetchone()
+        _probe_database()
         checks["db"] = "ok"
     except Exception:
         checks["db"] = "fail"
@@ -36,6 +50,23 @@ def readiness_checks() -> dict[str, str]:
     except Exception:
         checks["broker"] = "fail"
 
+    backup_enabled = getattr(settings, "BA_BACKUP_CHECK_ENABLED", False)
+    upload_required = getattr(settings, "BACKUP_UPLOAD_REQUIRED", False)
+    restore_required = getattr(settings, "BACKUP_REQUIRE_RESTORE_VERIFICATION", False)
+    if checks["db"] != "ok":
+        # Language and backup state both require database access. Preserve
+        # their monitoring labels without waiting on the same outage again.
+        checks["i18n"] = "fail"
+        if backup_enabled:
+            checks["backup"] = "fail"
+            if upload_required or restore_required:
+                checks["backup_local"] = "fail"
+            if upload_required:
+                checks["backup_remote"] = "fail"
+            if restore_required:
+                checks["backup_restore"] = "fail"
+        return checks
+
     try:
         from apps.i18n.services.accept_language import is_fallback_language_active
 
@@ -43,15 +74,13 @@ def readiness_checks() -> dict[str, str]:
     except Exception:
         checks["i18n"] = "fail"
 
-    if getattr(settings, "BA_BACKUP_CHECK_ENABLED", False):
+    if backup_enabled:
         try:
             from apps.crm.services.backup import (
                 backup_readiness_status,
                 latest_backup_age_hours,
             )
 
-            upload_required = bool(getattr(settings, "BACKUP_UPLOAD_REQUIRED", False))
-            restore_required = bool(getattr(settings, "BACKUP_REQUIRE_RESTORE_VERIFICATION", False))
             if upload_required or restore_required:
                 status = backup_readiness_status()
                 checks["backup"] = str(status["overall"])

@@ -317,3 +317,62 @@ def test_collectstatic_keeps_public_assets_readable_and_uploads_private(tmp_path
         path = tmp_path / ("public" if alias == "staticfiles" else "media") / name
         assert S_IMODE(path.stat().st_mode) == file_mode
         assert S_IMODE(path.parent.stat().st_mode) == dir_mode
+
+
+@pytest.mark.parametrize("available", [False, True])
+@override_settings(BA_BACKUP_CHECK_ENABLED=True)
+def test_readyz_bounds_pool_wait_and_skips_dependent_queries(monkeypatch, available):
+    from unittest.mock import MagicMock
+
+    from apps.core.health import readyz
+
+    _health_dependencies(monkeypatch)
+    pool = MagicMock()
+    db = SimpleNamespace(pool=pool, connection=None)
+    language = MagicMock(return_value=True)
+    backup = MagicMock(return_value=0.1)
+    monkeypatch.setattr("apps.core.health.connection", db)
+    monkeypatch.setattr("apps.i18n.services.accept_language.is_fallback_language_active", language)
+    monkeypatch.setattr("apps.crm.services.backup.latest_backup_age_hours", backup)
+    if not available:
+        pool.connection.side_effect = TimeoutError
+    response = readyz(RequestFactory().get("/readyz"))
+    checks = json.loads(response.content)["checks"]
+    pool.open.assert_called_once_with()
+    pool.connection.assert_called_once_with(timeout=2)
+    assert checks["cache"] == checks["broker"] == "ok"
+    if available:
+        assert response.status_code == 200
+        pool.connection.return_value.__exit__.assert_called_once()
+        language.assert_called_once()
+        backup.assert_called_once()
+    else:
+        assert response.status_code == 503
+        assert checks["db"] == checks["backup"] == checks["i18n"] == "fail"
+        language.assert_not_called()
+        backup.assert_not_called()
+
+
+@override_settings(
+    BA_BACKUP_CHECK_ENABLED=True,
+    BACKUP_UPLOAD_REQUIRED=True,
+    BACKUP_REQUIRE_RESTORE_VERIFICATION=True,
+)
+def test_readyz_keeps_backup_probes_on_db_failure(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from apps.core.health import readiness_checks
+
+    _health_dependencies(monkeypatch)
+    db = MagicMock()
+    db.connection = object()
+    db.cursor.side_effect = RuntimeError
+    status = MagicMock()
+    monkeypatch.setattr("apps.core.health.connection", db)
+    monkeypatch.setattr("apps.crm.services.backup.backup_readiness_status", status)
+    checks = readiness_checks()
+    db.pool.connection.assert_not_called()
+    db.cursor.assert_called_once()
+    status.assert_not_called()
+    for name in ("db", "i18n", "backup", "backup_local", "backup_remote", "backup_restore"):
+        assert checks[name] == "fail"
