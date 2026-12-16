@@ -750,6 +750,7 @@ def test_compose_config_does_not_inherit_dev_env(tmp_path: Path) -> None:
         service = data["services"][name]
         environment = service["environment"]
         assert environment["PROD_SENTINEL"] == "prod"
+        assert environment["SENTRY_RELEASE"] == f"sha-{PRODUCT_SHA}"
         assert "DEV_SENTINEL" not in environment
         assert environment["RUN_MIGRATIONS"] == "0"
         assert environment["DJANGO_SETTINGS_MODULE"] == "config.settings.prod"

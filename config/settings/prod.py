@@ -9,6 +9,8 @@ from django.core.exceptions import ImproperlyConfigured
 from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
 
+from config.sentry_privacy import DiagnosticTransport
+
 from .backup_validation import validate_backup_configuration
 from .base import *  # noqa: F403
 from .base import env, env_bool, env_list
@@ -81,5 +83,13 @@ if SENTRY_DSN:
         environment=env("SENTRY_ENV", "production"),
         integrations=[DjangoIntegration(), CeleryIntegration()],
         send_default_pii=False,
+        release=env("SENTRY_RELEASE"),
+        transport=DiagnosticTransport,
+        include_local_variables=False,
+        include_source_context=False,
+        max_request_body_size="never",
+        auto_session_tracking=False,
+        send_client_reports=False,
+        propagate_traces=False,
         traces_sample_rate=0.05,
     )

@@ -1,6 +1,6 @@
 # Production readiness checklist и обязательные переменные
 
-Обновлено 15 декабря 2026 года. Исходная проверка выполнена на коммите `8f1d7aa6e197ca59b79e31056087bcb32e02069f`.
+Обновлено 16 декабря 2026 года. Исходная проверка выполнена на коммите `8f1d7aa6e197ca59b79e31056087bcb32e02069f`.
 Статус: **не Production Ready**. Production не разворачивался, DNS/TLS/public
 80/443 не открывались. Документ фиксирует технические ворота, которые нужно
 закрыть до публичного запуска, и не заменяет продуктовую/юридическую приёмку
@@ -43,6 +43,30 @@ python3 infra/scripts/render_prod_nginx.py --check-domains skipster.games runtim
 и загрузку опубликованной версии игры. Согласуйте переключение и план
 возврата. При выпуске проверка пары выполняется до изменения состояния
 релиза и повторяется при генерации конфигурации Nginx.
+
+### Проверка данных диагностики
+
+При пустом `SENTRY_DSN` приложение не инициализирует Sentry. До включения
+проверить регион проекта, получателей, сроки хранения и правила обработки.
+Production Compose передаёт `SENTRY_RELEASE` из тега образа `sha-<40 hex>`.
+Для проверки без сети запустить на собранном образе:
+
+```bash
+docker run --rm -i --network none --entrypoint python "ba/app:$IMAGE_TAG" - < tests/image_sentry_privacy.py
+```
+
+Фильтр в `config/sentry_privacy.py` оставляет класс исключения, функции и
+номера строк кода проекта. Не передаются текст ошибки, исходники, локальные
+переменные, запрос, адрес пользователя, аргументы задач, вложения и история
+действий SDK. Вместо произвольного текста записи журнала остаётся общая метка.
+Для выборочных транзакций остаются категория операции, технические идентификаторы
+и время, без отдельных запросов и маршрутов. Распространение заголовков
+трассировки отключено. Профили и прочие типы пакетов отбрасываются.
+
+После подключения выполнить отдельный тест в согласованном проекте EU.
+Проверить получение события, версию, содержимое полей и отсутствие тестовых
+маркеров на стороне получателя. Тест контейнера проверяет только исходящий пакет.
+Для клиентского кода отдельно проверить карты исходников и правила сбора.
 
 ## 2. Go/no-go checklist
 
@@ -174,7 +198,7 @@ python3 infra/scripts/render_prod_nginx.py --check-domains skipster.games runtim
 | Backup | локальная зашифрованная копия, внешняя загрузка по настройке | обязательны шифрование, внешнее хранение и проверка восстановления из внешнего источника |
 | HSTS | Django наследует настройки production, проверить заголовок на HTTPS-ответе | 63 072 000 секунд, includeSubDomains/preload |
 | Игровой домен | `games.staging.test`, loopback/allowlist | `GAMES_DOMAIN`, wildcard TLS |
-| Наблюдаемость | Mailpit, Sentry при наличии DSN | Sentry production (optional), SMTP/S3 alerts |
+| Наблюдаемость | Mailpit, Sentry при наличии DSN | Sentry EU после проверки доставки, SMTP/S3 alerts |
 | Секреты | отдельные staging-секреты | отдельные production-секреты, другой secret store |
 
 Staging нельзя считать доказательством production browser gate: текущий
@@ -285,7 +309,7 @@ lifecycle/object lock и production restore drill ещё не предостав
 | `BROWSER_AUTOTEST_REPORT_MAX_AGE_SECONDS` | stale evidence | нет | 7 дней по умолчанию (604800) | свой | да (политика) |
 | `BROWSER_AUTOTEST_INSECURE_TLS` | allow self-signed | нет; если задана — `False` | preflight отклоняет `true` в production | `true` в dev | нет |
 | `BROWSER_AUTOTEST_RESOLVER` | test DNS | нет | `nginx` в compose | `nginx` | нет |
-| `SENTRY_DSN` / `SENTRY_ENV` | error reporting | нет | HTTPS DSN; без PII (`send_default_pii=False`) | staging | да |
+| `SENTRY_DSN` / `SENTRY_ENV` | error reporting | нет | HTTPS DSN, фильтр `DiagnosticTransport`, среда production или staging | staging | да |
 | `CDN_BASE_URL` | media CDN | нет | только HTTPS, если задан | пусто | да |
 | `DB_POOL_ENABLED` / `DB_POOL_MIN` / `DB_POOL_MAX` | DB pool | нет | 2/8 по умолчанию; согласовать с нагрузкой | свой | нет |
 

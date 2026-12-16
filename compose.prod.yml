@@ -31,6 +31,7 @@ x-prod-app: &prod-app
   environment:
     DJANGO_SETTINGS_MODULE: config.settings.prod
     BA_SETTINGS_PROFILE: "production"
+    SENTRY_RELEASE: "${IMAGE_TAG:?IMAGE_TAG is required}"
     DEBUG: "False"
     RUN_MIGRATIONS: "0"
     RUN_COLLECTSTATIC: "0"
