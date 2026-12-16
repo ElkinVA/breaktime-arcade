@@ -210,8 +210,8 @@ staging включает Basic Auth на портале, а harness не име�
 | `CELERY_BROKER_URL` | Celery broker alias | да | совпадает с broker | свой | нет |
 | `REDIS_THROTTLE_URL` | throttle Redis | да | отдельный instance | свой | нет |
 | `CELERY_ZIP_BROKER_URL` | zip broker | да | `redis://redis-zip:6379/0` | свой | нет |
-| `EMAIL_HOST` | SMTP host | да | FQDN провайдера, TLS | `mailpit` | да (SMTP) |
-| `EMAIL_PORT` | SMTP port | да | 587/465 по провайдеру | 1025 | да |
+| `EMAIL_HOST` | SMTP host | да | имя или IP без схемы и порта | `mailpit` | да (SMTP) |
+| `EMAIL_PORT` | SMTP port | да | порт STARTTLS, обычно 587 | 1025 | да |
 | `EMAIL_USER` | SMTP user | условно | если провайдер требует; secret store | пусто | да |
 | `EMAIL_PASSWORD` | SMTP password | условно | если `EMAIL_USER` задан; secret store | пусто | да |
 | `EMAIL_USE_TLS` | SMTP TLS | да | `True` для production | `False` (Mailpit) | нет |

@@ -358,9 +358,46 @@ PY
         [[ "${!url_var}" =~ ^redis:// ]] || die "$url_var must use redis://"
     done
 
-    [[ "$EMAIL_PORT" =~ ^[0-9]+$ ]] || die "EMAIL_PORT must be numeric"
-    (( EMAIL_PORT >= 1 && EMAIL_PORT <= 65535 )) || die "EMAIL_PORT must be in 1..65535"
-    [[ "$DEFAULT_FROM_EMAIL" == *@* ]] || die "DEFAULT_FROM_EMAIL must be an email address"
+    # Validate exported values without printing addresses or opening a connection.
+    "$PYTHON_BIN" - <<'PY' || die "invalid SMTP configuration"
+import os
+import re
+from email.headerregistry import Address
+from ipaddress import ip_address
+
+
+def hostname(value):
+    try:
+        name = value.encode("idna").decode("ascii")
+    except UnicodeError:
+        return False
+    return len(name) <= 253 and all(
+        re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", label)
+        for label in name.split(".")
+    )
+
+
+host = os.environ["EMAIL_HOST"]
+try:
+    ip_address(host)
+except ValueError:
+    if not hostname(host.removesuffix(".")):
+        raise SystemExit("EMAIL_HOST must be a hostname or IP address without a port")
+
+port = os.environ["EMAIL_PORT"]
+if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+    raise SystemExit("EMAIL_PORT must be in 1..65535")
+
+sender = os.environ["DEFAULT_FROM_EMAIL"]
+try:
+    addr = Address(addr_spec=sender)
+    valid = addr.username and addr.addr_spec == sender and hostname(addr.domain)
+except Exception:
+    # The stdlib parser raises several exception types for malformed input.
+    valid = False
+if not valid:
+    raise SystemExit("DEFAULT_FROM_EMAIL must be one mailbox address")
+PY
     if [[ -n "${EMAIL_USER:-}" ]]; then
         reject_placeholder EMAIL_USER
     fi

@@ -3400,3 +3400,45 @@ def test_release_detached_head_requires_matching_tag(tmp_path: Path) -> None:
         assert check(ref).stdout.strip() == f"sha-{sha}"
     for ref in ("HEAD", sha, "v1^0", "refs/heads/main", "previous"):
         assert check(ref).returncode != 0, ref
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("DEFAULT_FROM_EMAIL", "@portal.test"),
+        ("DEFAULT_FROM_EMAIL", "player@"),
+        ("DEFAULT_FROM_EMAIL", "player@@portal.test"),
+        ("DEFAULT_FROM_EMAIL", "one@portal.test,two@portal.test"),
+        ("DEFAULT_FROM_EMAIL", "one@-portal.test"),
+        ("DEFAULT_FROM_EMAIL", "two words@portal.test"),
+        ("EMAIL_HOST", "smtp://mail.portal.test"),
+        ("EMAIL_HOST", "mail.portal.test:587"),
+        ("EMAIL_HOST", "mail portal.test"),
+        ("EMAIL_PORT", "18446744073709551617"),
+        ("EMAIL_PORT", "099999"),
+    ],
+)
+def test_release_invalid_smtp_before_docker(tmp_path: Path, field: str, value: str) -> None:
+    certs = _certs(tmp_path)
+    env_file = _write_env(tmp_path, certs, **{field: value})
+    env = _script_env(tmp_path, certs, env_file, _fake_tools(tmp_path))
+    result = _run_script("release.sh", ["--check"], env)
+    assert result.returncode != 0
+    assert field in result.stderr
+    assert value not in result.stderr
+    assert _calls(tmp_path) == ""
+
+
+@pytest.mark.parametrize("host", ["smtp.portal.test", "192.0.2.1", "2001:db8::1"])
+def test_release_smtp_starttls(tmp_path: Path, host: str) -> None:
+    certs = _certs(tmp_path)
+    env_file = _write_env(
+        tmp_path,
+        certs,
+        EMAIL_HOST=host,
+        EMAIL_PORT="00587",
+        DEFAULT_FROM_EMAIL="notifications+games@portal.test",
+    )
+    env = _script_env(tmp_path, certs, env_file, _fake_tools(tmp_path))
+    result = _run_script("release.sh", ["--check"], env)
+    assert result.returncode == 0, result.stderr
