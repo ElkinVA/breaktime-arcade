@@ -3,23 +3,48 @@
 from __future__ import annotations
 
 from typing import Any
+from uuid import uuid4
 
 from django.core.cache import cache
 
 from apps.i18n.models import Language, TranslationEntry
 
-# Do not reuse dictionaries where empty entries suppress fallback.
-CACHE_KEY = "i18n:dictionary:v3:{code}"
+# Read both keys in one cache request. Never accept a dictionary from a
+# previous publication, even if a slow reader stored it after invalidation.
+CACHE_KEY = "i18n:dictionary:v4:{code}"
+GENERATION_KEY = "i18n:dictionary:generation:{code}"
 CACHE_TTL = 3600
+Dictionary = dict[str, dict[str, str]]
 
 
-def get_dictionary(language: Language) -> dict[str, dict[str, str]]:
+def cached_dictionaries(codes: list[str]) -> dict[str, Dictionary]:
+    """Read valid pairs without populating the cache, also for mail preflight."""
+    keys = [(code, CACHE_KEY.format(code=code), GENERATION_KEY.format(code=code)) for code in codes]
+    snapshot = cache.get_many([key for _, data, generation in keys for key in (data, generation)])
+    found = {}
+    for code, key, generation in keys:
+        pair = snapshot.get(key)
+        if (
+            isinstance(pair, tuple)
+            and len(pair) == 2
+            and isinstance(pair[0], str)
+            and pair[0] == snapshot.get(generation)
+            and isinstance(pair[1], dict)
+        ):
+            found[code] = pair[1]
+    return found
+
+
+def get_dictionary(language: Language) -> Dictionary:
     """Возвращает {namespace: {key: value}} для опубликованных переводов."""
-    key = CACHE_KEY.format(code=language.code)
-    cached: dict[str, dict[str, str]] | None = cache.get(key)
+    code = language.code
+    cached = cached_dictionaries([code]).get(code)
     if cached is not None:
         return cached
 
+    # Acquire the generation BEFORE querying the database. Only the payload
+    # is written after the query. A delayed writer cannot restore its token.
+    generation = cache.get_or_set(GENERATION_KEY.format(code=code), lambda: uuid4().hex, CACHE_TTL)
     entries = TranslationEntry.objects.filter(
         language=language,
         status=TranslationEntry.STATUS_PUBLISHED,
@@ -30,7 +55,7 @@ def get_dictionary(language: Language) -> dict[str, dict[str, str]]:
         if value.strip():
             result.setdefault(namespace, {})[entry_key] = value
 
-    cache.set(key, result, CACHE_TTL)
+    cache.set(CACHE_KEY.format(code=code), (generation, result), CACHE_TTL)
     return result
 
 
@@ -76,4 +101,10 @@ def translate(
 
 
 def invalidate_language(language: Language) -> None:
-    cache.delete(CACHE_KEY.format(code=language.code))
+    cache.delete_many(
+        [
+            GENERATION_KEY.format(code=language.code),
+            CACHE_KEY.format(code=language.code),
+            f"i18n:dictionary:v3:{language.code}",
+        ]
+    )

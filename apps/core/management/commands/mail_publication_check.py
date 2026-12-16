@@ -3,14 +3,13 @@
 from typing import Any
 
 from django.conf import settings
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.core.validators import DomainNameValidator
 
 from apps.core.branding import public_mailbox, public_support_email
 from apps.i18n.models import Language, TranslationEntry
-from apps.i18n.services.dictionary import CACHE_KEY
+from apps.i18n.services.dictionary import cached_dictionaries
 
 
 def smtp_issues() -> list[str]:
@@ -60,18 +59,16 @@ def contact_issues(languages: list[Language]) -> list[str]:
     }
     # Read existing dictionaries without warming or invalidating them. A cached
     # dictionary missing the key uses English, even if the DB now has a value.
-    keys = {row.code: CACHE_KEY.format(code=row.code) for row in languages}
-    cached = cache.get_many(list(keys.values()))
+    codes = [row.code for row in languages]
     current = contacts.copy()
-    for code, cache_key in keys.items():
-        if cache_key in cached:
-            current.pop(code, None)
-            footer = cached[cache_key].get("footer", {})
-            if "email" in footer:
-                current[code] = footer["email"]
+    for code, dictionary in cached_dictionaries(codes).items():
+        current.pop(code, None)
+        footer = dictionary.get("footer", {})
+        if "email" in footer:
+            current[code] = footer["email"]
 
     missing, stale = [], []
-    for code in keys:
+    for code in codes:
         expected = public_support_email(contacts.get(code, contacts.get("en", "")))
         displayed = public_support_email(current.get(code, current.get("en", "")))
         if not expected:
