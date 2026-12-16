@@ -23,6 +23,9 @@ logger = logging.getLogger(__name__)
 class BAStaticFilesStorage(ManifestStaticFilesStorage):
     """Хранилище статики с безопасной обработкой внешних CSS-импортов."""
 
+    # Propagate schema changes through the player's relative ES imports.
+    support_js_module_import_aggregation = True
+
     def url(self, name: str | None, force: bool = False) -> str:
         # Keep bare CSS imports unchanged inside post-processing. Public URLs
         # requested by templates still need STATIC_URL when the manifest is absent.
