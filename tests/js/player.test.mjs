@@ -42,7 +42,11 @@ globalThis.window = {
         listeners.delete(type);
     },
 };
-globalThis.setInterval = () => 0;
+let heartbeatTick;
+globalThis.setInterval = (callback, interval) => {
+    if (interval === 30_000) heartbeatTick = callback;
+    return 0;
+};
 
 let createCount = 0;
 globalThis.fetch = async (url, options = {}) => {
@@ -203,6 +207,104 @@ test("submit sends a final heartbeat before the result", async () => {
     );
     assert.ok(heartbeatIndex >= 0, "final heartbeat was sent");
     assert.ok(resultIndex > heartbeatIndex, "result is sent after the final heartbeat");
+});
+
+for (const [delay, attempts] of [[100, 2], [10_000, 1]]) {
+    test(`final heartbeat retries after a ${delay} ms loss only within the credit window`, async (t) => {
+        await switchToNewSession();
+        const original = globalThis.fetch;
+        let elapsed = 0;
+        let beats = 0;
+        let writes = 0;
+        t.mock.method(performance, "now", () => elapsed);
+        t.mock.method(globalThis, "fetch", async (url, options) => {
+            if (url.endsWith("/heartbeat") && ++beats === 1) {
+                // The server received the heartbeat at the end of the round.
+                elapsed = delay;
+                throw new TypeError("lost reply");
+            }
+            if (url.endsWith("/result")) {
+                writes++;
+                assert.equal(JSON.parse(options.body).durationMs, 30000);
+                if (beats > 1 && elapsed > 5000) {
+                    return Response.json({ code: "E_DURATION_INVALID" }, { status: 400 });
+                }
+            }
+            return original(url, options);
+        });
+        const before = posted.length;
+        await submit();
+        for (let i = 0; i < 200 && posted.length === before; i++) {
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert.equal(posted.length, before + 1);
+        assert.equal(posted.at(-1).payload.status, "saved");
+        assert.equal(writes, 1);
+        assert.equal(beats, attempts);
+    });
+}
+
+test("a periodic heartbeat cannot retry or start while a score is being saved", { timeout: 5000 }, async (t) => {
+    await switchToNewSession();
+    const original = globalThis.fetch;
+    const pending = Promise.withResolvers();
+    const writing = Promise.withResolvers();
+    let beats = 0;
+    t.mock.method(globalThis, "fetch", async (url, options) => {
+        if (url.endsWith("/heartbeat") && ++beats === 1) {
+            throw new TypeError("periodic reply lost");
+        }
+        if (url.endsWith("/result")) {
+            writing.resolve();
+            await pending.promise;
+        }
+        return original(url, options);
+    });
+    const before = posted.length;
+    heartbeatTick();
+    await submit();
+    try {
+        await writing.promise;
+        heartbeatTick();
+        await new Promise(resolve => setTimeout(resolve, 350));
+    } finally {
+        pending.resolve();
+    }
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(posted.length, before + 1);
+    assert.equal(posted.at(-1).payload.status, "saved");
+    assert.equal(beats, 2, "one periodic heartbeat and the final one");
+});
+
+test("a stalled final heartbeat gives way to a single result write", { timeout: 8000 }, async (t) => {
+    await switchToNewSession();
+    const original = globalThis.fetch;
+    let beats = 0;
+    let writes = 0;
+    let aborted = false;
+    t.mock.method(globalThis, "fetch", async (url, options) => {
+        if (url.endsWith("/heartbeat")) {
+            beats++;
+            return new Promise((resolve, reject) => {
+                options.signal.addEventListener("abort", () => {
+                    aborted = true;
+                    reject(options.signal.reason);
+                }, { once: true });
+            });
+        }
+        if (url.endsWith("/result")) writes++;
+        return original(url, options);
+    });
+    const before = posted.length;
+    await submit();
+    for (let i = 0; i < 250 && posted.length === before; i++) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.ok(aborted);
+    assert.equal(beats, 1);
+    assert.equal(writes, 1);
+    assert.equal(posted.length, before + 1);
+    assert.equal(posted.at(-1).payload.status, "saved");
 });
 
 test("an interrupted result body retries the same write and replies once", async () => {

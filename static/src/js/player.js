@@ -3,6 +3,8 @@ import { HostBridge, isUuid } from "./host_protocol.js";
 import { roomApiRequest } from "./room_api.js";
 
 const API_TIMEOUT_MS = 10_000;
+// Allow short retries, leaving headroom under the server's 5s duration tolerance.
+const FINAL_HEARTBEAT_MS = 3_000;
 const GAME_HELLO_TIMEOUT_MS = 20_000;
 const STORAGE_DRAIN_TIMEOUT_MS = 3_000;
 
@@ -27,6 +29,7 @@ if (frame) {
     let closedSession = "";
     let pendingActivation = null;
     let exitPromise = null;
+    let periodicHeartbeat = null;
 
     function headers(extra = {}) {
         return {
@@ -36,13 +39,17 @@ if (frame) {
         };
     }
 
-    async function api(path, options = {}) {
+    async function api(path, options = {}, retryUntil = Infinity) {
         const canRetry = options.retry !== false;
         const requestOptions = { ...options };
         delete requestOptions.fallbackMessage;
         delete requestOptions.retry;
         let lastError;
         for (let attempt = 0; attempt < 3; attempt += 1) {
+            // Suspended tabs may resume long after a retry timer was due.
+            if (attempt > 0 && retryUntil !== Infinity && performance.now() >= retryUntil) {
+                throw lastError;
+            }
             try {
                 const request = {
                     credentials: "same-origin",
@@ -129,6 +136,7 @@ if (frame) {
                 throw new Error(startErrorMessage);
             }
             pendingActivation = null;
+            periodicHeartbeat?.abort();
             sessionId = pending.id;
             closedSession = "";
             currentContext = context;
@@ -191,14 +199,20 @@ if (frame) {
             });
             const previous = lastSubmissions.get(requestSession);
             const replay = previous?.body === body;
-            // Final heartbeat closes the 30s credit gap before the server
-            // compares duration_ms with credited_ms. A transient failure is
-            // retried; an expired session is surfaced immediately.
+            // A lost response can mean the server already credited the
+            // entire round. A late retry would add time after play stopped.
+            periodicHeartbeat?.abort();
+            const deadline = performance.now() + FINAL_HEARTBEAT_MS;
             try {
-                await api(`/api/v1/sessions/${requestSession}/heartbeat`, {
-                    method: "POST",
-                    headers: headers(),
-                });
+                await api(
+                    `/api/v1/sessions/${requestSession}/heartbeat`,
+                    {
+                        method: "POST",
+                        headers: headers(),
+                        signal: AbortSignal.timeout(FINAL_HEARTBEAT_MS),
+                    },
+                    deadline,
+                );
             } catch (error) {
                 // All responses may have been lost after the server committed.
                 // Only the original write can recover that stored response.
@@ -531,16 +545,27 @@ if (frame) {
     }
 
     function startHeartbeat() {
-        globalThis.setInterval(() => {
-            if (exitRequested || document.visibilityState !== "visible") {
+        globalThis.setInterval(async () => {
+            if (
+                exitRequested ||
+                document.visibilityState !== "visible" ||
+                submissionChains.has(sessionId) ||
+                periodicHeartbeat
+            ) {
                 return;
             }
-            void api(`/api/v1/sessions/${sessionId}/heartbeat`, {
-                method: "POST",
-                headers: headers(),
-            }).catch(() => {
+            periodicHeartbeat = new AbortController();
+            try {
+                await api(`/api/v1/sessions/${sessionId}/heartbeat`, {
+                    method: "POST",
+                    headers: headers(),
+                    signal: periodicHeartbeat.signal,
+                });
+            } catch {
                 /* session expiry is surfaced by the next SDK request */
-            });
+            } finally {
+                periodicHeartbeat = null;
+            }
         }, 30000);
     }
 
