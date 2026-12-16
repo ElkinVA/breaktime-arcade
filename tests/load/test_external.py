@@ -94,6 +94,7 @@ def test_two_minutes_and_reuse(inputs):
     assert report["overall"]["count"] == 11400
     assert report["connections"] == 300
     assert report["accept_encoding"] == "identity"
+    assert report["catalog_terms"] is False
     sizes = report["response_bodies"]
     assert sizes["gzip_count"] == 0
     assert sizes["encoded_bytes"] == sizes["decoded_bytes"] > 0
@@ -299,6 +300,12 @@ def test_gzip_negotiation_counts_mixed_bodies_and_includes_decode_time(inputs, m
     assert result["overall"]["count"] == 5700
     assert result["by_kind"]["catalog"]["body_ms"] == [2, 2, 2, 2]
     sizes = result["response_bodies"]
+    assert result["catalog_bodies"] == {
+        "gzip_count": 3600,
+        "encoded_bytes": 3600 * len(encoded),
+        "decoded_bytes": 3600 * len(decoded),
+    }
+    assert sizes["encoded_bytes"] > result["catalog_bodies"]["encoded_bytes"]
     assert sizes["gzip_count"] == 3600
     assert sizes["decoded_bytes"] - sizes["encoded_bytes"] == 3600 * (len(decoded) - len(encoded))
     assert "private" not in json.dumps(result)
@@ -314,3 +321,63 @@ def test_broken_compression_fails_closed(body):
 def test_unexpected_content_encoding_is_rejected(coding, enabled):
     with pytest.raises(RuntimeError, match="^Unexpected content encoding$"):
         external.decode_body(b"private", coding, enabled)
+
+
+def catalog_with_filters():
+    tags = "".join(
+        f'<label><input type="checkbox" name="tag" value="{code}"\n >\n {name}\n</label>'
+        for code, name in reversed(external.TAG_NAMES.items())
+    )
+    genres = "".join(
+        f'<option value="genre_{name}" >Genre {i}</option>'
+        for i, name in enumerate(("different_users", "second", "third"))
+    )
+    return f"Drill 0<select>{genres}</select>{tags}".encode()
+
+
+@pytest.mark.parametrize("scenario", ["s1", "s4"])
+def test_verify_every_catalog_with_filters(inputs, monkeypatch, scenario):
+    config, clients = inputs
+    body = gzip.compress(catalog_with_filters())
+    original_read = Connection.read
+    original_header = Connection.getheader
+    verify = Mock(wraps=external.check_catalog_terms)
+
+    def read(self):
+        return body if self.path.endswith("/games/") else original_read(self)
+
+    def header(self, name):
+        if name == "Content-Encoding" and self.path.endswith("/games/"):
+            return "gzip"
+        return original_header(self, name)
+
+    monkeypatch.setattr(Connection, "read", read)
+    monkeypatch.setattr(Connection, "getheader", header)
+    monkeypatch.setattr(external, "check_catalog_terms", verify)
+    report = external.exercise(config, clients, 1, scenario, gzip_enabled=True, catalog_terms=True)
+    assert report["catalog_terms"] is True
+    assert verify.call_count == report["response_bodies"]["gzip_count"] == 3600
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (b"One device", b""),
+        (b"Word games", b"es Word games"),
+        (b'value="party"', b'value="words"'),
+        (b"Genre 2", b"Genre 1"),
+        (b"genre_second", b"genre_missing"),
+        (b"Drill 0", b'Drill 0<input name="tag" value="skill">Skill</label>'),
+    ],
+)
+def test_invalid_filters_fail_without_logging_response(before, after):
+    with pytest.raises(RuntimeError, match="^Unexpected catalog filters$"):
+        external.check_catalog_terms(catalog_with_filters().replace(before, after))
+
+
+@pytest.mark.parametrize("scenario", ["s2", "s3"])
+def test_reject_filters_without_catalog_traffic(monkeypatch, scenario):
+    monkeypatch.setattr("sys.argv", ["load", "host", "--scenario", scenario, "--catalog-terms"])
+    with pytest.raises(SystemExit) as exc:
+        external.main()
+    assert exc.value.code == 2

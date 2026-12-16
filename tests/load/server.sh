@@ -4,6 +4,7 @@ umask 077
 : "${APP_IMAGE:?}" "${DB_IMAGE:?}" "${CACHE_IMAGE:?}" "${PROXY_IMAGE:?}" "${SOCKET_DIR:?}" "${MINUTES:?}"
 [[ $SOCKET_DIR =~ ^/tmp/ba-s4-[0-9a-f]{24}$ ]]
 [[ $SCENARIO =~ ^s[1234]$ ]]
+[[ $CATALOG_TERMS =~ ^[01]$ ]]
 [[ $POOL_MAX =~ ^[234]$ ]]
 [[ $MINUTES =~ ^([1-9]|[12][0-9]|30)$ ]]
 for img in "$APP_IMAGE" "$DB_IMAGE" "$CACHE_IMAGE" "$PROXY_IMAGE"; do
@@ -145,7 +146,7 @@ cert=$(drill_docker exec "$proxy" cat /tmp/cert.pem|base64 -w0)
 
 app=${SOCKET_DIR##*/}
 timeout "$((MINUTES*60+240))" sudo -n docker run --label "$label" --name "$app" \
-    -e SCENARIO="$SCENARIO" -e MINUTES="$MINUTES" \
+    -e CATALOG_TERMS="$CATALOG_TERMS" -e SCENARIO="$SCENARIO" -e MINUTES="$MINUTES" \
     --rm -i \
     --network "container:$tmpdb" --memory 1024m --cpus 2 \
     -e CELERY_BROKER_URL=redis://127.0.0.1:6379/2 \

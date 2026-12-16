@@ -2,6 +2,54 @@
 
 from __future__ import annotations
 
+# Fixed English fixture, independent of any deployed catalog or editorial data.
+TAG_NAMES = {
+    "local-multiplayer": "One device",
+    "online-multiplayer": "Online with friends",
+    "words": "Word games",
+    "deduction": "Social deduction",
+    "party": "Party games",
+    "social": "Conversation",
+    "endless": "Endless mode",
+    "neon": "Neon",
+    "reflex": "Reflexes",
+    "skill": "Skill",
+}
+
+
+def seed_catalog_terms(games):
+    from apps.catalog.models import GenreTranslation, Tag, TagTranslation
+    from apps.i18n.models import Language
+
+    languages = list(Language.objects.filter(code__in=["en", "es", "fr", "de", "nl", "ru"]))
+    assert len(languages) == 6
+    tags = {code: Tag.objects.create(code=code, needs_translation=False) for code in TAG_NAMES}
+    TagTranslation.objects.bulk_create(
+        [
+            TagTranslation(
+                tag=tags[code],
+                language=language,
+                slug=code,
+                name=name if language.code == "en" else f"{language.code} {name}",
+            )
+            for code, name in TAG_NAMES.items()
+            for language in languages
+        ]
+    )
+    assert TagTranslation.objects.count() == 60
+    shared = ("deduction", "party", "social", "words")
+    groups = [
+        ("skill", "neon", "reflex", "endless"),
+        (*shared, "local-multiplayer"),
+        (*shared, "online-multiplayer"),
+    ]
+    english = next(lang for lang in languages if lang.code == "en")
+    for i, (game, codes) in enumerate(zip(games, groups, strict=True)):
+        game.tags.add(*(tags[code] for code in codes))
+        GenreTranslation.objects.create(
+            genre=game.primary_genre, language=english, name=f"Genre {i}", slug=f"filter-{i}"
+        )
+
 
 def verify_burst(game_id, entries, results, board, credits, daily):
     """Check persisted identities and totals without assuming commit order."""
@@ -80,6 +128,7 @@ def main():
     assert pool_config["min_size"] == 2 and pool_config["max_size"] in (2, 3, 4)
     assert connection.introspection.table_names() == []
     call_command("migrate", interactive=False, verbosity=0)
+    import os
     import time
     from datetime import timedelta
 
@@ -131,7 +180,10 @@ def main():
         from apps.i18n.models import Language
 
         language = Language.objects.get(code="en")
-        for k, g in enumerate([game, _game(technical_id="second"), _game(technical_id="third")]):
+        games = [game, _game(technical_id="second"), _game(technical_id="third")]
+        if os.environ["CATALOG_TERMS"] == "1":
+            seed_catalog_terms(games)
+        for k, g in enumerate(games):
             GameTranslation.objects.create(
                 game=g,
                 language=language,
@@ -141,7 +193,6 @@ def main():
                 description="summary",
             )
         import json
-        import os
         import subprocess
         from http.client import HTTPConnection
 

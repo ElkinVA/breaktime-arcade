@@ -5,6 +5,7 @@ import base64
 import gzip
 import json
 import os
+import re
 import secrets
 import shlex
 import socket
@@ -19,6 +20,7 @@ from http.client import HTTPSConnection
 from pathlib import Path
 from threading import Lock
 
+from .fixture import TAG_NAMES
 from .metrics import (
     Sample,
     burst_summary,
@@ -66,8 +68,37 @@ def decode_body(raw, encoding, gzip_enabled):
     raise RuntimeError("Invalid gzip response")
 
 
+# Match the simple HTML controls emitted by the catalog template. Verify
+# code/label pairs, including duplicates, without logging response contents.
+EXPECTED_TAGS = sorted((code.encode(), name.encode()) for code, name in TAG_NAMES.items())
+EXPECTED_GENRES = [
+    (b"genre_different_users", b"Genre 0"),
+    (b"genre_second", b"Genre 1"),
+    (b"genre_third", b"Genre 2"),
+]
+TAG_CONTROL = re.compile(rb'<input\b[^>]*\bname="tag"\s+value="([^"]*)"\s*>\s*([^<]*?)\s*</label>')
+GENRE_OPTION = re.compile(rb'<option\s+value="(genre_[^"]*)"\s*>([^<]*)</option>')
+
+
+def check_catalog_terms(raw):
+    if (
+        raw.count(b'name="tag"') != len(EXPECTED_TAGS)
+        or sorted(TAG_CONTROL.findall(raw)) != EXPECTED_TAGS
+        or sorted(GENRE_OPTION.findall(raw)) != EXPECTED_GENRES
+    ):
+        raise RuntimeError("Unexpected catalog filters")
+
+
 def exercise(
-    config, path, minutes, scenario="s4", trigger=None, *, preconnect=False, gzip_enabled=False
+    config,
+    path,
+    minutes,
+    scenario="s4",
+    trigger=None,
+    *,
+    preconnect=False,
+    gzip_enabled=False,
+    catalog_terms=False,
 ):
     if preconnect and scenario not in {"s2", "s3"}:
         raise ValueError("Only S2 and S3 have a preconnected diagnostic run")
@@ -77,7 +108,13 @@ def exercise(
     probe = Tunnel(path, tls)
     locks = [Lock() for _ in clients]
     # Each client updates its totals under its existing connection lock.
-    bodies = [{"gzip_count": 0, "encoded_bytes": 0, "decoded_bytes": 0} for _ in clients]
+    empty = {"gzip_count": 0, "encoded_bytes": 0, "decoded_bytes": 0}
+    bodies = [empty.copy() for _ in clients]
+    catalog_bodies = [empty.copy() for _ in clients]
+
+    def totals(items):
+        return {key: sum(item[key] for item in items) for key in empty}
+
     ids = config["ids"]
     assert len(ids) == len(config["headers"]) == 300
     rows = []
@@ -119,9 +156,11 @@ def exercise(
                 encoded, response.getheader("Content-Encoding"), gzip_enabled
             )
             done = clock()
-            bodies[i]["gzip_count"] += int(compressed)
-            bodies[i]["encoded_bytes"] += len(encoded)
-            bodies[i]["decoded_bytes"] += len(raw)
+            groups = (bodies[i], catalog_bodies[i]) if kind == "catalog" else (bodies[i],)
+            for counts in groups:
+                counts["gzip_count"] += int(compressed)
+                counts["encoded_bytes"] += len(encoded)
+                counts["decoded_bytes"] += len(raw)
         if response.status != expected:
             raise RuntimeError(f"{kind} HTTP {response.status} at tick {tick}")
         assert response.getheader("X-Drill-Secure") in ("TLSv1.2", "TLSv1.3")
@@ -144,6 +183,8 @@ def exercise(
         )
         if kind == "catalog":
             assert b"Drill 0" in raw
+            if catalog_terms:
+                check_catalog_terms(raw)
             return None
         return json.loads(raw) if raw else None
 
@@ -279,8 +320,10 @@ def exercise(
             connection_mode="preconnected" if preconnect else "fresh",
             connection_setup_s=setup_seconds,
             client_cpu_s=used,
+            catalog_terms=catalog_terms,
             accept_encoding="gzip" if gzip_enabled else "identity",
-            response_bodies={key: sum(item[key] for item in bodies) for key in bodies[0]},
+            response_bodies=totals(bodies),
+            catalog_bodies=totals(catalog_bodies),
             connections=sum(c.opens for c in clients),
             ping_ms=pings,
         )
@@ -319,6 +362,11 @@ def main():
         raise RuntimeError("Assertions required")
     parser = argparse.ArgumentParser()
     parser.add_argument("host")
+    parser.add_argument(
+        "--catalog-terms",
+        action="store_true",
+        help="Seed and verify ten tags and three genres in S1/S4",
+    )
     parser.add_argument("--gzip", action="store_true", help="Negotiate gzip and time decompression")
     parser.add_argument("--pool-max", type=int, choices=(2, 3, 4), default=4)
     parser.add_argument("--minutes", type=int, choices=range(1, 31), default=1)
@@ -329,6 +377,8 @@ def main():
         help="Diagnostic S2/S3 run using existing TLS connections",
     )
     args = parser.parse_args()
+    if args.catalog_terms and args.scenario not in {"s1", "s4"}:
+        parser.error("--catalog-terms requires --scenario s1 or --scenario s4")
     if args.preconnect and args.scenario not in {"s2", "s3"}:
         parser.error("--preconnect requires --scenario s2 or --scenario s3")
     if args.scenario in {"s2", "s3"} and args.minutes != 1:
@@ -339,6 +389,7 @@ def main():
         "SOCKET_DIR": remote,
         "MINUTES": str(args.minutes),
         "SCENARIO": args.scenario,
+        "CATALOG_TERMS": "1" if args.catalog_terms else "0",
         "POOL_MAX": str(args.pool_max),
         "FIXTURE": (folder / "fixture.py").read_text(),
     }
@@ -387,6 +438,7 @@ def main():
                 trigger,
                 preconnect=args.preconnect,
                 gzip_enabled=args.gzip,
+                catalog_terms=args.catalog_terms,
             )
             proc.stdin.write("DONE\n")
             proc.stdin.flush()
