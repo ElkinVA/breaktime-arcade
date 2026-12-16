@@ -242,9 +242,12 @@ def test_wrong_tick_inside_one_second_and_late_dependent_response():
         "-1:1:0:0:0:0",
         "1:1:0",
         "1:0:0:0,1:0:0:0:0:0",
-        "2:0:3:1:1:1",
-        "3:1:2:0:2:3",
-        "1" * 11 + ":0:0:0:0:0",
+        "2:0:3:1:1:1:1:0",
+        "3:1:2:0:2:3:1:0",
+        "1" * 11 + ":0:0:0:0:0:1:0",
+        "1:1:0:0:0:0",
+        "1:1:0:0:0:0:1:-1",
+        "1:1:0:0:0:0:1:2,3",
     ],
 )
 def test_invalid_wsgi_sample(raw):
@@ -258,10 +261,10 @@ def test_paired_wsgi_residuals_and_incomplete_instrumentation():
     from .metrics import WsgiTiming, slow_requests
 
     a = replace(
-        sample(), upstream_ms=20, finished=1, wsgi=WsgiTiming.parse("4000:1000:1200:4:500:680")
+        sample(), upstream_ms=20, finished=1, wsgi=WsgiTiming.parse("4000:1000:1200:4:500:680:2:3")
     )
-    b = replace(sample(), upstream_ms=30, wsgi=WsgiTiming.parse("28000:21000:0:0:1600:400"))
-    c = replace(sample(), upstream_ms=6, wsgi=WsgiTiming.parse("6333:1123:2210:2:0:1"))
+    b = replace(sample(), upstream_ms=30, wsgi=WsgiTiming.parse("28000:21000:0:0:1600:400:2:3"))
+    c = replace(sample(), upstream_ms=6, wsgi=WsgiTiming.parse("6333:1123:2210:2:0:1:2:3"))
     batch = summary([a, b, c])
     assert batch["outside_wsgi_ms"] == [2, 16, 16, 16]
     assert batch["pool_wait_ms"] == [0.5, 1.6, 1.6, 1.6]
@@ -273,3 +276,40 @@ def test_paired_wsgi_residuals_and_incomplete_instrumentation():
     assert slow["outside_wsgi_ms"] == 16 and slow["wsgi_ms"] == 4
     with pytest.raises(ValueError, match="Incomplete WSGI"):
         summary([a, sample()])
+
+
+def test_s4_worker_groups_keep_planned_second_and_final_attempt():
+    from .metrics import WsgiTiming
+
+    rows = s4_samples()
+    assert "worker_seconds" not in report(rows, 1)
+    first = WsgiTiming.parse("7000:1500:0:0:1100:120:1:0")
+    next_worker = WsgiTiming.parse("9000:2000:0:0:600000:400:5:13")
+    rows = [replace(row, wsgi=first) for row in rows]
+    rows.append(replace(rows.pop(59), wsgi=next_worker, finished=1.5, retries=1))
+    result = report(rows[::-1], 1)
+    assert result["overall"]["upstream_retries"] == 1
+    seconds = result["worker_seconds"]
+    assert len(seconds) == 60
+    assert seconds[0]["1"]["count"] == 94
+    assert seconds[0]["1"]["thread_cpu_sum_ms"] == 141
+    assert seconds[0]["5"] == {
+        "count": 1,
+        "by_kind": {"catalog": 1},
+        "over500": 1,
+        "pool_outstanding": [13] * 4,
+        "pool_wait_ms": [600] * 4,
+        "wsgi_ms": [9] * 4,
+        "thread_cpu_sum_ms": 2,
+    }
+    assert seconds[1]["1"]["by_kind"] == RATES and "5" not in seconds[1]
+    (slow,) = result["slow_requests"]
+    assert (slow["tick"], slow["worker"], slow["pool_outstanding"]) == (59, 5, 13)
+    assert "worker" not in result["overall"]
+
+
+def test_worker_ordinal_is_positive():
+    from .metrics import WsgiTiming
+
+    with pytest.raises(ValueError, match="worker"):
+        WsgiTiming.parse("1:1:0:0:1:1:0:1")

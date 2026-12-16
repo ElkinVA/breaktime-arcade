@@ -38,12 +38,16 @@ class WsgiTiming:
     calls: int
     pool_wait_us: int
     setup_us: int
+    worker: int
+    earlier: int
 
     @classmethod
     def parse(cls, raw: str | None) -> Self:
-        if not raw or not re.fullmatch(r"[0-9]{1,10}(?::[0-9]{1,10}){5}", raw):
+        if not raw or not re.fullmatch(r"[0-9]{1,10}(?::[0-9]{1,10}){7}", raw):
             raise ValueError("Missing or invalid WSGI timing")
         timing = cls(*map(int, raw.split(":")))
+        if not timing.worker:
+            raise ValueError("Invalid worker number")
         if timing.sql_us > timing.wall_us or (not timing.calls and timing.sql_us):
             raise ValueError("Inconsistent SQL timing")
         return timing
@@ -56,6 +60,7 @@ class WsgiTiming:
             "thread_cpu_ms": self.cpu_us / 1000,
             "sql_execute_ms": self.sql_us / 1000,
             "sql_calls": self.calls,
+            "pool_outstanding": self.earlier,
             # Paired durations, not a difference of independently ranked samples.
             "outside_wsgi_ms": round(max(0.0, upstream_ms - self.wall_us / 1000), 3),
         }
@@ -138,10 +143,33 @@ def slow_requests(rows: list[Sample]):
             "proxy_headers_ms": round(r.proxy_ms, 3),
             "upstream_headers_ms": round(r.upstream_ms, 3),
             "upstream_retries": r.retries,
+            **({"worker": r.wsgi.worker} if r.wsgi else {}),
             **(r.wsgi.measurements(r.upstream_ms) if r.wsgi else {}),
         }
         for r in sorted(slow, key=lambda row: (row.tick, row.kind))
     ]
+
+
+def _workers(rows: list[Sample]):
+    """Group final attempts by Gunicorn spawn ordinal within one scheduled second."""
+    groups: dict[int, list[Sample]] = {}
+    for row in rows:
+        if row.wsgi is None:
+            raise ValueError("Incomplete WSGI timing")
+        groups.setdefault(row.wsgi.worker, []).append(row)
+    result = {}
+    for worker, batch in sorted(groups.items()):
+        timings = [r.wsgi for r in batch if r.wsgi is not None]
+        result[str(worker)] = {
+            "count": len(batch),
+            "by_kind": dict(Counter(r.kind for r in batch)),
+            "over500": sum((r.finished - r.due) * 1000 > 500 for r in batch),
+            "pool_outstanding": quantiles([t.earlier for t in timings]),
+            "pool_wait_ms": quantiles([t.pool_wait_us / 1000 for t in timings]),
+            "wsgi_ms": quantiles([t.wall_us / 1000 for t in timings]),
+            "thread_cpu_sum_ms": sum(t.cpu_us for t in timings) / 1000,
+        }
+    return result
 
 
 def report(rows: list[Sample], minutes: int, scenario: str = "s4"):
@@ -166,6 +194,7 @@ def report(rows: list[Sample], minutes: int, scenario: str = "s4"):
         if Counter(r.kind for r in batch) != expected:
             raise ValueError("Incomplete load profile")
     per_second = {}
+    worker_seconds = []
     if scenario == "s4":
         # All six request types share one 60 Hz clock. Responses arrive out of
         # order, and a duplicate could otherwise mask a missed request.
@@ -181,10 +210,12 @@ def report(rows: list[Sample], minutes: int, scenario: str = "s4"):
             grouped[row.kind][row.tick // 60].append(row)
         for kind, batches in grouped.items():
             per_second[kind] = [summary(batch) for batch in batches]
-        per_second["all"] = [
-            summary([row for group in groups for row in group])
-            for groups in zip(*grouped.values(), strict=True)
-        ]
+        per_second["all"] = []
+        for groups in zip(*grouped.values(), strict=True):
+            batch = [row for group in groups for row in group]
+            per_second["all"].append(summary(batch))
+            if rows[0].wsgi is not None:
+                worker_seconds.append(_workers(batch))
     else:
         for kind in expected:
             rate = {"catalog": 60, "create": 30, "activate": 30, "heartbeat": 10, "result": 60}[
@@ -197,6 +228,7 @@ def report(rows: list[Sample], minutes: int, scenario: str = "s4"):
             per_second[kind] = [summary(ordered[i : i + rate]) for i in range(0, count, rate)]
     return {
         "scheduled_seconds": per_second,
+        **({"worker_seconds": worker_seconds} if worker_seconds else {}),
         "slow_requests": slow_requests(rows),
         "scenario": scenario,
         "quantiles": ["p50", "p95", "p99", "max"],
