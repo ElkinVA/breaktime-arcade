@@ -1528,3 +1528,35 @@ def test_limits_reuse_locked_active_rows_after_expiry():
     assert not any("COUNT(" in q["sql"] and 'FROM "gameplay_session"' in q["sql"] for q in queries)
     with pytest.raises(SessionError, match="Too many active sessions"):
         create_session(request, HttpResponse(), game_id=game.technical_id, now=now)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("auth", [True, False])
+@pytest.mark.parametrize("first_ack", [True, False])
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_late_close_after_history_restore_spares_the_new_session(
+    auth: bool, first_ack: bool
+) -> None:
+    user = User.objects.create_user(login="restore_check") if auth else None
+    client, csrf = _client(user)
+    game = _game()
+
+    def launch() -> str:
+        created = _create(client, csrf, game)
+        sid = str(created["sessionId"])
+        assert _activate(client, csrf, sid, str(created["ticket"])).status_code == 200
+        return sid
+
+    def close(sid: str) -> None:
+        assert client.post(f"{API}/{sid}/close", HTTP_X_CSRFTOKEN=csrf).status_code == 204
+
+    old = launch()
+    if first_ack:
+        close(old)
+    new = launch()
+    assert new != old
+    close(old)
+    assert GameSession.objects.get(pk=old).state == GameSession.STATE_ABORTED
+    assert GameSession.objects.get(pk=new).state == GameSession.STATE_ACTIVE
+    assert client.post(f"{API}/{new}/heartbeat", HTTP_X_CSRFTOKEN=csrf).status_code == 204
+    close(new)

@@ -634,7 +634,8 @@ if (frame) {
         if (submissionChains.get(sessionId)) {
             return;
         }
-        const url = `/api/v1/sessions/${sessionId}/close`;
+        const targetSession = sessionId;
+        const url = `/api/v1/sessions/${targetSession}/close`;
         // sendBeacon cannot attach the CSRF header required by the API;
         // keepalive fetch is the reliable same-origin close on pagehide.
         if (typeof fetch === "function") {
@@ -643,6 +644,12 @@ if (frame) {
                 credentials: "same-origin",
                 headers: { "X-CSRFToken": csrf },
                 keepalive: true,
+            }).then(response => {
+                // Reload after a history restore fires pagehide again. Only
+                // suppress the retry if this session was actually closed.
+                if (response.status === 204 && sessionId === targetSession) {
+                    closedSession = targetSession;
+                }
             }).catch(() => {
                 /* pagehide close is best-effort */
             });
