@@ -141,3 +141,82 @@ def test_english_fallback_does_not_link_to_a_different_genre(client):
     filtered = client.get("/de/games/?genre=arcade").content.decode()
     for game in (primary, additional):
         assert f'data-technical-id="{game.technical_id}"' in filtered
+
+
+def _add_version(game):
+    from apps.catalog.models import GameVersion
+
+    game.current_version = GameVersion.objects.create(
+        game=game,
+        semver="1.0.0",
+        package_hash="a" * 64,
+        runtime_hash="b" * 64,
+        sdk_version="1.1.0",
+        size_bytes=1000,
+        manifest={"demo": True},
+        supported_languages=["en"],
+    )
+    game.save(update_fields=["current_version"])
+
+
+@pytest.mark.django_db
+def test_card_queries_skip_version_reports_and_editorial_fields(django_assert_num_queries):
+    from apps.catalog.services.catalog import CatalogFilters, filter_games, localized_translation
+
+    genre = _genre("puzzle", "Puzzle", "puzzle")
+    first = _game(technical_id="first", genre=genre)
+    second = _game(technical_id="second", genre=genre)
+    first.translations.filter(language__code="de").delete()
+    second.translations.filter(language__code="en").delete()
+    _add_version(first)
+
+    with django_assert_num_queries(3):
+        a, b = filter_games(CatalogFilters()).order_by("technical_id")
+        assert a.current_version.supported_languages == ["en"]
+        assert b.current_version is None
+        assert localized_translation(a, "de").name == "first en"
+        assert localized_translation(b, "fr").description == "Description de"
+        for game in [a, b]:
+            assert {t.language.code for t in game.primary_genre.translations.all()} == {"en", "de"}
+            assert all(t.slug and t.short_description for t in game.translations.all())
+
+    assert {
+        "manifest",
+        "validation_report",
+        "injection_report",
+        "e2e_report",
+    } <= a.current_version.get_deferred_fields()
+    assert {"instructions", "controls", "search_vector"} <= localized_translation(
+        a, "de"
+    ).get_deferred_fields()
+    assert "description" in list(a.primary_genre.translations.all())[0].get_deferred_fields()
+    with django_assert_num_queries(3):
+        detail = published_games().get(pk=a.pk)
+        assert detail.current_version.manifest == {"demo": True}
+        assert localized_translation(detail, "en").instructions == ""
+
+
+@pytest.mark.django_db
+def test_render_cards_without_reloading_deferred_fields(client, monkeypatch):
+    from apps.catalog.models import Game, GameTranslation, GameVersion, Genre, GenreTranslation
+    from apps.i18n.models import Language
+
+    genre = _genre("arcade", "Arcade", "arcade")
+    first = _game(technical_id="first", genre=genre)
+    second = _game(technical_id="second", genre=genre)
+    second.translations.filter(language__code="de").delete()
+    second.translations.update(short_description="")
+    _add_version(first)
+
+    def unexpected_reload(instance, *args, **kwargs):
+        pytest.fail(f"{type(instance).__name__} reloaded {kwargs.get('fields')} during render")
+
+    for model in (Game, GameTranslation, GameVersion, Genre, GenreTranslation, Language):
+        monkeypatch.setattr(model, "refresh_from_db", unexpected_reload)
+
+    for path in ("/de/", "/de/games/", "/de/genres/arcade-de/"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert b"first de" in response.content
+        assert b"Description en" in response.content
+        assert response.content.count(b'data-testid="card-play"') == 1

@@ -139,17 +139,33 @@ def _rating_sort_annotations() -> tuple[Coalesce, Coalesce]:
     )
 
 
-def published_games() -> QuerySet[Game]:
-    return (
-        Game.objects.filter(status=Game.STATUS_PUBLISHED)
-        .select_related("primary_genre", "current_version")
-        .prefetch_related(
-            Prefetch("translations", queryset=GameTranslation.objects.select_related("language")),
-            Prefetch(
-                "primary_genre__translations",
-                queryset=GenreTranslation.objects.select_related("language"),
-            ),
+def published_games(*, for_cards: bool = False) -> QuerySet[Game]:
+    games = Game.objects.filter(status=Game.STATUS_PUBLISHED).select_related(
+        "primary_genre", "current_version"
+    )
+    translations = GameTranslation.objects.select_related("language")
+    genres = GenreTranslation.objects.select_related("language")
+    if for_cards:
+        # Keep all languages for alias resolution and the last-resort translation.
+        # The reverse foreign keys let Django attach each prefetched row without
+        # fetching it again. Detail, play and leaderboard still use full objects.
+        games = games.only(
+            "technical_id",
+            "slug",
+            "published_at",
+            "estimated_play_minutes",
+            "default_language",
+            "mobile_support",
+            "primary_genre__code",
+            "current_version__supported_languages",
         )
+        translations = translations.only(
+            "game_id", "language__code", "slug", "name", "short_description", "description"
+        )
+        genres = genres.only("genre_id", "language__code", "name", "slug")
+    return games.prefetch_related(
+        Prefetch("translations", queryset=translations),
+        Prefetch("primary_genre__translations", queryset=genres),
     )
 
 
@@ -186,7 +202,7 @@ def _apply_context_filters(queryset: QuerySet[Game], filters: CatalogFilters) ->
 
 
 def filter_games(filters: CatalogFilters, language_code: str = "en") -> QuerySet[Game]:
-    queryset = _apply_context_filters(published_games(), filters)
+    queryset = _apply_context_filters(published_games(for_cards=True), filters)
     if filters.q:
         query = filters.q
         if len(query) >= SEARCH_MIN_QUERY_LENGTH:
@@ -280,7 +296,7 @@ def popular_games(
     ``filters`` is given, its non-search filters (genre, language, tags,
     mobile, duration) also constrain the suggestions.
     """
-    queryset = published_games()
+    queryset = published_games(for_cards=True)
     if filters is not None:
         queryset = _apply_context_filters(queryset, filters)
     wr_score, _ = _rating_sort_annotations()
@@ -302,7 +318,7 @@ def top_rated_games(
     threshold = int(settings.RATING_WR_M) if min_votes is None else min_votes
     wr_score, vote_count = _rating_sort_annotations()
     return (
-        published_games()
+        published_games(for_cards=True)
         .annotate(rating_wr_score=wr_score, rating_vote_count=vote_count)
         .filter(rating_vote_count__gte=threshold)
         .order_by("-rating_wr_score", "-rating_vote_count", "id")[:limit]

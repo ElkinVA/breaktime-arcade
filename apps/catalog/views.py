@@ -145,7 +145,7 @@ def home(request: HttpRequest) -> TemplateResponse:
             "popular_cards": card_items(popular_games(), language_code, active_language_codes),
             "rated_cards": card_items(top_rated_games(), language_code, active_language_codes),
             "latest_cards": card_items(
-                published_games().order_by("-published_at", "-id")[:6],
+                published_games(for_cards=True).order_by("-published_at", "-id")[:6],
                 language_code,
                 active_language_codes,
             ),
