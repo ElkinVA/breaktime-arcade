@@ -665,7 +665,7 @@ def _with_restore_lock(run: BackupRun, callback: Callable[[], BackupRun]) -> Bac
         return run
 
 
-def run_restore_check(backup_path: Path | None = None) -> BackupRun:
+def run_restore_check(backup_path: Path | None = None, *, use_remote: bool = False) -> BackupRun:
     """Проверка восстановления в фиксированную БД ba_restore_check."""
     run = BackupRun.objects.create(
         type=BackupRun.TYPE_RESTORE_CHECK, status=BackupRun.STATUS_RUNNING
@@ -677,7 +677,7 @@ def run_restore_check(backup_path: Path | None = None) -> BackupRun:
             backup_path,
             target_db=RESTORE_CHECK_TARGET_DB,
             drop_after=True,
-            remote_key=None,
+            remote_key=_latest_verified_remote_key() if use_remote else None,
             allow_service_db=True,
         ),
     )
@@ -897,6 +897,24 @@ def _target_uri_prefix() -> str | None:
     except BackupRemoteError:
         return None
     return f"s3://{bucket}/{prefix}/" if prefix else f"s3://{bucket}/"
+
+
+def _latest_verified_remote_key() -> str:
+    """Scheduled verification must exercise the current target, even after local loss."""
+    last = _latest_full_backup(complete_only=False)
+    prefix = _target_uri_prefix()
+    if not last or not prefix or not _remote_metadata_valid(last):
+        raise RestoreCheckError("Нет подтверждённой удалённой копии последнего бэкапа")
+    _, key = parse_s3_uri(last.remote_uri)
+    remote = _meta(last)["remote"]
+    if (
+        not last.remote_uri.startswith(prefix)
+        or not key
+        or not isinstance(remote, dict)
+        or key != remote.get("key")
+    ):
+        raise RestoreCheckError("Удалённая копия не соответствует настроенному хранилищу")
+    return key
 
 
 def _validate_restore_archive(path: Path) -> None:

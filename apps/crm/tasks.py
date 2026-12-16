@@ -32,7 +32,11 @@ def backup_full() -> str:
 def restore_check() -> str:
     """Restore check. R-036: at-least-once; reject_on_worker_lost=False;
     non-idempotent DROP/CREATE (Phase 2 guard pending)."""
-    run = run_restore_check()
+    run = (
+        run_restore_check(use_remote=True)
+        if settings.BACKUP_UPLOAD_REQUIRED
+        else run_restore_check()
+    )
     return f"{run.status} run={run.id}"
 
 

@@ -104,11 +104,22 @@ python3 infra/scripts/render_prod_nginx.py --check-domains skipster.games runtim
 - [ ] Redis cache (allkeys-lru), broker (noeviction+AOF), throttle и zip broker
       раздельны; URL указывают на разные instance.
 - [ ] Backups создаются, читаются, шифруются и проверяются restore drill.
-- [ ] Production `/readyz` `backup_restore` остаётся degraded, пока не
-      выполнен явный remote-source restore drill; автоматический
-      `restore_check` — local-only и не является off-site evidence. Планового
-      remote drill нет: оператор выполняет его вручную не реже
-      `BACKUP_RESTORE_MAX_AGE_HOURS` (90 дней по умолчанию).
+- [ ] В 03:00 UTC ежедневно выполняется полный бэкап. Первого числа в 04:00 UTC
+      подтверждено автоматическое восстановление с внешнего хранилища на стенде.
+      Проверить источник `remote`, дату и результат в журнале. До первой проверки
+      выполнить ручной drill. Каждый квартал повторять ручную проверку.
+- [ ] В независимом регионе или у другого провайдера доступны неизменяемые
+      копии за 30 суток, физическая базовая копия и непрерывная цепочка WAL.
+      Проверена ежедневная синхронизация версий медиа и пакетов игр.
+- [ ] Смоделирована потеря узла. На отдельной машине восстановлены БД, медиа,
+      ключи и пакеты, проверен запуск игры. Зафиксированы потеря данных до 15 минут
+      (RPO) и возвращение сервиса за 4 часа или быстрее (RTO).
+- [ ] Внешний монитор с интервалом 60 секунд обнаружил недоступность всего VPS. Подтверждены получение
+      тревоги независимым адресатом и сообщение о восстановлении. Локальный
+      Alertmanager и Mailpit на том же VPS не покрывают потерю узла.
+      Доступность ≥99,5% рассчитывать за месяц по внешним измерениям.
+- [ ] Проверена доставка обезличенной тестовой ошибки в Sentry EU.
+      `release.sh --check` не подтверждает доставку, доступность или восстановление.
 - [ ] Production backup contract реализован в
       `security/BA-OFFSITE-BACKUP-REWORK-001`: BAENC/GPG encryption,
       S3 upload с checksum/read-back, remote restore и fail-closed preflight.
@@ -349,8 +360,8 @@ SHA-256 `c28f42f5c25be16a1d636026bd7ab166a7e01a553caf0aac475e759db7cbac16`,
 | 200 GB | 6–10 GB | 180–300 GB | 540–900 GB | 240–420 GB |
 
 Рекомендуемый минимум: 30 daily + 12 monthly, versioning + object lock,
-отдельный регион/аккаунт, client-side encryption. RPO 24 часа; если нужен
-RPO <24 часов, требуется WAL/PITR — отдельный проект.
+отдельный регион/аккаунт, client-side encryption. Суточный dump без WAL оставляет риск
+потери суток данных. Для RPO ≤15 минут требуется PITR и контроль задержки архива.
 
 Off-site target minimum: S3-compatible HTTPS, versioning, object lock/immutable
 retention, lifecycle, MFA delete, least-privilege access key, separate

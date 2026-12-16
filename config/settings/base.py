@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from celery.schedules import crontab
 from kombu import Exchange, Queue
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -376,7 +377,7 @@ CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {
     },
     "backup-full-daily": {
         "task": "crm.backup_full",
-        "schedule": 60 * 60 * 24,
+        "schedule": crontab(hour=3, minute=0),
         "options": {"expires": 60 * 30},
     },
     "backup-status-hourly": {
@@ -386,7 +387,7 @@ CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {
     },
     "restore-check-monthly": {
         "task": "crm.restore_check",
-        "schedule": 60 * 60 * 24 * 30,
+        "schedule": crontab(hour=4, minute=0, day_of_month="1"),
         "options": {"expires": 60 * 60},
     },
     "accounts-anonymize-due": {

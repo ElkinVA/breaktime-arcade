@@ -33,6 +33,7 @@ from django.test import override_settings
 
 from apps.accounts.models import User
 from apps.catalog.models import Genre
+from apps.crm import tasks
 from apps.crm.models.backup import BackupRun
 from apps.crm.services.backup import (
     _pg_env,
@@ -434,3 +435,34 @@ def test_backup_alert_survives_missing_bucket_until_next_success(bucket, monkeyp
             assert backup_readiness_status()["overall"] == "ok"
             assert next(iter(_backup_attempt())).samples[0].value == int(failed)
         assert client.list_objects_v2(Bucket=name)["KeyCount"] == 2
+
+
+@pytest.mark.django_db(transaction=True)
+def test_scheduled_restore_requires_current_remote_object(bucket, monkeypatch, tmp_path):
+    client, name = bucket
+    monkeypatch.setenv("DATABASE_URL", _test_db_url())
+    with override_settings(
+        **_s3_settings(name),
+        BACKUP_PASSPHRASE=PASSPHRASE,
+        BACKUP_PASSPHRASE_FILE="",
+        BACKUP_ENCRYPTION_REQUIRED=True,
+        BACKUP_UPLOAD_REQUIRED=True,
+        BACKUP_REQUIRE_RESTORE_VERIFICATION=True,
+    ):
+        full = run_full_backup(tmp_path, remote_target=S3BackupTarget.from_settings())
+        assert full.status == BackupRun.STATUS_SUCCESS, full.error_message
+        with override_settings(BACKUP_TARGET_URI=f"s3://{name}/other/"):
+            assert tasks.restore_check().startswith("failed ")
+        assert tasks.restore_check().startswith("success ")
+        check = BackupRun.objects.filter(type=BackupRun.TYPE_RESTORE_CHECK).latest("started_at")
+        assert check.meta["backup_run_id"] == str(full.pk)
+        assert check.meta["restore_source"] == "remote"
+        assert check.meta["target_retained"] is False
+        assert (
+            _psql("postgres", "SELECT count(*) FROM pg_database WHERE datname='ba_restore_check'")
+            == "0"
+        )
+        assert backup_readiness_status()["overall"] == "ok"
+        client.delete_object(Bucket=name, Key=full.meta["remote"]["key"])
+        assert Path(full.file_path).is_file()
+        assert tasks.restore_check().startswith("failed ")
