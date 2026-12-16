@@ -149,7 +149,27 @@ jobs:
           python-version: "3.14"
           enable-cache: true
       - run: uv sync --frozen
-      - run: uv run playwright install --with-deps chromium
+      - name: Install Chromium dependencies and browser
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          install_playwright_component() {
+            local component="$1" attempt
+            for attempt in 1 2 3; do
+              if uv run --frozen playwright "$component" chromium; then
+                return 0
+              fi
+              if (( attempt == 3 )); then
+                echo "::error title=Chromium setup::playwright $component chromium failed after three attempts"
+                return 1
+              fi
+              echo "::warning::Retrying playwright $component chromium after attempt $attempt"
+              sleep "$((attempt * 15))"
+            done
+          }
+          install_playwright_component install-deps
+          install_playwright_component install
       - run: make env
       - name: Generate self-signed test certificates
         run: |
@@ -164,13 +184,15 @@ jobs:
           chmod 644 certs/*.pem
       - run: echo "127.0.0.1 portal.test" | sudo tee -a /etc/hosts
       - run: make build
-      - run: make up
+      - id: start_stack
+        run: make up
       - run: WAIT_SECS=180 ./verify_stack.sh
       - run: make probe-seed
       - run: make snake-seed
       - run: make undercover-seed
       - run: make undercover-live-seed
       - name: Run browser E2E
+        id: browser_tests
         run: |
           set -o pipefail
           make e2e 2>&1 | tee /tmp/e2e.log
@@ -183,13 +205,13 @@ jobs:
           docker compose -f compose.yml -f compose.dev-lite.yml up -d --wait --wait-timeout 240 worker beat
           .venv/bin/python -m pytest tests/e2e/test_crm_zip_flow_e2e.py -m e2e 2>&1 | tee -a /tmp/e2e.log
       - name: Publish E2E failure summary
-        if: failure()
+        if: failure() && steps.browser_tests.outcome != 'skipped'
         run: |
           grep -E "FAILED|ERROR|AssertionError|^E |Traceback|Timeout" /tmp/e2e.log \
             | tail -40 \
             | while IFS= read -r line; do echo "::error title=E2E::${line:0:900}"; done
       - name: Stop dev stack
-        if: always()
+        if: always() && contains(fromJSON('["success","failure","cancelled"]'), steps.start_stack.outcome)
         run: make down
 
   image:
