@@ -16,7 +16,12 @@ def portal_name() -> str:
 @register.simple_tag
 def public_support_email(translated_contact: str) -> str:
     """Display only a usable address. Never advertise a seed or example mailbox."""
-    address = (settings.SUPPORT_EMAIL or translated_contact).strip()
+    return public_mailbox(settings.SUPPORT_EMAIL or translated_contact)
+
+
+def public_mailbox(value: str) -> str:
+    """Reject placeholder addresses independently of the support override."""
+    address = value.strip()
     try:
         validate_email(address)
     except ValidationError:
