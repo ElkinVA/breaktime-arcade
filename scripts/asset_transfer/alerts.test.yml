@@ -1,0 +1,34 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - {series: ba_asset_check_started_seconds, values: '-64500x404 24300x2'}
+      - {series: ba_asset_check_success, values: '1x404 0 1'}
+    alert_rule_test:
+      - {eval_time: 6h44m, alertname: SkipsterAssetCheckMissing, exp_alerts: []}
+      - {eval_time: 6h45m, alertname: SkipsterAssetCheckMissing, exp_alerts: []}
+      - eval_time: 6h45m
+        alertname: SkipsterAssetRestoreFailed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Daily game asset recovery failed"}
+      - {eval_time: 6h46m, alertname: SkipsterAssetRestoreFailed, exp_alerts: []}
+  - interval: 1m
+    input_series:
+      - {series: ba_asset_check_started_seconds, values: '21599x405'}
+      - {series: ba_asset_check_success, values: '1x405'}
+    alert_rule_test:
+      - {eval_time: 6h44m, alertname: SkipsterAssetCheckMissing, exp_alerts: []}
+      - eval_time: 6h45m
+        alertname: SkipsterAssetCheckMissing
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Daily game asset check missing or stale"}
+  - interval: 1m
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SkipsterAssetCheckMissing
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Daily game asset check missing or stale"}

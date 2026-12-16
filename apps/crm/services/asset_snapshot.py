@@ -8,6 +8,7 @@ import shutil
 import stat
 import tarfile
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
 from django.conf import settings
@@ -141,6 +142,7 @@ def _publish(staged: Path, output: Path) -> None:
 
 
 def create_snapshot(output: Path) -> int:
+    started = datetime.now(UTC)
     trees = roots()
     if any(output.resolve().is_relative_to(root.resolve()) for root in trees.values()):
         raise SnapshotError("Результат должен находиться вне источников")
@@ -161,6 +163,7 @@ def create_snapshot(output: Path) -> int:
         encrypt_file(raw, encrypted, secret, key_id=key)
         receipt = {
             "format": 1,
+            "created_at": started.isoformat(),
             "key_id": key,
             "size": encrypted.stat().st_size,
             "sha256": sha256_file(encrypted),

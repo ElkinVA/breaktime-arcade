@@ -23,7 +23,7 @@ import hashlib
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Any, Protocol, Self, cast
 from urllib.parse import urlparse
 
 from django.conf import settings
@@ -151,7 +151,7 @@ class S3BackupTarget:
         self._client = client
 
     @classmethod
-    def from_settings(cls) -> S3BackupTarget:
+    def from_settings(cls) -> Self:
         uri = getattr(settings, "BACKUP_TARGET_URI", "") or ""
         if not uri:
             raise BackupRemoteError("BACKUP_TARGET_URI не задан")
@@ -386,6 +386,7 @@ class S3BackupTarget:
         *,
         expected_size: int | None = None,
         expected_sha256: str | None = None,
+        version_id: str | None = None,
     ) -> RemoteObject:
         remote_key = self._remote_key(key)
         if destination.exists() or destination.is_symlink():
@@ -393,19 +394,24 @@ class S3BackupTarget:
         client = self._get_client()
         destination.parent.mkdir(parents=True, exist_ok=True)
         checksum: str | None = None
+        request = {"Bucket": self.bucket, "Key": remote_key}
+        if version_id is not None:
+            if not version_id.strip() or version_id == "null" or not expected_sha256:
+                raise BackupRemoteError("Для версии нужны идентификатор и SHA-256")
+            request["VersionId"] = version_id
         body: Any | None = None
         try:
             try:
-                response = client.get_object(
-                    Bucket=self.bucket, Key=remote_key, ChecksumMode="ENABLED"
-                )
+                response = client.get_object(**request, ChecksumMode="ENABLED")
             except Exception as exc:
                 # Some S3-compatible providers do not implement ChecksumMode;
                 # expected SHA-256 verification below remains mandatory.
                 if _error_code(exc) not in {"InvalidRequest", "NotImplemented", "501"}:
                     raise
-                response = client.get_object(Bucket=self.bucket, Key=remote_key)
+                response = client.get_object(**request)
             body = response["Body"]
+            if version_id is not None and response.get("VersionId") != version_id:
+                raise BackupRemoteError("Хранилище не подтвердило требуемую версию")
             # Publish only a verified file. A concurrent writer may have claimed
             # destination during the download. Never unlink or replace its file.
             with tempfile.TemporaryDirectory(dir=destination.parent) as directory:

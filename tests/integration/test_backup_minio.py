@@ -534,3 +534,106 @@ def test_locked_asset_recovery_after_delete_marker(tmp_path):
             restored = destination / "restored"
             decrypt_file(download, restored, PASSPHRASE)
             assert sha256_file(restored) == original_hash
+
+
+@pytest.mark.skipif(
+    os.getenv("BA_DISPOSABLE_MINIO") != "1" or not ENDPOINT.startswith("http://127.0.0.1:"),
+    reason="This test leaves locked versions in a disposable store",
+)
+def test_daily_assets_lost_confirmation_and_isolated_recovery(tmp_path, monkeypatch):
+    from django.core.management.base import CommandError
+
+    from apps.crm.services.asset_snapshot import roots
+    from apps.crm.services.asset_transfer import AssetTransfer
+
+    client = _client()
+    bucket_name = f"ba-daily-{uuid.uuid4().hex[:16]}"
+    client.create_bucket(Bucket=bucket_name, ObjectLockEnabledForBucket=True)
+    client.put_object_lock_configuration(
+        Bucket=bucket_name,
+        ObjectLockConfiguration={
+            "ObjectLockEnabled": "Enabled",
+            "Rule": {"DefaultRetention": {"Mode": "COMPLIANCE", "Days": 30}},
+        },
+    )
+    source = tmp_path / "source"
+    spool = tmp_path / "spool"
+    journal = tmp_path / "journal"
+    spool.mkdir()
+    journal.mkdir()
+    now = datetime.now(UTC)
+    day = now.date().isoformat()
+    key = f"backups/assets/{day}/assets.tar.enc"
+    uri = f"s3://{bucket_name}/backups"
+    (journal / ".skipster-assets").write_text(uri)
+    target = AssetTransfer(uri, client=client)
+    monkeypatch.setattr(AssetTransfer, "from_settings", lambda: target)
+
+    def invoke(*args):
+        output = StringIO()
+        call_command("asset_transfer", str(journal), *map(str, args), stdout=output)
+        assert "files=5" in output.getvalue()
+
+    def versions():
+        return client.list_object_versions(Bucket=bucket_name, Prefix=key).get("Versions", [])
+
+    with override_settings(
+        **_s3_settings(bucket_name),
+        MEDIA_ROOT=source / "media",
+        ZIP_PIPELINE_STORAGE_ROOT=source / "var",
+        ZIP_PUBLIC_RUNTIME_ROOT=source / "public",
+        ZIP_CANDIDATE_RUNTIME_ROOT=source / "private",
+        ZIP_CANDIDATE_ASSET_ROOT=source / "snapshot",
+        BACKUP_PASSPHRASE=PASSPHRASE,
+        BACKUP_PASSPHRASE_FILE="",
+    ):
+        for name, path in roots().items():
+            path.mkdir(parents=True)
+            (path / "data").write_bytes(name.encode())
+        receipt = journal / f"{day}.json"
+        put = client.put_object
+        for after in (False, True):
+
+            def interrupt(*, committed=after, **kwargs):
+                if committed:
+                    put(**kwargs)
+                raise TimeoutError("synthetic transfer interruption")
+
+            with monkeypatch.context() as patch:
+                patch.setattr(client, "put_object", interrupt)
+                with pytest.raises(CommandError, match="asset_transfer_failed"):
+                    invoke("daily", spool)
+            assert not receipt.exists()
+            assert len(versions()) == int(after)
+        original = versions()[0]["VersionId"]
+        client.delete_object(Bucket=bucket_name, Key=key)
+        shutil.rmtree(source)
+        invoke("daily", spool)
+        record = json.loads(receipt.read_bytes())
+        assert record["version_id"] == original
+        assert record["bucket"] == bucket_name and record["key"] == key
+        invoke("daily", spool)
+        assert len(versions()) == 1
+
+        # A later object at the same key cannot substitute for the recorded generation.
+        client.put_object(Bucket=bucket_name, Key=key, Body=b"different")
+        shutil.rmtree(spool)
+        destination = tmp_path / "restored"
+        invoke("restore", day, destination)
+        for group in roots():
+            assert (destination / "complete" / group / "data").read_bytes() == group.encode()
+        with pytest.raises(CommandError):
+            invoke("restore", day, destination)
+        with patch_clock(now.replace(hour=6)):
+            invoke("check")
+        with patch_clock(now.replace(hour=6) + timedelta(days=1)), pytest.raises(CommandError):
+            invoke("check")
+
+
+@contextlib.contextmanager
+def patch_clock(now):
+    from unittest.mock import patch
+
+    with patch("apps.crm.management.commands.asset_transfer.datetime") as clock:
+        clock.now.return_value = now
+        yield

@@ -1,0 +1,6 @@
+# Optional UTC crontabs on separate dedicated runners. See docs/runbook/asset_snapshot.md.
+# Writer with read-only consistent source mounts. Reuse today's sealed archive on retry.
+15 3,4,5 * * * cd /app && flock -n /spool/transfer.lock timeout -k 30 2700 python manage.py asset_transfer /journal daily /spool
+
+# Independent verifier. Read-only journal, key and object access. No source or spool mounts.
+5 6 * * * cd /app && bash scripts/asset_transfer/check.sh /journal /collector

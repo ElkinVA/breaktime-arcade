@@ -1,0 +1,19 @@
+groups:
+  - name: skipster-asset-transfer
+    interval: 1m
+    rules:
+      - alert: SkipsterAssetRestoreFailed
+        expr: ba_asset_check_success != 1
+        labels: {severity: critical}
+        annotations:
+          summary: "Daily game asset recovery failed"
+      - alert: SkipsterAssetCheckMissing
+        # From 06:45 UTC require a check started after today's 06:00 deadline.
+        expr: |
+          absent(ba_asset_check_started_seconds)
+          or absent(ba_asset_check_success)
+          or ba_asset_check_started_seconds > time() + 60
+          or ba_asset_check_started_seconds < (scalar(floor(vector((time() - 24300) / 86400))) * 86400 + 21600)
+        labels: {severity: critical}
+        annotations:
+          summary: "Daily game asset check missing or stale"
