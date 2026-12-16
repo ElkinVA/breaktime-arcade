@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from django.db import migrations
 
 _I18N_MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "apps" / "i18n" / "migrations"
 
@@ -40,10 +41,11 @@ def _i18n_seeders() -> list[Callable[[Any, Any], None]]:
     seeders: list[Callable[[Any, Any], None]] = []
     for path in paths:
         module = importlib.import_module(f"apps.i18n.migrations.{path.stem}")
-        seed = getattr(module, "seed_languages", None) or getattr(module, "seed_strings", None)
-        if seed is None:
-            continue
-        seeders.append(seed)
+        for operation in module.Migration.operations:
+            if isinstance(operation, migrations.RunPython) and operation.code.__name__.startswith(
+                "seed_"
+            ):
+                seeders.append(operation.code)
     if not seeders:
         raise RuntimeError(f"no i18n seed functions found in {_I18N_MIGRATIONS_DIR}")
     return seeders
@@ -54,8 +56,9 @@ def _reseed_i18n() -> None:
     from django.db import connection
 
     try:
+        editor = connection.schema_editor()
         for seed in _i18n_seeders():
-            seed(django_apps, None)
+            seed(django_apps, editor)
     finally:
         connection.close()
 

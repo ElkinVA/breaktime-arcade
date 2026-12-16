@@ -428,3 +428,56 @@ def test_missing_export_only_targets_absent_keys_and_drafts_do_not_count_as_publ
     rows = client.get(path, {**params, "export": "json"}).json()
     assert rows == [{**_draft("farewell", "Farewell {name}"), "is_machine_translated": False}]
     assert not client.get(path, {**params, "language": "en", "export": "json"}).json()
+
+
+@pytest.mark.django_db
+def test_extra_plural_forms_preserve_count_on_edit_and_import():
+    client = _client(_staff("plural_editor", StaffRole.EDITOR))
+    _elevate(client)
+    ru = Language.objects.get(code="ru")
+    entry = TranslationEntry.objects.get(language=ru, namespace="catalog", key="genre_games_few")
+    path = reverse("crm:content_translation", args=[entry.id])
+    original = entry.value
+    response = client.post(path, {"value": "игры", "status": "published"})
+    entry.refresh_from_db()
+    assert entry.value == original and response.status_code == 200
+
+    _source("batch", "players_one", "{count} player")
+    _source("batch", "players_other", "{count} players")
+    draft = {**_draft("players_many", "игроков"), "language": "ru"}
+    assert _upload(client, [draft]).url == reverse("crm:content_translations")
+    draft["value"] = "{count} игроков"
+    assert _upload(client, [draft]).url.endswith("?status=draft")
+    assert TranslationEntry.objects.get(
+        language=ru, namespace="batch", key="players_many"
+    ).value == ("{count} игроков")
+    assert _upload(client, [{**draft, "language": "de"}]).url == reverse("crm:content_translations")
+
+
+@pytest.mark.django_db
+def test_dictionary_and_coverage_ignore_whitespace_and_foreign_plural_forms():
+    from apps.i18n.services.coverage import language_coverage
+    from apps.i18n.services.dictionary import translate
+
+    en = Language.objects.get(code="en")
+    ru = Language.objects.get(code="ru")
+    published, total = language_coverage(en)
+    _source("batch", "players_one", "{count} player")
+    _source("batch", "players_other", "{count} players")
+    TranslationEntry.objects.create(
+        language=ru,
+        namespace="batch",
+        key="players_few",
+        value="{count} игрока",
+        status="published",
+    )
+    assert language_coverage(en) == (published + 2, total + 2)
+    client = _client(_staff("empty_editor", StaffRole.EDITOR))
+    path = reverse("crm:content_translations")
+    params = {"language": "ru"}
+    before = client.get(path, params).context["coverage"]
+    TranslationEntry.objects.create(
+        language=ru, namespace="batch", key="players_one", value=" \t\n", status="published"
+    )
+    assert client.get(path, params).context["coverage"] == before
+    assert translate("batch", "players_one", ru, {"count": 1}, fallback=en) == "1 player"

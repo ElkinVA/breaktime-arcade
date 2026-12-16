@@ -2,26 +2,20 @@
 
 from __future__ import annotations
 
+from django.db.models import Q
+
 from apps.i18n.models import Language, TranslationEntry
 
 
 def language_coverage(language: Language) -> tuple[int, int]:
-    """Возвращает (переведено, всего) для всех ключей всех namespace."""
-    total = (
-        TranslationEntry.objects.filter(language__is_active=True)
-        .values("namespace", "key")
-        .distinct()
-        .count()
+    """Базовые английские ключи и собственные строки выбранной локали."""
+    entries = TranslationEntry.objects.filter(
+        Q(language=language) | Q(language__code="en", status=TranslationEntry.STATUS_PUBLISHED)
     )
-    translated = (
-        TranslationEntry.objects.filter(
-            language=language,
-            status=TranslationEntry.STATUS_PUBLISHED,
-        )
-        .values("namespace", "key")
-        .distinct()
-        .count()
-    )
+    total = entries.values("namespace", "key").distinct().count()
+    translated = entries.filter(
+        language=language, status=TranslationEntry.STATUS_PUBLISHED, value__regex=r"\S"
+    ).count()
     return translated, total
 
 

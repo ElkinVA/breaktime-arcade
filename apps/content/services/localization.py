@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from uuid import UUID
 
 from django.db import transaction
 
 from apps.accounts.models import User
 from apps.i18n.models import Language, TranslationEntry
 from apps.i18n.services.dictionary import invalidate_language
+from apps.i18n.services.plural import plural_source_keys
 
 MAX_VALUE_LENGTH = 8000
 _PLACEHOLDER = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
@@ -91,16 +91,19 @@ def validate_value(value: str, *, source_value: str | None = None) -> None:
         )
 
 
-def _source_value(namespace: str, key: str, *, exclude_id: UUID | None = None) -> str | None:
+def _source_value(namespace: str, key: str, language_code: str) -> str | None:
     query = TranslationEntry.objects.filter(
         namespace=namespace,
-        key=key,
         language__code="en",
         status=TranslationEntry.STATUS_PUBLISHED,
     )
-    if exclude_id is not None:
-        query = query.exclude(pk=exclude_id)
-    return query.values_list("value", flat=True).first()
+    exact = query.filter(key=key).values_list("value", flat=True).first()
+    if exact is not None:
+        return exact
+    pair = plural_source_keys(key, language_code)
+    if pair and query.filter(key=pair[0]).exists():
+        return query.filter(key=pair[1]).values_list("value", flat=True).first()
+    return None
 
 
 def _schedule_invalidation(language: Language) -> None:
@@ -133,7 +136,7 @@ def create_translation(
         )
     _check_status(status)
     try:
-        source = None if language.code == "en" else _source_value(namespace, key)
+        source = None if language.code == "en" else _source_value(namespace, key, language.code)
         validate_value(value, source_value=source)
     except TranslationValidationError as exc:
         return TranslationSaveResult(ok=False, code=exc.code, message=exc.message)
@@ -177,7 +180,7 @@ def update_translation(
         source = (
             None
             if entry.language.code == "en"
-            else _source_value(entry.namespace, entry.key, exclude_id=entry.pk)
+            else _source_value(entry.namespace, entry.key, entry.language.code)
         )
         validate_value(value, source_value=source)
     except TranslationValidationError as exc:

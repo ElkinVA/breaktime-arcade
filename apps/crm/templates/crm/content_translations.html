@@ -41,13 +41,13 @@
 </form>
 
 <div class="flex flex-wrap items-center gap-4 mb-4">
-    {% if coverage %}<span data-testid="translation-coverage">Опубликовано для {{ filters.language }} — {{ coverage.published }} из {{ coverage.total }} ({{ coverage.percent }}%)</span>{% endif %}
+    {% if coverage %}<span data-testid="translation-coverage">Переводы с английского на {{ filters.language }} — опубликовано {{ coverage.published }} из {{ coverage.total }} ({{ coverage.percent }}%)</span>{% endif %}
     <span>Найдено строк — {{ page_obj.paginator.count }}</span>
     <a class="text-accent" href="?{{ pagination_query }}&amp;export=json">Скачать выборку JSON</a>
     <a class="text-accent" href="?{{ pagination_query }}&amp;export=csv">Скачать выборку CSV</a>
 </div>
 {% if missing %}
-    <p class="mb-4">{% if coverage %}Показаны английские оригиналы без перевода на {{ filters.language }}. Скачайте файл, замените оригиналы переводами и загрузите черновики.{% else %}Выберите язык перевода, отличный от английского.{% endif %}</p>
+    <p class="mb-4">{% if coverage %}Для этих строк ещё нет записи на {{ filters.language }}. Строки с черновиками сюда не попадают. Скачайте файл, замените оригиналы переводами и загрузите черновики.{% else %}Выберите язык перевода, отличный от английского.{% endif %}</p>
 {% endif %}
 <details class="mb-6">
     <summary class="cursor-pointer">Импорт черновиков</summary>

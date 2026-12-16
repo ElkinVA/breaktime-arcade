@@ -8,8 +8,8 @@ from django.core.cache import cache
 
 from apps.i18n.models import Language, TranslationEntry
 
-# Old workers may still serve the pre-0023 dictionary for up to an hour.
-CACHE_KEY = "i18n:dictionary:v2:{code}"
+# Do not reuse dictionaries where empty entries suppress fallback.
+CACHE_KEY = "i18n:dictionary:v3:{code}"
 CACHE_TTL = 3600
 
 
@@ -27,7 +27,8 @@ def get_dictionary(language: Language) -> dict[str, dict[str, str]]:
 
     result: dict[str, dict[str, str]] = {}
     for namespace, entry_key, value in entries:
-        result.setdefault(namespace, {})[entry_key] = value
+        if value.strip():
+            result.setdefault(namespace, {})[entry_key] = value
 
     cache.set(key, result, CACHE_TTL)
     return result

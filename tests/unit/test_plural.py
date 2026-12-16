@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from apps.i18n.services.plural import plural_form
+from apps.i18n.services.plural import plural_form, plural_source_keys
 
 ACTIVE_LANGUAGES = ("en", "de", "nl", "ru", "fr", "es")
 KNOWN_FORMS = {"zero", "one", "two", "few", "many", "other"}
@@ -50,3 +50,16 @@ def test_invalid_locale_falls_back_for_every_count(language_code: str) -> None:
     assert plural_form(1, language_code) == "other"
     assert plural_form(2, language_code) == "other"
     assert plural_form(5, language_code) == "other"
+
+
+@pytest.mark.parametrize(("lang", "key"), [("ru", "game_count_few"), ("ar", "game_count_two")])
+def test_extra_plural_matches_the_english_family(lang, key):
+    assert plural_source_keys(key, lang) == ("game_count_one", "game_count_other")
+
+
+@pytest.mark.parametrize(
+    ("lang", "key"),
+    [("de", "games_many"), ("ru", "games_zero"), ("xx", "games_few"), ("ru", "other")],
+)
+def test_unrelated_keys_are_not_plural_aliases(lang, key):
+    assert plural_source_keys(key, lang) is None

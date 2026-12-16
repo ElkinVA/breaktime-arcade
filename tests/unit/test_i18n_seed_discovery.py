@@ -34,3 +34,8 @@ def test_i18n_seed_discovery_is_not_filename_prefix_based() -> None:
 
     assert any("0021_card_experience_strings" in name for name in names)
     assert len(seeders) == len(set(seeders))
+
+
+def test_player_labels_are_restored_after_transaction_flush() -> None:
+    labels = importlib.import_module("apps.i18n.migrations.0023_player_fullscreen_labels")
+    assert labels.seed_labels in _conftest()._i18n_seeders()

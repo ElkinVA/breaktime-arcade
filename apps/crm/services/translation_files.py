@@ -14,6 +14,7 @@ from django.db.models import QuerySet
 from apps.accounts.models import User
 from apps.content.services.localization import TranslationValidationError, validate_value
 from apps.i18n.models import Language, TranslationEntry
+from apps.i18n.services.plural import plural_source_keys
 
 FIELDS = ("namespace", "key", "language", "value", "status", "is_machine_translated")
 MAX_SIZE = 2 * 1024 * 1024
@@ -127,6 +128,10 @@ def import_drafts(rows: list[dict[str, Any]], actor: User) -> int:
     for i, row in enumerate(rows, 1):
         ns, key, code = row["namespace"], row["key"], row["language"]
         source = sources.get((ns, key))
+        if source is None and code in languages:
+            pair = plural_source_keys(key, code)
+            if pair and (ns, pair[0]) in sources:
+                source = sources.get((ns, pair[1]))
         if source is None or code not in languages:
             raise TranslationFileError(
                 f"Запись {i}. Проверьте язык перевода и опубликованный английский ключ."

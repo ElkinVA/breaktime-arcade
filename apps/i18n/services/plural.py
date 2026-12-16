@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from babel import Locale
+from babel import Locale, UnknownLocaleError
 
 if TYPE_CHECKING:
     from apps.i18n.models import Language
@@ -26,6 +26,20 @@ def plural_form(count: int, language_code: str) -> str:
         return Locale.parse(language_code).plural_form(count)
     except Exception:  # noqa: BLE001 - неизвестная/битая локаль не должна ломать рендер
         return PLURAL_FALLBACK_FORM
+
+
+def plural_source_keys(key: str, language_code: str) -> tuple[str, str] | None:
+    """Return the English pair for an extra CLDR form used by the target."""
+    stem, _, suffix = key.rpartition("_")
+    if not stem or suffix not in {"zero", "two", "few", "many"}:
+        return None
+    try:
+        forms = Locale.parse(language_code, sep="-").plural_form.tags
+    except UnknownLocaleError, ValueError:
+        return None
+    if suffix not in forms:
+        return None
+    return f"{stem}_one", f"{stem}_other"
 
 
 def _form_chain(form: str) -> tuple[str, ...]:

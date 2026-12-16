@@ -1647,7 +1647,7 @@ def content_translations(request: HttpRequest) -> HttpResponse:
         )
         total = sources.count()
         published = sources.filter(
-            Exists(matching.filter(status=TranslationEntry.STATUS_PUBLISHED).exclude(value=""))
+            Exists(matching.filter(status=TranslationEntry.STATUS_PUBLISHED, value__regex=r"\S"))
         ).count()
         coverage = {
             "total": total,
