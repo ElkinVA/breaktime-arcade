@@ -40,6 +40,20 @@ def test_override_and_relay_without_auth(settings):
     assert "OK mail configuration" in check()
 
 
+def test_postbox_requires_authenticated_starttls(settings):
+    settings.EMAIL_HOST = "postbox.cloud.yandex.net"
+    assert "delivery untested" in check()
+    settings.EMAIL_PORT = 465
+    with pytest.raises(CommandError, match="EMAIL_PORT"):
+        check()
+    settings.EMAIL_PORT = 587
+    settings.EMAIL_HOST_USER = settings.EMAIL_HOST_PASSWORD = ""
+    for host in ("postbox.cloud.yandex.net", "POSTBOX.Cloud.Yandex.NET."):
+        settings.EMAIL_HOST = host
+        with pytest.raises(CommandError, match="EMAIL_USER/EMAIL_PASSWORD"):
+            check()
+
+
 def test_published_contacts_follow_footer_fallback(settings):
     settings.SUPPORT_EMAIL = ""
     rows = TranslationEntry.objects.filter(namespace="footer", key="email")

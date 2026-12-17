@@ -28,15 +28,17 @@ def smtp_issues() -> list[str]:
             or not public_mailbox(f"probe@{host}")
         ):
             issues.append("EMAIL_HOST")
+    # Postbox supports STARTTLS on 587. Its other port (465) uses implicit TLS.
+    postbox = host.removesuffix(".") == "postbox.cloud.yandex.net"
     port = settings.EMAIL_PORT
-    if type(port) is not int or not 1 <= port <= 65535:
+    if type(port) is not int or not 1 <= port <= 65535 or (postbox and port != 587):
         issues.append("EMAIL_PORT")
     if not settings.EMAIL_USE_TLS or settings.EMAIL_USE_SSL:
         issues.append("STARTTLS")
     username = settings.EMAIL_HOST_USER
     password = settings.EMAIL_HOST_PASSWORD
-    if bool(username) != bool(password) or (
-        username and not (username.strip() and password.strip())
+    if (postbox or username or password) and not (
+        username and password and username.strip() and password.strip()
     ):
         issues.append("EMAIL_USER/EMAIL_PASSWORD")
     sender = settings.DEFAULT_FROM_EMAIL
