@@ -341,7 +341,16 @@ body {
   #game-catalog form { margin-bottom: 22px; }
   #game-catalog fieldset label { min-height: 44px; }
 }
-@media (min-width:64rem) and (max-width:73rem) {
+@media (min-width: 73rem) {
+  /* Share the wide search column with longer translated select values. */
+  #game-catalog form {
+    grid-template-columns: repeat(2, minmax(0, .66fr)) repeat(2, minmax(0, 1fr)) minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  #game-catalog [for="catalog-mobile"] { grid-column: span 2; }
+  #game-catalog fieldset { grid-column: span 3; }
+  #game-catalog form select { padding-inline: 10px 4px; }
+}
+@media (min-width: 64rem) and (max-width: 72.99rem) {
   #game-catalog form { grid-template-columns: repeat(4,minmax(0,1fr)); }
   #game-catalog [for="catalog-search"], #game-catalog fieldset { grid-column: 1/-1; }
   #game-catalog form > div:last-child { grid-column-end: -1; }
