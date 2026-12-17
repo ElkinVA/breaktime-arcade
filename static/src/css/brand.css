@@ -72,7 +72,7 @@ body {
   .portal-links { gap: clamp(6px,3vw,16px); font-size: .88rem; padding-top: 5px; }
   .masthead .masthead-signup { font-size: .85rem; padding-inline: 12px; }
   .nav-games { gap: 5px; }
-  .portal-links a { min-width: 0; overflow-wrap: anywhere; }
+  .portal-links a { overflow-wrap: anywhere; }
 }
 @media (max-width: 365px) { .nav-games .glyph { display: none; } }
 
