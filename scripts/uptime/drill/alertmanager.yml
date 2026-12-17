@@ -1,0 +1,23 @@
+# Mailpit only, in an isolated network. Deliver independently to both destinations.
+global:
+  smtp_from: alerts@example.invalid
+  smtp_require_tls: false
+route:
+  receiver: capture
+  group_by: [alertname]
+  group_wait: 1s
+  group_interval: 2s
+  repeat_interval: 1h
+receivers:
+  - name: capture
+    email_configs:
+      - smarthost: primary:1025
+        to: primary@example.invalid
+        send_resolved: true
+        headers:
+          Subject: '{{ .Status }} {{ .GroupLabels.alertname }}'
+      - smarthost: reserve:1025
+        to: reserve@example.invalid
+        send_resolved: true
+        headers:
+          Subject: '{{ .Status }} {{ .GroupLabels.alertname }}'

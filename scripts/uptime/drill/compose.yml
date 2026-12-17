@@ -1,0 +1,41 @@
+# Disposable infrastructure. No published ports, routes to the internet or real recipients.
+networks:
+  default:
+    internal: true
+x-python: &python
+  image: ${BA_TEST_PYTHON:-python:3.14-slim-bookworm@sha256:b295aff0442bf828c71e01c8e6f4eab2076635fd84acc31099132efda6baffb7}
+  user: "65534:65534"
+  working_dir: /uptime
+  read_only: true
+  tmpfs: ["/tmp:size=8m,mode=1777"]
+x-mail: &mail
+  image: ${BA_TEST_MAIL:-axllent/mailpit@sha256:aef2aacc11f075ec0fb6874275ee4a421e688e11a96ebb296134d1735c7761ce}
+services:
+  origin:
+    <<: *python
+    networks:
+      default:
+        aliases: [portal.test, play.games.test]
+    command: ["python", "-B", "-m", "drill.exercise", "serve"]
+    volumes:
+      - ..:/uptime:ro
+      - ${DRILL_CERTS:?}/site.crt:/site.crt:ro
+      - ${DRILL_CERTS:?}/site.key:/site.key:ro
+  observer:
+    <<: *python
+    command: ["python", "-B", "-m", "http.server", "8000", "--directory", "/tmp"]
+    volumes:
+      - ..:/uptime:ro
+      - ${DRILL_CERTS:?}/site.crt:/site.crt:ro
+  primary: *mail
+  reserve: *mail
+  router:
+    image: ${BA_TEST_ALERT:-prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba}
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--cluster.listen-address="]
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+  prometheus:
+    image: ${BA_TEST_PROM:-prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996}
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../alerts.yml:/etc/prometheus/alerts.yml:ro

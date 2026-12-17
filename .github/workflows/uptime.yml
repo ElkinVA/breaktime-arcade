@@ -1,7 +1,7 @@
 name: External uptime
 on:
   push:
-    branches: [main, ci/BA-ACTIONS-NODE24-001, feat/BA-EXTERNAL-UPTIME-001]
+    branches: [main, integration/BA-LAUNCH-CANDIDATE-001, ci/BA-ACTIONS-NODE24-001, feat/BA-EXTERNAL-UPTIME-001]
     paths: ['scripts/uptime/**', '.github/workflows/uptime.yml', 'scripts/ci/pull.sh', 'scripts/ci/images.env']
   pull_request:
     paths: ['scripts/uptime/**', '.github/workflows/uptime.yml', 'scripts/ci/pull.sh', 'scripts/ci/images.env']
@@ -10,7 +10,7 @@ permissions:
 jobs:
   offline-https:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -18,3 +18,6 @@ jobs:
       - run: cat scripts/ci/images.env >> "$GITHUB_ENV"
       - run: bash scripts/ci/pull.sh prometheus
       - run: bash scripts/uptime/check.sh
+      - name: Exercise outage, stale measurements and independent SMTP delivery
+        timeout-minutes: 10
+        run: bash scripts/uptime/drill/run.sh
