@@ -31,7 +31,8 @@ check() {
 source scripts/ci/images.env
 check build 0 6 "" 0 1
 diff -u <(printf '%s\n' "$BA_TEST_PYTHON" "$BA_TEST_NODE" "$BA_TEST_MAIL" "$BA_TEST_NGINX" "$BA_TEST_DB" "$BA_TEST_REDIS") "$work/count"
-check quality 0 4 "" 0 1
+check quality 0 5 "" 0 1
+diff -u <(printf '%s\n' "$BA_TEST_PYTHON" "$BA_TEST_PROM" "$BA_TEST_NGINX" "$BA_TEST_DB" "$BA_TEST_REDIS") "$work/count"
 check prometheus 0 3 'TLS handshake timeout' 2 1
 grep -Fxq "$BA_TEST_PROM" "$work/count"
 check wal 0 3 '503 service unavailable' 1 1
