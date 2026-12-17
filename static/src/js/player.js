@@ -32,13 +32,17 @@ if (frame) {
     let periodicHeartbeat = null;
     let heartbeatTimer;
     let activity = null;
+    let awaitingStartSince = null;
 
     // Games opt in by announcing their initial state. The iframe never supplies
     // a duration. Hidden time and a game pause form a single interval.
     function updateActivity(paused) {
         const now = performance.now();
         if (!activity) {
-            activity = { sequence: 0, total: 0, since: null, lastSample: now };
+            // The server activates the session before iframe navigation. A game
+            // that announces round start must not be credited for loading.
+            const loading = Math.max(0, now - (awaitingStartSince ?? now));
+            activity = { sequence: 0, total: loading, since: null, lastSample: now };
         }
         activity.paused = paused;
         if (paused || document.visibilityState !== "visible") {
@@ -57,6 +61,8 @@ if (frame) {
     }
 
     function heartbeatHeaders() {
+        // Never subtract a previously sampled legacy interval on late opt-in.
+        awaitingStartSince = null;
         if (!activity) return headers();
         const now = performance.now();
         activity.lastSample = now;
@@ -174,6 +180,7 @@ if (frame) {
             periodicHeartbeat?.abort();
             sessionId = pending.id;
             activity = null;
+            awaitingStartSince = performance.now();
             closedSession = "";
             currentContext = context;
         } catch (error) {

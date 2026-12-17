@@ -313,10 +313,44 @@ async function activity(paused) {
     });
 }
 
-test("game and page pauses overlap once, including a tick skipped while hidden", async (t) => {
+test("the first activity sample excludes iframe startup once per round", async (t) => {
+    let now = 100;
+    t.mock.method(performance, "now", () => now);
     await switchToNewSession();
+    now += 6100;
+    await activity(false);
+    now += 12500;
+    await activity(false);
+    await heartbeatTick();
+    assert.equal(fetchCalls.at(-1).headers["X-BA-Activity"], "1:6100");
+    now += 500;
+    await activity(true);
+    now += 3000;
+    await activity(false);
+    await heartbeatTick();
+    assert.equal(fetchCalls.at(-1).headers["X-BA-Activity"], "2:9100");
+
+    await switchToNewSession();
+    now += 120;
+    await activity(false);
+    await heartbeatTick();
+    assert.equal(fetchCalls.at(-1).headers["X-BA-Activity"], "1:120");
+
+    // A client opting in late cannot deduct time already sampled as legacy.
+    await switchToNewSession();
+    now += 30000;
+    await heartbeatTick();
+    assert.equal(fetchCalls.at(-1).headers["X-BA-Activity"], undefined);
+    now += 1000;
+    await activity(false);
+    await heartbeatTick();
+    assert.equal(fetchCalls.at(-1).headers["X-BA-Activity"], "1:0");
+});
+
+test("game and page pauses overlap once, including a tick skipped while hidden", async (t) => {
     let now = 0;
     t.mock.method(performance, "now", () => now);
+    await switchToNewSession();
     const samples = () => fetchCalls.slice(before)
         .filter(call => call.url.endsWith("/heartbeat"))
         .map(call => call.headers["X-BA-Activity"]);
@@ -358,9 +392,9 @@ test("game and page pauses overlap once, including a tick skipped while hidden",
 });
 
 test("periodic and final heartbeats count an open pause once and retry the same sample", async (t) => {
-    await switchToNewSession();
     let now = 0;
     t.mock.method(performance, "now", () => now);
+    await switchToNewSession();
     const original = globalThis.fetch;
     const samples = [];
     t.mock.method(globalThis, "fetch", async (url, opts) => {

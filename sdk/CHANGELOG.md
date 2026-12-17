@@ -8,7 +8,10 @@
   Resume only when all reasons for the pause are cleared. `newSession()`
   starts with no activity samples.
 - The host measures pause intervals on its monotonic clock, including hidden
-  time while the game participates. It sends `X-BA-Activity` on heartbeats
+  time while the game participates. When the game announces round start
+  before the first heartbeat, the host also excludes the interval from the
+  activation response to that announcement, including iframe loading.
+  It sends `X-BA-Activity` on heartbeats
   as a positive sequence number, a colon and cumulative paused milliseconds.
   Retries reuse both numbers. Old games continue to omit the header.
 - The server deducts newly reported pause time from elapsed server time before
