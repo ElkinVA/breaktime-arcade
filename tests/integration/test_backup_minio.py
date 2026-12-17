@@ -478,6 +478,32 @@ def test_scheduled_restore_requires_current_remote_object(bucket, monkeypatch, t
     os.getenv("BA_DISPOSABLE_MINIO") != "1" or not ENDPOINT.startswith("http://127.0.0.1:"),
     reason="Locked versions can only be discarded with the disposable container",
 )
+def test_storage_probe_cannot_create_a_second_locked_version():
+    client = _client()
+    name = f"ba-probe-{uuid.uuid4().hex[:16]}"
+    client.create_bucket(Bucket=name, ObjectLockEnabledForBucket=True)
+    client.put_object_lock_configuration(
+        Bucket=name,
+        ObjectLockConfiguration={
+            "ObjectLockEnabled": "Enabled",
+            "Rule": {"DefaultRetention": {"Mode": "COMPLIANCE", "Days": 30}},
+        },
+    )
+    with override_settings(**_s3_settings(name)):
+        S3BackupTarget.from_settings().probe_storage()
+    listing = client.list_object_versions(Bucket=name)
+    (marker,) = listing["Versions"]
+    assert marker["Key"].startswith("backups/probes/")
+    assert marker["IsLatest"] and marker["Size"] == 64
+    assert not listing.get("DeleteMarkers")
+    obj = {"Bucket": name, "Key": marker["Key"], "VersionId": marker["VersionId"]}
+    assert client.get_object_retention(**obj)["Retention"]["Mode"] == "COMPLIANCE"
+
+
+@pytest.mark.skipif(
+    os.getenv("BA_DISPOSABLE_MINIO") != "1" or not ENDPOINT.startswith("http://127.0.0.1:"),
+    reason="Locked versions can only be discarded with the disposable container",
+)
 def test_locked_asset_recovery_after_delete_marker(tmp_path):
     """Simulate two generations and loss of the source. Receipts survive separately."""
     client = _client()

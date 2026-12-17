@@ -451,6 +451,8 @@ def test_s3_target_uploads_and_verifies_size_and_checksum(tmp_path: Path) -> Non
     assert calls["put"]["Bucket"] == "bucket"
     assert calls["put"]["Key"] == "prefix/artifact.dump.enc"
     assert calls["put"]["ChecksumAlgorithm"] == "SHA256"
+    assert calls["put"]["ContentMD5"] == "y1RhZ0j93C+2B7nrQxLuPQ=="
+    assert calls["put"]["ChecksumSHA256"] == base64.b64encode(digest).decode()
     assert calls["put"]["IfNoneMatch"] == "*"
     assert calls["head"]["Key"] == "prefix/artifact.dump.enc"
     assert calls["head"]["ChecksumMode"] == "ENABLED"

@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import hashlib
+import secrets
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +32,10 @@ from django.conf import settings
 
 class BackupRemoteError(Exception):
     """Внешняя доставка бэкапа не выполнена или не подтверждена."""
+
+
+class _PreconditionFailed(BackupRemoteError):
+    """The object store explicitly refused a conditional PUT."""
 
 
 # AWS S3 single-PUT limit is 5 GB (decimal), not 5 GiB. Keep the cap at or
@@ -188,6 +193,8 @@ class S3BackupTarget:
             raise BackupRemoteError("boto3 не установлен") from exc
         kwargs: dict[str, object] = {
             "config": Config(
+                # Even the compatibility retry must not acquire an automatic CRC trailer.
+                request_checksum_calculation="when_required",
                 connect_timeout=int(getattr(settings, "S3_CONNECT_TIMEOUT_SECONDS", 10)),
                 read_timeout=int(getattr(settings, "S3_READ_TIMEOUT_SECONDS", 120)),
                 retries={
@@ -340,12 +347,48 @@ class S3BackupTarget:
             version_id=version,
         )
 
+    def _put_if_absent(self, path: Path, key: str) -> tuple[str, str | None]:
+        remote_key = self._remote_key(key)
+        client = self._get_client()
+        sha = hashlib.sha256()
+        # Content-MD5 is a transport header required by some Object Lock providers.
+        # Only SHA-256 is used as the independent integrity check.
+        md5 = hashlib.md5(usedforsecurity=False)
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1 << 20), b""):
+                sha.update(chunk)
+                md5.update(chunk)
+        kwargs = {
+            "Bucket": self.bucket,
+            "Key": remote_key,
+            "IfNoneMatch": "*",
+            "ContentMD5": base64.b64encode(md5.digest()).decode("ascii"),
+            "ChecksumAlgorithm": "SHA256",
+            "ChecksumSHA256": base64.b64encode(sha.digest()).decode("ascii"),
+        }
+        while True:
+            try:
+                with path.open("rb") as stream:
+                    response = client.put_object(Body=stream, **kwargs)
+            except Exception as exc:
+                code = _error_code(exc)
+                if code in {"PreconditionFailed", "412"}:
+                    raise _PreconditionFailed("Удалённый объект уже существует") from exc
+                if "ChecksumSHA256" in kwargs and code in {
+                    "InvalidRequest",
+                    "NotImplemented",
+                    "501",
+                }:
+                    # Retry once without optional SHA headers. verify() still checks the
+                    # native digest or rereads the full object against our local SHA-256.
+                    del kwargs["ChecksumAlgorithm"], kwargs["ChecksumSHA256"]
+                    continue
+                raise BackupRemoteError(f"Ошибка S3-загрузки: {code}") from exc
+            return sha.hexdigest(), _response_version(response or {})
+
     def upload(self, path: Path, key: str) -> RemoteObject:
         if not path.is_file() or path.stat().st_size == 0:
             raise BackupRemoteError("Нельзя загрузить пустой или отсутствующий файл")
-        remote_key = self._remote_key(key)
-        client = self._get_client()
-        local_sha = _sha256_file(path)
         local_size = path.stat().st_size
         try:
             max_single_put = int(getattr(settings, "S3_MAX_SINGLE_PUT_BYTES", MAX_SINGLE_PUT_BYTES))
@@ -363,36 +406,7 @@ class S3BackupTarget:
         if self.head(key) is not None:
             raise BackupRemoteError("Удалённый объект с таким key уже существует")
 
-        def put_once(*, with_checksum: bool) -> str | None:
-            kwargs = {
-                "Bucket": self.bucket,
-                "Key": remote_key,
-                "IfNoneMatch": "*",
-            }
-            if with_checksum:
-                kwargs["ChecksumAlgorithm"] = "SHA256"
-            with path.open("rb") as stream:
-                return _response_version(client.put_object(Body=stream, **kwargs) or {})
-
-        try:
-            uploaded_version = put_once(with_checksum=True)
-        except Exception as exc:
-            code = _error_code(exc)
-            if code in {"InvalidRequest", "NotImplemented", "501"}:
-                # Some S3-compatible providers reject request checksums. The
-                # mandatory verify() below still uses native HEAD checksum or
-                # a full read-back, so integrity is not weakened.
-                try:
-                    uploaded_version = put_once(with_checksum=False)
-                except Exception as retry_exc:
-                    retry_code = _error_code(retry_exc)
-                    if retry_code in {"PreconditionFailed", "412"}:
-                        raise BackupRemoteError("Удалённый объект уже существует") from retry_exc
-                    raise BackupRemoteError(f"Ошибка S3-загрузки: {retry_code}") from retry_exc
-            elif code in {"PreconditionFailed", "412"}:
-                raise BackupRemoteError("Удалённый объект уже существует") from exc
-            else:
-                raise BackupRemoteError(f"Ошибка S3-загрузки: {code}") from exc
+        local_sha, uploaded_version = self._put_if_absent(path, key)
         remote = self.verify(key, size_bytes=local_size, sha256=local_sha)
         if uploaded_version is not None and remote.version_id != uploaded_version:
             raise BackupRemoteError("Версия объекта изменилась после загрузки")
@@ -406,6 +420,34 @@ class S3BackupTarget:
             readback_verified=remote.readback_verified,
             version_id=remote.version_id,
         )
+
+    def probe_storage(self) -> None:
+        """Write only a synthetic marker and verify the store enforces conditional writes."""
+        key = f"probes/{secrets.token_hex(24)}.bin"
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "marker"
+            source.write_bytes(b"A" + secrets.token_bytes(63))
+            original = self.upload(source, key)
+            if original.version_id is None:
+                raise BackupRemoteError("Хранилище не подтвердило версию объекта")
+            source.write_bytes(b"B" + secrets.token_bytes(63))
+            try:
+                # A second upload() would stop at the HEAD check without testing the store.
+                self._put_if_absent(source, key)
+            except _PreconditionFailed:
+                pass
+            else:
+                raise BackupRemoteError("Повторная условная запись не заблокирована")
+            latest = self.head(key)
+            if latest is None or latest.version_id != original.version_id:
+                raise BackupRemoteError("После повторной записи изменилась версия объекта")
+            self.download(
+                key,
+                Path(folder) / "restored",
+                expected_size=original.size_bytes,
+                expected_sha256=original.sha256,
+                version_id=original.version_id,
+            )
 
     def download(
         self,
