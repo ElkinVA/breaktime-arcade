@@ -701,12 +701,12 @@ def test_smtp_failure_keeps_account_and_neutral_response(
 ) -> None:
     monkeypatch.setattr(logging.getLogger("apps"), "propagate", True)
 
-    def unavailable(**kwargs: object) -> int:
+    def unavailable(self: object, **kwargs: object) -> int:
         if timeout:
             raise TimeoutError("private SMTP response")
         return 0
 
-    monkeypatch.setattr("apps.accounts.services.email.send_mail", unavailable)
+    monkeypatch.setattr("apps.accounts.services.email.EmailMultiAlternatives.send", unavailable)
     client = Client()
     assert client.post("/en/auth/register/", payload()).status_code == 302
     email = EmailAddress.objects.get(user__login="alice")
@@ -833,12 +833,12 @@ def test_failed_resend_keeps_last_delivered_link(monkeypatch, caplog, timeout):
     assert client.post("/en/auth/register/", payload()).status_code == 302
     link = mail.outbox[0].body.split()[-1]
 
-    def unavailable(**kwargs):
+    def unavailable(self, **kwargs):
         if timeout:
             raise TimeoutError("SMTP unavailable")
         return 0
 
-    monkeypatch.setattr("apps.accounts.services.email.send_mail", unavailable)
+    monkeypatch.setattr("apps.accounts.services.email.EmailMultiAlternatives.send", unavailable)
     assert client.post("/en/auth/resend-verification/").status_code == 302
     assert "account.email.resend_failed" in caplog.text
     from urllib.parse import urlsplit

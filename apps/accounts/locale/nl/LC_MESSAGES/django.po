@@ -690,3 +690,27 @@ msgstr "Onjuist wachtwoord."
 msgctxt "two_factor"
 msgid "2FA is off. Log in again to set it up."
 msgstr "2FA staat uit. Log opnieuw in om het in te stellen."
+
+msgctxt "account"
+msgid "Confirm email"
+msgstr "E-mailadres bevestigen"
+
+msgctxt "account"
+msgid "Reset password"
+msgstr "Wachtwoord opnieuw instellen"
+
+msgctxt "account"
+msgid "If you did not request this link, you can ignore this message."
+msgstr "Als je deze link niet hebt aangevraagd, kun je dit bericht negeren."
+
+msgctxt "account"
+msgid "Two-factor authentication enabled on {portal}"
+msgstr "Tweestapsverificatie ingeschakeld op {portal}"
+
+msgctxt "account"
+msgid "Two-factor authentication disabled on {portal}"
+msgstr "Tweestapsverificatie uitgeschakeld op {portal}"
+
+msgctxt "account"
+msgid "If you did not make this change, contact support immediately."
+msgstr "Heb je deze wijziging niet zelf aangebracht? Neem dan direct contact op met de klantenservice."

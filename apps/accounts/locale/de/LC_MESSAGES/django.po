@@ -690,3 +690,27 @@ msgstr "Falsches Passwort."
 msgctxt "two_factor"
 msgid "2FA is off. Log in again to set it up."
 msgstr "2FA ist deaktiviert. Melde dich erneut an, um sie einzurichten."
+
+msgctxt "account"
+msgid "Confirm email"
+msgstr "E-Mail bestätigen"
+
+msgctxt "account"
+msgid "Reset password"
+msgstr "Passwort zurücksetzen"
+
+msgctxt "account"
+msgid "If you did not request this link, you can ignore this message."
+msgstr "Falls Sie diesen Link nicht angefordert haben, können Sie diese E-Mail ignorieren."
+
+msgctxt "account"
+msgid "Two-factor authentication enabled on {portal}"
+msgstr "Zwei-Faktor-Authentifizierung bei {portal} aktiviert"
+
+msgctxt "account"
+msgid "Two-factor authentication disabled on {portal}"
+msgstr "Zwei-Faktor-Authentifizierung bei {portal} deaktiviert"
+
+msgctxt "account"
+msgid "If you did not make this change, contact support immediately."
+msgstr "Falls Sie diese Änderung nicht vorgenommen haben, wenden Sie sich bitte umgehend an den Support."

@@ -5,9 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.http import HttpRequest
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import override, pgettext
@@ -19,6 +20,34 @@ from apps.accounts.services.tokens import (
     invalidate_tokens,
     issue_token,
 )
+from apps.core.branding import public_mailbox
+
+
+def _send_account_message(
+    *,
+    recipient: str,
+    subject: str,
+    body: str,
+    template: str,
+    action_url: str = "",
+    fail_silently: bool = False,
+) -> int:
+    # Only the operator's configured mailbox may receive replies. Never take
+    # a header from a translation or from request data.
+    reply = public_mailbox(settings.SUPPORT_EMAIL)
+    email = EmailMultiAlternatives(
+        subject=subject,
+        body=body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[recipient],
+        reply_to=[reply] if reply else [],
+    )
+    html = render_to_string(
+        f"emails/{template}.html",
+        {"subject": subject, "message": body, "action_url": action_url},
+    )
+    email.attach_alternative(html, "text/html")
+    return email.send(fail_silently=fail_silently)
 
 
 def send_verification_email(user: User, request: HttpRequest) -> None:
@@ -53,13 +82,13 @@ def _deliver_verification(recipient: str, raw: str, request: HttpRequest) -> Non
             portal=settings.PORTAL_NAME
         )
         body = pgettext("account", "Confirm your email: {url}").format(url=url)
-    sent = send_mail(
-        subject=subject,
-        message=body,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[recipient],
-        fail_silently=False,
-    )
+        sent = _send_account_message(
+            recipient=recipient,
+            subject=subject,
+            body=body,
+            template="confirm_email",
+            action_url=url,
+        )
     if sent != 1:
         raise RuntimeError("Mail backend did not accept the message")
 
@@ -126,13 +155,13 @@ def send_password_reset_email(delivery: PasswordResetDelivery, request: HttpRequ
             portal=settings.PORTAL_NAME
         )
         body = pgettext("account", "Reset your password: {url}").format(url=url)
-    sent = send_mail(
-        subject=subject,
-        message=body,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[delivery.recipient],
-        fail_silently=False,
-    )
+        sent = _send_account_message(
+            recipient=delivery.recipient,
+            subject=subject,
+            body=body,
+            template="password_reset",
+            action_url=url,
+        )
     if sent != 1:
         raise RuntimeError("Mail backend did not accept the message")
 
@@ -141,15 +170,15 @@ def send_2fa_change_notice(user: User, *, enabled: bool) -> None:
     email = EmailAddress.objects.filter(user=user, verified_at__isnull=False).first()
     if email is None:
         return
-    action = "enabled" if enabled else "disabled"
-    send_mail(
-        subject=f"{settings.PORTAL_NAME}: two-factor authentication {action}",
-        message=(
-            f"Two-factor authentication was {action} for your account. "
-            "If it was not you, contact support immediately."
-        ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[email.email],
+    if enabled:
+        subject = pgettext("account", "Two-factor authentication enabled on {portal}")
+    else:
+        subject = pgettext("account", "Two-factor authentication disabled on {portal}")
+    _send_account_message(
+        recipient=email.email,
+        subject=subject.format(portal=settings.PORTAL_NAME),
+        body=pgettext("account", "If you did not make this change, contact support immediately."),
+        template="security_alert",
         fail_silently=True,
     )
 
@@ -168,13 +197,13 @@ def send_email_change_notice(old_email: str, request: HttpRequest) -> None:
         body = pgettext(
             "account", "A new email was added to your account. If it was not you, contact support."
         )
-    send_mail(
-        subject=subject,
-        message=body,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[old_email],
-        fail_silently=True,
-    )
+        _send_account_message(
+            recipient=old_email,
+            subject=subject,
+            body=body,
+            template="security_alert",
+            fail_silently=True,
+        )
 
 
 def find_verified_email(value: str) -> EmailAddress | None:
