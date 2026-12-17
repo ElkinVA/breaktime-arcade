@@ -548,6 +548,8 @@ if (frame) {
         globalThis.setInterval(async () => {
             if (
                 exitRequested ||
+                bridge.state !== "active" ||
+                sessionId === closedSession ||
                 document.visibilityState !== "visible" ||
                 submissionChains.has(sessionId) ||
                 periodicHeartbeat

@@ -276,6 +276,35 @@ test("a periodic heartbeat cannot retry or start while a score is being saved", 
     assert.equal(beats, 2, "one periodic heartbeat and the final one");
 });
 
+for (const status of ["saved", "guest"]) {
+    test(`periodic heartbeats stop after a ${status} result and resume on replay`, async (t) => {
+        await switchToNewSession();
+        if (status === "guest") {
+            const original = globalThis.fetch;
+            t.mock.method(globalThis, "fetch", async (url, options) => {
+                if (url.endsWith("/result")) {
+                    return Response.json({ code: "E_GUEST_FORBIDDEN" }, { status: 403 });
+                }
+                return original(url, options);
+            });
+        }
+        const before = posted.length;
+        await submit();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(posted.length, before + 1);
+        assert.equal(posted.at(-1).payload.status, status);
+        const finished = fetchCalls.length;
+        await heartbeatTick();
+        assert.equal(fetchCalls.length, finished);
+
+        await switchToNewSession();
+        const restarted = fetchCalls.length;
+        await heartbeatTick();
+        assert.equal(fetchCalls.length, restarted + 1);
+        assert.equal(fetchCalls.at(-1).url, `/api/v1/sessions/${NEW_SESSION}/heartbeat`);
+    });
+}
+
 test("a stalled final heartbeat gives way to a single result write", { timeout: 8000 }, async (t) => {
     await switchToNewSession();
     const original = globalThis.fetch;
