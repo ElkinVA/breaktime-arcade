@@ -115,7 +115,7 @@ def test_home_rated_block_applies_minimum_vote_threshold_and_wr_order() -> None:
 
     assert response.status_code == 200
     content = response.content.decode()
-    block = _section(content, 'data-testid="home-rated"', 'data-testid="home-new"')
+    block = _section(content, 'data-testid="home-rated"', "</section>")
     positions = _order(block, [best, runner_up])
     assert positions == sorted(positions)
     assert too_few_votes.slug not in block

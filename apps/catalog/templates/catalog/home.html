@@ -1,71 +1,60 @@
 {% extends "base.html" %}
-{% load ba_i18n %}
-
+{% load ba_i18n static %}
 {% block title %}{{ title }}{% endblock %}
-
 {% block meta %}{% include "partials/seo_meta.html" %}{% endblock %}
-
 {% block content %}
-<section class="max-w-7xl mx-auto px-4 py-6 md:py-10">
-    <div class="text-center mb-6 md:mb-8">
-        <h1 class="text-2xl md:text-4xl font-display font-bold text-balance mb-2">
-            {% ba_t "home.hero_title" %}
-        </h1>
-        <p class="text-muted text-base md:text-lg text-balance max-w-2xl mx-auto">
-            {% ba_t "home.hero_subtitle" %}
-        </p>
-    </div>
-
-    {% if genres %}
-        <nav class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="{% ba_t "home.block_genres" %}" data-testid="home-genres">
-            <h2 class="text-2xl font-display font-bold">{% ba_t "home.block_genres" %}</h2>
-            <ul class="flex flex-wrap gap-2">
-                {% for genre in genres %}
-                    <li>
-                        <a class="inline-flex min-h-11 items-center rounded-full border border-text/15 px-4 py-2 text-sm hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                           href="{% include "catalog/partials/genre_url.html" with genre=genre only %}"
-                           data-testid="home-genre-link">{{ genre.name }}</a>
-                    </li>
-                {% endfor %}
-            </ul>
-        </nav>
-    {% endif %}
-
-    {% if not popular_cards and not rated_cards %}
-        <div class="mb-6 grid grid-cols-2 gap-4 rounded-card border border-text/10 bg-surface p-4">
-    {% endif %}
-    <div class="{% if popular_cards or rated_cards %}mb-8{% endif %}" data-testid="home-popular">
-        <h2 class="font-display font-bold {% if popular_cards or rated_cards %}text-2xl mb-4{% else %}text-sm mb-1{% endif %}">{% ba_t "home.block_popular" %}</h2>
-        {% if popular_cards %}
-            {% include "catalog/_game_cards.html" with cards=popular_cards %}
-        {% else %}
-            <p class="text-muted text-sm" data-testid="home-popular-empty">{% ba_t "home.block_popular_empty" %}</p>
-        {% endif %}
-    </div>
-
-    <div class="{% if popular_cards or rated_cards %}mb-8{% endif %}" data-testid="home-rated">
-        <h2 class="font-display font-bold {% if popular_cards or rated_cards %}text-2xl mb-4{% else %}text-sm mb-1{% endif %}">{% ba_t "home.block_rated" %}</h2>
-        {% if rated_cards %}
-            {% include "catalog/_game_cards.html" with cards=rated_cards %}
-        {% else %}
-            <p class="text-muted text-sm" data-testid="home-rated-empty">{% ba_t "home.block_rated_empty" %}</p>
-        {% endif %}
-    </div>
-
-    {% if not popular_cards and not rated_cards %}</div>{% endif %}
-
-    {% if latest_cards %}
-        <div class="mb-12" data-testid="home-new">
-            <h2 class="text-2xl font-display font-bold mb-4">{% ba_t "home.block_new" %}</h2>
-            {% include "catalog/_game_cards.html" with cards=latest_cards %}
+<div class="arcade max-w-7xl mx-auto px-4">
+    <section class="jump" aria-labelledby="home-title">
+        <div class="jump-copy">
+            <h1 id="home-title">{% ba_t "home.hero_title" %}</h1>
+            <p>{% ba_t "home.hero_subtitle" %}</p>
+            <a href="{% url 'catalog:game_list' %}" class="btn jump-go" data-testid="home-catalog-cta">
+                {% ba_t "home.browse_catalog" %}
+                {% include "partials/glyph.html" with icon="arrow" %}
+            </a>
         </div>
-    {% endif %}
-
-    <div class="text-center">
-        <a href="{% url 'catalog:game_list' %}" class="btn btn-primary inline-block px-8 py-3"
-           data-testid="home-catalog-cta">
-            {% ba_t "home.browse_catalog" %}
-        </a>
+        <div class="jump-track" aria-hidden="true">
+            <img class="jump-skip" alt="" width="1024" height="683" fetchpriority="high"
+                 src="{% static 'brand/skip-512.webp' %}"
+                 srcset="{% static 'brand/skip-512.webp' %} 512w, {% static 'brand/skip-1024.webp' %} 1024w"
+                 sizes="(max-width: 639px) 68vw, (max-width: 1280px) 40vw, 512px">
+        </div>
+    </section>
+    <div class="shelf-line">
+        {% if latest_cards %}
+            <h2 class="shelf-title" id="latest-heading">{% include "partials/glyph.html" with icon="bolt" %}{% ba_t "home.block_new" %}</h2>
+        {% endif %}
+        {% if genres %}
+            <nav aria-label="{% ba_t "home.block_genres" %}" data-testid="home-genres" class="shelf-genres">
+                {% for genre in genres %}
+                    <a href="{% include "catalog/partials/genre_url.html" with genre=genre only %}"
+                       data-testid="home-genre-link">{{ genre.name }}</a>
+                {% endfor %}
+            </nav>
+        {% endif %}
     </div>
-</section>
+    {% if latest_cards %}
+        <section data-testid="home-new" aria-labelledby="latest-heading">
+            {% include "catalog/_card_grid.html" with cards=latest_cards on_home=True %}
+        </section>
+    {% endif %}
+    <div class="charts">
+        <section data-testid="home-popular" aria-labelledby="popular-heading">
+            <h2 id="popular-heading" class="shelf-title">{% include "partials/glyph.html" with icon="fire" %}{% ba_t "home.block_popular" %}</h2>
+            {% if popular_cards %}
+                {% include "catalog/partials/chart.html" with cards=popular_cards %}
+            {% else %}
+                <p class="chart-empty" data-testid="home-popular-empty">{% ba_t "home.block_popular_empty" %}</p>
+            {% endif %}
+        </section>
+        <section data-testid="home-rated" aria-labelledby="rated-heading">
+            <h2 id="rated-heading" class="shelf-title">{% include "partials/glyph.html" with icon="star" %}{% ba_t "home.block_rated" %}</h2>
+            {% if rated_cards %}
+                {% include "catalog/partials/chart.html" with cards=rated_cards rated=True %}
+            {% else %}
+                <p class="chart-empty" data-testid="home-rated-empty">{% ba_t "home.block_rated_empty" %}</p>
+            {% endif %}
+        </section>
+    </div>
+</div>
 {% endblock %}

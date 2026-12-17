@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 368" fill="none">
+  <defs>
+    <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-14)">
+      <circle cx="5" cy="5" r="2" fill="#F18604"/>
+    </pattern>
+    <path id="flash" d="M0-24Q2-3 19 0Q2 3 0 24Q-2 3-19 0Q-2-3 0-24Z"/>
+  </defs>
+  <g transform="rotate(-13 369 180)">
+    <path fill="#FFAD17" d="m219 413 513-115v132H219zM-35 375l785-238v51zM184 253 773 91V53z"/>
+    <path fill="#FFF1A3" d="M71 282 733 98v14zM276 350l440-71v-34zM-70 204l492-87-50-14zM44 145 734 33V2z"/>
+    <path fill="url(#dots)" d="m57 163 275-44v48L56 208zM359 324l365-71v125l-372 20zM217 30l504-76v77L217 76z"/>
+    <path fill="#fff" d="M378 360 760 329v-16zM163 305l-55 13 423-56zM38 179l238-40-117 12zM373 182l382-70v9Z"/>
+  </g>
+  <g fill="#fffef2" stroke="#10152D" stroke-linejoin="round" stroke-width="3.5">
+    <use href="#flash" transform="translate(113 95) rotate(13) scale(1.05)"/>
+    <use href="#flash" transform="translate(566 222) rotate(15) scale(1.28)"/>
+  </g>
+  <g fill="#10152D">
+    <use href="#flash" transform="translate(78 123) rotate(13) scale(.5)"/>
+    <use href="#flash" transform="translate(205 32) rotate(14) scale(.52)"/>
+    <use href="#flash" transform="translate(619 235) rotate(14) scale(.69)"/>
+    <use href="#flash" transform="translate(409 335) rotate(14) scale(.73)"/>
+  </g>
+  <g fill="#fff">
+    <use href="#flash" transform="translate(285 312) scale(.85)"/>
+    <use href="#flash" transform="translate(604 193) scale(.5)"/>
+  </g>
+  <path d="m89 205-45 19m42-32-66 16m74-28-33 3m278 131-2 32m17-35 9 23" stroke="#10152D" stroke-width="5" stroke-linecap="round"/>
+</svg>

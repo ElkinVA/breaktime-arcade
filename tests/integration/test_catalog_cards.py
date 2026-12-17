@@ -193,7 +193,7 @@ def test_card_clamps_description_to_120_chars_while_detail_keeps_full_text() -> 
     assert ("A" * 119) + "…" in card
     assert long_en not in card
     assert "[overflow-wrap:anywhere]" in card
-    assert "line-clamp-2" in card
+    assert "line-clamp-3" in card
 
     russian = Client().get("/ru/games/").content.decode()
     ru_card = _article(russian, game.technical_id)
@@ -284,5 +284,5 @@ def test_home_places_genres_after_hero_before_game_blocks() -> None:
     new = content.index('data-testid="home-new"')
     cta = content.index('data-testid="home-catalog-cta"')
 
-    assert hero < genres < popular < rated < new < cta
+    assert hero < cta < genres < new < popular < rated
     assert 'href="/en/genres/card-home-genre-en/"' in content

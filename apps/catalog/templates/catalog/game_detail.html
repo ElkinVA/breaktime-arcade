@@ -3,205 +3,217 @@
 {% block title %}{{ seo.title }} — {% portal_name %}{% endblock %}
 {% block meta %}{% include "partials/seo_meta.html" %}{% endblock %}
 {% block content %}
-<section class="max-w-4xl mx-auto px-4 py-5 md:py-10">
+<section class="game-detail max-w-7xl mx-auto px-4 py-6 md:py-8">
     <nav aria-label="{% ba_t 'ui.breadcrumb' %}" class="text-sm text-muted mb-2">
         <a class="text-accent" href="{% url 'catalog:game_list' %}" data-catalog-return>{% ba_t "catalog.back_to_catalog" %}</a>
         {% if taxonomy.primary_genre %}
             · <a class="text-accent" data-testid="detail-genre" href="{% include "catalog/partials/genre_url.html" with genre=taxonomy.primary_genre only %}">{{ taxonomy.primary_genre.name }}</a>
         {% endif %}
     </nav>
-    <h1 class="text-2xl md:text-4xl font-display font-bold mb-4 [overflow-wrap:anywhere]">{{ translation.name|default:title }}</h1>
-    {% include "catalog/partials/game_language.html" with game=game localization=localization only %}
-    <div class="mb-4 flex flex-wrap gap-3">
-        {% if game.current_version %}
-            <a class="btn btn-primary grow sm:grow-0 px-6" data-testid="detail-play"
-               href="{% url 'catalog:game_play' slug=game.slug %}">{% ba_t "catalog.play" %}</a>
-            {% if game.leaderboard_enabled %}
-                <a class="btn grow sm:grow-0" href="{% url 'catalog:game_leaderboard' slug=game.slug %}">
-                    {% ba_t "catalog.leaderboard" %}
-                </a>
-            {% endif %}
-        {% else %}
-            <span role="status" class="btn px-6 py-2 text-muted">
-                {% ba_t "catalog.play_unavailable" %}
-            </span>
+    <div class="detail-lead">
+        {% if cover %}
+            <figure class="game-poster">
+                <img src="{{ cover.file.url }}" alt="{{ cover_alt }}"{% if cover.width %} width="{{ cover.width }}" height="{{ cover.height }}"{% endif %}
+                     class="w-full rounded-card border border-text/10 object-cover" loading="eager"
+                     data-testid="game-cover">
+            </figure>
         {% endif %}
-    </div>
-    {% if localization %}
-        <p class="mb-4">
-            <span class="inline-block rounded-full border border-text/10 px-3 py-1 text-sm" data-testid="game-localization">{% if localization.is_full %}{% ba_t "catalog.localization_full" %}{% else %}{% ba_t "catalog.localization_partial" covered=localization.covered total=localization.total %}{% endif %}</span>
-        </p>
-    {% endif %}
-    {% if cover %}
-        <figure class="mb-6">
-            <img src="{{ cover.file.url }}" alt="{{ cover_alt }}"{% if cover.width %} width="{{ cover.width }}" height="{{ cover.height }}"{% endif %}
-                 class="w-full rounded-card border border-text/10 object-cover" loading="eager"
-                 data-testid="game-cover">
-        </figure>
-    {% endif %}
-    {% if screenshots %}
-        {% include "catalog/partials/gallery.html" %}
-    {% endif %}
-    {% if translation %}
-        <p class="text-muted mb-6">{{ translation.short_description }}</p>
-        <div class="prose prose-invert max-w-none mb-6">{{ translation.description|linebreaks }}</div>
-        {% with instructions=translation.instructions.strip controls=translation.controls.strip %}
-            {% if instructions or controls %}
-                <h2 class="text-xl font-semibold mb-2">{% ba_t "catalog.instructions" %}</h2>
-                <div class="text-muted mb-6 space-y-3" lang="{{ translation.language.code }}">
-                    {% if instructions %}{{ instructions|linebreaks }}{% endif %}
-                    {% if controls and controls != instructions %}
-                        <div data-testid="game-controls">{{ controls|linebreaks }}</div>
+        <div class="detail-copy">
+            <h1 class="text-2xl md:text-4xl font-display font-bold mb-4 [overflow-wrap:anywhere]">{{ translation.name|default:title }}</h1>
+            {% include "catalog/partials/game_language.html" with game=game localization=localization only %}
+            {% if translation.short_description %}
+                <p class="game-intro">{{ translation.short_description }}</p>
+            {% endif %}
+            <div class="game-actions flex flex-wrap gap-3">
+                {% if game.current_version %}
+                    <a class="btn btn-primary grow sm:grow-0 px-6" data-testid="detail-play"
+                       href="{% url 'catalog:game_play' slug=game.slug %}">{% include "partials/glyph.html" with icon="play" %}{% ba_t "catalog.play" %}</a>
+                    {% if game.leaderboard_enabled %}
+                        <a class="btn grow sm:grow-0" href="{% url 'catalog:game_leaderboard' slug=game.slug %}">
+                            {% ba_t "catalog.leaderboard" %}
+                        </a>
                     {% endif %}
-                </div>
-            {% endif %}
-        {% endwith %}
-    {% endif %}
-    <dl class="grid grid-cols-2 gap-3 text-sm mb-8">
-        <div><dt class="text-muted">{% ba_t "catalog.estimated_time" %}</dt><dd>{% ba_t "catalog.estimated_minutes" count=game.estimated_play_minutes %}</dd></div>
-        <div><dt class="text-muted">{% ba_t "catalog.mobile_label" %}</dt><dd>{% if game.mobile_support %}{% ba_t "catalog.yes" %}{% else %}{% ba_t "catalog.no" %}{% endif %}</dd></div>
-        <div><dt class="text-muted">{% ba_t "catalog.default_language" %}</dt><dd>{{ game.default_language }}</dd></div>
-        <div><dt class="text-muted">{% ba_t "catalog.published" %}</dt><dd>{{ game.published_at|date:"Y-m-d"|default:"—" }}</dd></div>
-        <div>
-            <dt class="text-muted">{% ba_t "catalog.popularity_label" %}</dt>
-            <dd><span data-testid="game-popularity">{{ popularity }}</span></dd>
-        </div>
-    </dl>
-    {% if taxonomy.additional_genres or taxonomy.tags %}
-        <section class="mb-8" aria-labelledby="taxonomy-heading" data-testid="game-taxonomy">
-            <h2 id="taxonomy-heading" class="text-xl font-semibold mb-2">{% ba_t "catalog.taxonomy_title" %}</h2>
-            <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-                {% if taxonomy.primary_genre %}
-                    <div>
-                        <dt class="text-muted">{% ba_t "catalog.taxonomy_primary_genre" %}</dt>
-                        <dd data-testid="game-primary-genre">
-                            <a class="text-accent" href="{% include "catalog/partials/genre_url.html" with genre=taxonomy.primary_genre only %}">{{ taxonomy.primary_genre.name }}</a>
-                        </dd>
-                    </div>
+                {% else %}
+                    <span role="status" class="btn px-6 py-2 text-muted">
+                        {% ba_t "catalog.play_unavailable" %}
+                    </span>
                 {% endif %}
-                {% if taxonomy.additional_genres %}
-                    <div>
-                        <dt class="text-muted">{% ba_t "catalog.taxonomy_additional_genres" %}</dt>
-                        <dd>
-                            <ul class="flex flex-wrap gap-x-3 gap-y-1">
-                                {% for genre in taxonomy.additional_genres %}
-                                    <li data-testid="game-additional-genre">
-                                        <a class="text-accent" href="{% include "catalog/partials/genre_url.html" with genre=genre only %}">{{ genre.name }}</a>
-                                    </li>
-                                {% endfor %}
-                            </ul>
-                        </dd>
-                    </div>
-                {% endif %}
-                {% if taxonomy.tags %}
-                    <div>
-                        <dt class="text-muted">{% ba_t "catalog.taxonomy_tags" %}</dt>
-                        <dd>
-                            <ul class="flex flex-wrap gap-x-3 gap-y-1">
-                                {% for tag in taxonomy.tags %}
-                                    <li data-testid="game-tag">
-                                        <a class="text-accent" href="{% url 'catalog:game_list' %}?tag={{ tag.code|urlencode }}">{{ tag.name }}</a>
-                                    </li>
-                                {% endfor %}
-                            </ul>
-                        </dd>
-                    </div>
-                {% endif %}
-            </dl>
-        </section>
-    {% endif %}
-    {% if game.credits %}
-        <section class="mb-8" aria-labelledby="credits-heading" data-testid="game-credits">
-            <h2 id="credits-heading" class="text-xl font-semibold mb-2">{% ba_t "catalog.credits_title" %}</h2>
-            <ul class="space-y-2 text-sm">
-                {% for credit in game.credits %}
-                    <li class="flex flex-wrap items-baseline gap-x-2" data-testid="game-credit">
-                        <span>
-                            <span class="text-muted">{% ba_t "catalog.credits_author" %}:</span>
-                            <span class="font-semibold">{{ credit.author }}</span>
-                        </span>
-                        {% if credit.license %}
-                            <span>
-                                <span class="text-muted">{% ba_t "catalog.credits_license" %}:</span>
-                                {{ credit.license }}
-                            </span>
-                        {% endif %}
-                        {% if credit.aiGenerated %}
-                            <span class="rounded-full border border-text/10 px-2 py-0.5 text-xs text-muted"
-                                  data-testid="game-credit-ai">{% ba_t "catalog.credits_ai_generated" %}</span>
-                        {% endif %}
-                    </li>
-                {% endfor %}
-            </ul>
-        </section>
-    {% endif %}
-    <section class="mb-8" aria-labelledby="rating-summary-heading">
-        <h2 id="rating-summary-heading" class="text-xl font-semibold mb-2">{% ba_t "catalog.rating_title" %}</h2>
-        {% if rating_count %}
-            <p class="text-2xl font-bold">
-                <span data-testid="rating-average">{{ rating_average|floatformat:2 }}</span>
-                <span class="text-base font-normal text-muted">{% ba_t "catalog.rating_out_of" %}</span>
-            </p>
-            <p class="text-sm text-muted">
-                <span data-testid="rating-count">{{ rating_count }}</span>
-                {% ba_plural "catalog.vote" count=rating_count %}
-            </p>
-        {% else %}
-            <p class="text-muted" data-testid="rating-empty">{% ba_t "catalog.rating_empty" %}</p>
-        {% endif %}
-
-        {% if rating_eligibility.authenticated %}
-            {% if rating_eligibility.can_vote %}
-                <form class="mt-4"
-                      method="post"
-                      action="{% url 'rating-vote' game_id=game.technical_id %}"
-                      data-rating-form
-                      data-testid="rating-form"
-                      data-success-message="{% ba_t 'catalog.rating_vote_saved' %}"
-                      data-error-message="{% ba_t 'catalog.rating_vote_error' %}"
-                      data-playtime-message="{% ba_t 'catalog.rating_vote_playtime_error' %}"
-                      data-limit-message="{% ba_t 'catalog.rating_vote_limit_error' %}">
-                    {% csrf_token %}
-                    <fieldset>
-                        <legend id="rating-vote-legend" class="font-semibold mb-2">{% ba_t "catalog.rating_vote_title" %}</legend>
-                        <div class="flex flex-wrap items-center gap-1" role="radiogroup"
-                             aria-labelledby="rating-vote-legend">
-                            {% for value in rating_values %}
-                                <label class="cursor-pointer rounded-sm text-2xl text-muted hover:text-accent has-[:checked]:text-accent focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent"
-                                       for="rating-vote-radio-{{ value }}">
-                                    <input class="sr-only"
-                                           id="rating-vote-radio-{{ value }}"
-                                           type="radio"
-                                           name="value"
-                                           value="{{ value }}"
-                                           aria-label="{{ value }} {% ba_t "catalog.rating_out_of" %}"
-                                           data-testid="rating-vote-{{ value }}"
-                                           {% if rating_my_vote == value %}checked{% endif %}
-                                           required>
-                                    <span aria-hidden="true">★</span>
-                                    <span class="sr-only">{{ value }}</span>
-                                </label>
-                            {% endfor %}
-                        </div>
-                    </fieldset>
-                    <button class="btn mt-3 px-4 py-1" type="submit" data-testid="rating-submit">
-                        {% ba_t "catalog.rating_vote_submit" %}
-                    </button>
-                    <p class="text-sm mt-2" role="status" aria-live="polite" aria-atomic="true"
-                       data-testid="rating-vote-status"></p>
-                </form>
-            {% else %}
-                <p class="text-muted mt-4" data-testid="rating-playtime-required">
-                    {% ba_t "catalog.rating_playtime_required" min=rating_eligibility.min_seconds verified=rating_eligibility.verified_seconds %}
+            </div>
+            {% if localization %}
+                <p class="game-languages">
+                    <span class="inline-block rounded-full border border-text/10 px-3 py-1 text-sm" data-testid="game-localization">{% if localization.is_full %}{% ba_t "catalog.localization_full" %}{% else %}{% ba_t "catalog.localization_partial" covered=localization.covered total=localization.total %}{% endif %}</span>
                 </p>
             {% endif %}
-        {% else %}
-            <p class="text-muted mt-4" data-testid="rating-guest-invitation">
-                {% ba_t "catalog.rating_guest_invitation" %}
-                <a class="text-accent" href="{% url 'accounts:register' %}?next={{ request.path|urlencode:"" }}">{% ba_t "catalog.rating_guest_cta" %}</a>
-            </p>
-        {% endif %}
-    </section>
+        </div>
+    </div>
+    <div class="game-columns">
+        <div class="game-about">
+            {% if screenshots %}
+                {% include "catalog/partials/gallery.html" %}
+            {% endif %}
+            {% if translation %}
+                <div class="prose prose-invert max-w-none mb-6">{{ translation.description|linebreaks }}</div>
+                {% with instructions=translation.instructions.strip controls=translation.controls.strip %}
+                    {% if instructions or controls %}
+                        <h2 class="text-xl font-semibold mb-2">{% ba_t "catalog.instructions" %}</h2>
+                        <div class="text-muted mb-6 space-y-3" lang="{{ translation.language.code }}">
+                            {% if instructions %}{{ instructions|linebreaks }}{% endif %}
+                            {% if controls and controls != instructions %}
+                                <div data-testid="game-controls">{{ controls|linebreaks }}</div>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                {% endwith %}
+            {% endif %}
+        </div>
+        <div class="game-facts">
+            <dl class="grid grid-cols-2 gap-3 text-sm mb-8">
+                <div><dt class="text-muted">{% ba_t "catalog.estimated_time" %}</dt><dd>{% ba_t "catalog.estimated_minutes" count=game.estimated_play_minutes %}</dd></div>
+                <div><dt class="text-muted">{% ba_t "catalog.mobile_label" %}</dt><dd>{% if game.mobile_support %}{% ba_t "catalog.yes" %}{% else %}{% ba_t "catalog.no" %}{% endif %}</dd></div>
+                <div><dt class="text-muted">{% ba_t "catalog.default_language" %}</dt><dd>{{ game.default_language }}</dd></div>
+                <div><dt class="text-muted">{% ba_t "catalog.published" %}</dt><dd>{{ game.published_at|date:"Y-m-d"|default:"—" }}</dd></div>
+                <div>
+                    <dt class="text-muted">{% ba_t "catalog.popularity_label" %}</dt>
+                    <dd><span data-testid="game-popularity">{{ popularity }}</span></dd>
+                </div>
+            </dl>
+            {% if taxonomy.additional_genres or taxonomy.tags %}
+                <section class="mb-8" aria-labelledby="taxonomy-heading" data-testid="game-taxonomy">
+                    <h2 id="taxonomy-heading" class="text-xl font-semibold mb-2">{% ba_t "catalog.taxonomy_title" %}</h2>
+                    <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                        {% if taxonomy.primary_genre %}
+                            <div>
+                                <dt class="text-muted">{% ba_t "catalog.taxonomy_primary_genre" %}</dt>
+                                <dd data-testid="game-primary-genre">
+                                    <a class="text-accent" href="{% include "catalog/partials/genre_url.html" with genre=taxonomy.primary_genre only %}">{{ taxonomy.primary_genre.name }}</a>
+                                </dd>
+                            </div>
+                        {% endif %}
+                        {% if taxonomy.additional_genres %}
+                            <div>
+                                <dt class="text-muted">{% ba_t "catalog.taxonomy_additional_genres" %}</dt>
+                                <dd>
+                                    <ul class="flex flex-wrap gap-x-3 gap-y-1">
+                                        {% for genre in taxonomy.additional_genres %}
+                                            <li data-testid="game-additional-genre">
+                                                <a class="text-accent" href="{% include "catalog/partials/genre_url.html" with genre=genre only %}">{{ genre.name }}</a>
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                </dd>
+                            </div>
+                        {% endif %}
+                        {% if taxonomy.tags %}
+                            <div>
+                                <dt class="text-muted">{% ba_t "catalog.taxonomy_tags" %}</dt>
+                                <dd>
+                                    <ul class="flex flex-wrap gap-x-3 gap-y-1">
+                                        {% for tag in taxonomy.tags %}
+                                            <li data-testid="game-tag">
+                                                <a class="text-accent" href="{% url 'catalog:game_list' %}?tag={{ tag.code|urlencode }}">{{ tag.name }}</a>
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                </dd>
+                            </div>
+                        {% endif %}
+                    </dl>
+                </section>
+            {% endif %}
+            {% if game.credits %}
+                <section class="mb-8" aria-labelledby="credits-heading" data-testid="game-credits">
+                    <h2 id="credits-heading" class="text-xl font-semibold mb-2">{% ba_t "catalog.credits_title" %}</h2>
+                    <ul class="space-y-2 text-sm">
+                        {% for credit in game.credits %}
+                            <li class="flex flex-wrap items-baseline gap-x-2" data-testid="game-credit">
+                                <span>
+                                    <span class="text-muted">{% ba_t "catalog.credits_author" %}:</span>
+                                    <span class="font-semibold">{{ credit.author }}</span>
+                                </span>
+                                {% if credit.license %}
+                                    <span>
+                                        <span class="text-muted">{% ba_t "catalog.credits_license" %}:</span>
+                                        {{ credit.license }}
+                                    </span>
+                                {% endif %}
+                                {% if credit.aiGenerated %}
+                                    <span class="rounded-full border border-text/10 px-2 py-0.5 text-xs text-muted"
+                                          data-testid="game-credit-ai">{% ba_t "catalog.credits_ai_generated" %}</span>
+                                {% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </section>
+            {% endif %}
+            <section class="mb-8" aria-labelledby="rating-summary-heading">
+                <h2 id="rating-summary-heading" class="text-xl font-semibold mb-2">{% ba_t "catalog.rating_title" %}</h2>
+                {% if rating_count %}
+                    <p class="text-2xl font-bold">
+                        <span data-testid="rating-average">{{ rating_average|floatformat:2 }}</span>
+                        <span class="text-base font-normal text-muted">{% ba_t "catalog.rating_out_of" %}</span>
+                    </p>
+                    <p class="text-sm text-muted">
+                        <span data-testid="rating-count">{{ rating_count }}</span>
+                        {% ba_plural "catalog.vote" count=rating_count %}
+                    </p>
+                {% else %}
+                    <p class="text-muted" data-testid="rating-empty">{% ba_t "catalog.rating_empty" %}</p>
+                {% endif %}
+
+                {% if rating_eligibility.authenticated %}
+                    {% if rating_eligibility.can_vote %}
+                        <form class="mt-4"
+                              method="post"
+                              action="{% url 'rating-vote' game_id=game.technical_id %}"
+                              data-rating-form
+                              data-testid="rating-form"
+                              data-success-message="{% ba_t 'catalog.rating_vote_saved' %}"
+                              data-error-message="{% ba_t 'catalog.rating_vote_error' %}"
+                              data-playtime-message="{% ba_t 'catalog.rating_vote_playtime_error' %}"
+                              data-limit-message="{% ba_t 'catalog.rating_vote_limit_error' %}">
+                            {% csrf_token %}
+                            <fieldset>
+                                <legend id="rating-vote-legend" class="font-semibold mb-2">{% ba_t "catalog.rating_vote_title" %}</legend>
+                                <div class="flex flex-wrap items-center gap-1" role="radiogroup"
+                                     aria-labelledby="rating-vote-legend">
+                                    {% for value in rating_values %}
+                                        <label class="cursor-pointer rounded-sm text-2xl text-muted hover:text-accent has-[:checked]:text-accent focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent"
+                                               for="rating-vote-radio-{{ value }}">
+                                            <input class="sr-only"
+                                                   id="rating-vote-radio-{{ value }}"
+                                                   type="radio"
+                                                   name="value"
+                                                   value="{{ value }}"
+                                                   aria-label="{{ value }} {% ba_t "catalog.rating_out_of" %}"
+                                                   data-testid="rating-vote-{{ value }}"
+                                                   {% if rating_my_vote == value %}checked{% endif %}
+                                                   required>
+                                            <span aria-hidden="true">★</span>
+                                            <span class="sr-only">{{ value }}</span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </fieldset>
+                            <button class="btn mt-3 px-4 py-1" type="submit" data-testid="rating-submit">
+                                {% ba_t "catalog.rating_vote_submit" %}
+                            </button>
+                            <p class="text-sm mt-2" role="status" aria-live="polite" aria-atomic="true"
+                               data-testid="rating-vote-status"></p>
+                        </form>
+                    {% else %}
+                        <p class="text-muted mt-4" data-testid="rating-playtime-required">
+                            {% ba_t "catalog.rating_playtime_required" min=rating_eligibility.min_seconds verified=rating_eligibility.verified_seconds %}
+                        </p>
+                    {% endif %}
+                {% else %}
+                    <p class="text-muted mt-4" data-testid="rating-guest-invitation">
+                        {% ba_t "catalog.rating_guest_invitation" %}
+                        <a class="text-accent" href="{% url 'accounts:register' %}?next={{ request.path|urlencode:"" }}">{% ba_t "catalog.rating_guest_cta" %}</a>
+                    </p>
+                {% endif %}
+            </section>
+        </div>
+    </div>
 </section>
 {% endblock %}
 {% block extra_js %}

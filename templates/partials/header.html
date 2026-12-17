@@ -1,11 +1,12 @@
 {% load ba_i18n %}
-<header class="bg-surface border-b border-text/10">
+<header class="masthead bg-surface border-b border-text/10">
     <div class="portal-header max-w-7xl mx-auto px-3 sm:px-4">
-        <a href="/{{ current_language_code }}/" class="portal-brand font-display font-bold text-accent">
-            {% portal_name %}
+        <a href="/{{ current_language_code }}/" class="portal-brand wordmark">
+            {% include "partials/skipster.html" %}
         </a>
         <nav class="portal-links text-sm">
-            <a href="{% url 'catalog:game_list' %}" class="font-semibold hover:text-accent">
+            <a href="{% url 'catalog:game_list' %}" class="nav-games font-semibold hover:text-accent"{% if request.resolver_match.url_name == 'game_list' %} aria-current="page"{% endif %}>
+                {% include "partials/glyph.html" with icon="games" %}
                 {% ba_t "nav.games" %}
             </a>
             {% if user.is_authenticated %}
@@ -22,7 +23,7 @@
                 <a href="{% url 'accounts:login' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}" class="ml-auto hover:text-accent">
                     {% ba_t "auth.login" %}
                 </a>
-                <a href="{% url 'accounts:register' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}" class="font-semibold text-accent">
+                <a href="{% url 'accounts:register' %}{% if auth_next %}?next={{ auth_next|urlencode:"" }}{% endif %}" class="masthead-signup btn btn-primary">
                     {% ba_t "auth.register" %}
                 </a>
             {% endif %}

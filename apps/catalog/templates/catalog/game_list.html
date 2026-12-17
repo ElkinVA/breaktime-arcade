@@ -8,7 +8,7 @@
 
 {% block content %}
 <section id="game-catalog" hx-sync="this:replace" hx-request='{"timeout":10000}' class="max-w-7xl mx-auto px-4 py-8">
-    <h1 id="catalog-heading" class="text-3xl font-display font-bold mb-6">{% ba_t "catalog.title" %}</h1>
+    <h1 id="catalog-heading" class="page-heading">{% include "partials/glyph.html" with icon="games" %}{% ba_t "catalog.title" %}</h1>
     <form method="get" action="{% url 'catalog:game_list' %}"
           role="search" aria-labelledby="catalog-heading"
           hx-get="{% url 'catalog:game_list' %}" hx-target="#game-results"
@@ -17,10 +17,13 @@
           class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mb-8">
         <label class="sm:col-span-2 min-w-0" for="catalog-search">
             <span class="block text-xs text-muted mb-1">{% ba_t "catalog.search_label" %}</span>
-            <input class="w-full rounded-lg border border-text/10 bg-surface px-3 py-2"
+            <span class="find-game">
+                {% include "partials/glyph.html" with icon="search" %}
+                <input class="w-full rounded-lg border border-text/10 bg-surface px-3 py-2"
                    id="catalog-search"
                    type="search" name="q" value="{{ filters.q }}" minlength="2"
                    placeholder="{% ba_t "catalog.search_placeholder" %}">
+            </span>
         </label>
         <label class="min-w-0" for="catalog-genre">
             <span class="block text-xs text-muted mb-1">{% ba_t "catalog.genre_label" %}</span>
@@ -82,7 +85,7 @@
                 </div>
             </fieldset>
         {% endif %}
-        <div class="flex flex-wrap items-center gap-3 sm:col-span-1 lg:col-span-5 lg:justify-end">
+        <div class="flex flex-wrap items-center gap-3 sm:col-span-1 lg:col-span-1 lg:justify-end">
             <button type="submit" class="btn btn-primary px-4 py-2">{% ba_t "catalog.apply" %}</button>
         </div>
     </form>

@@ -1,10 +1,10 @@
 {% load ba_i18n %}
-<div class="grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3">
+<div class="game-grid grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3">
     {% for card in cards %}
-        <article class="group flex h-full flex-col overflow-hidden rounded-card border border-text/10 bg-surface"
+        <article class="tile group flex h-full flex-col overflow-hidden rounded-card border border-text/10 bg-surface"
                  data-testid="game-card"
                  data-technical-id="{{ card.game.technical_id }}">
-            <a class="block aspect-video overflow-hidden bg-bg"
+            <a class="tile-art block aspect-video overflow-hidden bg-bg"
                href="{% url 'catalog:game_detail' card.game.slug %}"
                data-testid="card-cover-link">
                 {% if card.cover %}
@@ -30,49 +30,53 @@
                     </span>
                 {% endif %}
             </a>
-            <div class="flex flex-1 flex-col p-5">
-                <h2 class="mb-2 text-xl font-semibold">
+            <div class="tile-info flex flex-1 flex-col p-5">
+                {% if on_home %}<h3 class="tile-title">{% else %}<h2 class="tile-title">{% endif %}
                     <a class="hover:text-accent" href="{% url 'catalog:game_detail' card.game.slug %}">
                         {{ card.translation.name|default:card.game.technical_id }}
                     </a>
-                </h2>
+                {% if on_home %}</h3>{% else %}</h2>{% endif %}
                 {% include "catalog/partials/game_language.html" with game=card.game localization=card.localization only %}
                 {% if card.translation.short_description %}
-                    <p class="mb-3 min-h-10 line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]"
+                    <p class="mb-3 min-h-10 line-clamp-3 text-sm text-muted [overflow-wrap:anywhere]"
                        data-testid="card-description">{{ card.translation.short_description|truncatechars:120 }}</p>
                 {% elif card.translation.description %}
-                    <p class="mb-3 min-h-10 line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]"
+                    <p class="mb-3 min-h-10 line-clamp-3 text-sm text-muted [overflow-wrap:anywhere]"
                        data-testid="card-description">{{ card.translation.description|truncatechars:120 }}</p>
                 {% endif %}
-                <div class="flex flex-wrap gap-2 text-xs text-muted">
-                    <span class="rounded-full border border-text/10 px-2 py-1"
-                          data-testid="card-genre">{{ card.primary_genre_name|default:card.game.primary_genre.code }}</span>
-                    <span class="rounded-full border border-text/10 px-2 py-1"
-                          data-testid="card-duration">{% if card.duration_bucket == "short" %}{% ba_t "catalog.duration_short" %}{% elif card.duration_bucket == "medium" %}{% ba_t "catalog.duration_medium" %}{% elif card.duration_bucket == "long" %}{% ba_t "catalog.duration_long" %}{% else %}{% ba_t "catalog.duration_epic" %}{% endif %}</span>
+                <div class="tile-tags flex flex-wrap gap-2 text-xs text-muted">
+                    <span data-testid="card-genre">{{ card.primary_genre_name|default:card.game.primary_genre.code }}</span>
+                    <span data-testid="card-duration">{% include "partials/glyph.html" with icon="clock" %}{% if card.duration_bucket == "short" %}{% ba_t "catalog.duration_short" %}{% elif card.duration_bucket == "medium" %}{% ba_t "catalog.duration_medium" %}{% elif card.duration_bucket == "long" %}{% ba_t "catalog.duration_long" %}{% else %}{% ba_t "catalog.duration_epic" %}{% endif %}</span>
                     {% if card.game.mobile_support %}
-                        <span class="rounded-full border border-text/10 px-2 py-1">{% ba_t "catalog.mobile_chip" %}</span>
+                        <span class="tile-mobile" title="{% ba_t 'catalog.mobile_support' %}">
+                            {% include "partials/glyph.html" with icon="phone" %}
+                            <span class="sr-only">{% ba_t "catalog.mobile_support" %}</span>
+                        </span>
                     {% endif %}
                     {% if card.localization %}
-                        <span class="rounded-full border border-text/10 px-2 py-1" data-testid="card-localization">{% if card.localization.is_full %}{% ba_t "catalog.localization_full" %}{% else %}{% ba_t "catalog.localization_partial" covered=card.localization.covered total=card.localization.total %}{% endif %}</span>
+                        <span data-testid="card-localization">{% if card.localization.is_full %}{% ba_t "catalog.localization_full" %}{% else %}{% ba_t "catalog.localization_partial" covered=card.localization.covered total=card.localization.total %}{% endif %}</span>
                     {% endif %}
                 </div>
-                <div class="mt-3 flex items-center gap-1 text-sm" data-testid="card-rating">
-                    {% if card.rating_count %}
-                        <span class="font-semibold" data-testid="card-rating-average">{{ card.rating_average|floatformat:2 }}</span>
-                        <span class="text-muted">{% ba_t "catalog.rating_out_of" %}</span>
-                        <span class="text-muted" data-testid="card-rating-count">{% ba_plural "catalog.rating_votes" count=card.rating_count %}</span>
-                    {% else %}
-                        <span class="text-muted" data-testid="card-rating-empty">{% ba_t "catalog.rating_empty" %}</span>
-                    {% endif %}
-                </div>
-                <div class="mt-1 text-sm text-muted" data-testid="card-popularity">
-                    <span class="font-semibold" data-testid="card-popularity-count">{{ card.popularity }}</span>
-                    <span data-testid="card-popularity-label">{% ba_t "catalog.popularity_label" %}</span>
+                <div class="tile-stats">
+                    <div data-testid="card-rating">
+                        {% include "partials/glyph.html" with icon="star" %}
+                        {% if card.rating_count %}
+                            <span class="font-semibold" data-testid="card-rating-average">{{ card.rating_average|floatformat:2 }}</span>
+                            <span class="text-muted">{% ba_t "catalog.rating_out_of" %}</span>
+                            <span class="text-muted" data-testid="card-rating-count">{% ba_plural "catalog.rating_votes" count=card.rating_count %}</span>
+                        {% else %}
+                            <span class="text-muted" data-testid="card-rating-empty">{% ba_t "catalog.rating_empty" %}</span>
+                        {% endif %}
+                    </div>
+                    <div class="text-muted" data-testid="card-popularity">
+                        <span data-testid="card-popularity-label">{% ba_t "catalog.popularity_label" %}</span>
+                        <span class="font-semibold" data-testid="card-popularity-count">{{ card.popularity }}</span>
+                    </div>
                 </div>
                 {% if card.game.current_version %}
                     <a class="btn btn-primary mt-4 w-full"
                        href="{% url 'catalog:game_play' slug=card.game.slug %}"
-                       data-testid="card-play">{% ba_t "catalog.play" %}</a>
+                       data-testid="card-play">{% include "partials/glyph.html" with icon="play" %}{% ba_t "catalog.play" %}</a>
                 {% endif %}
             </div>
         </article>

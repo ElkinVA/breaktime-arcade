@@ -1,12 +1,12 @@
 {% load i18n %}
 {% load ba_i18n %}
-<footer class="bg-surface border-t border-text/10 mt-auto">
+<footer class="site-footer bg-surface border-t border-text/10 mt-auto">
     <div class="max-w-7xl mx-auto px-4 py-8">
         {% ba_t "footer.email" as translated_contact %}
         {% public_support_email translated_contact as contact %}
         <div class="grid grid-cols-1 {% if contact %}md:grid-cols-2{% endif %} gap-8">
             <div>
-                <h3 class="font-display font-bold mb-4">{% portal_name %}</h3>
+                <a class="wordmark" href="/{{ current_language_code }}/">{% include "partials/skipster.html" %}</a>
                 <p class="text-muted text-sm">
                     {% ba_t "footer.tagline" %}
                 </p>

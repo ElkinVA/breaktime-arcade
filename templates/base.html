@@ -3,7 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0f1115">
+    <meta name="theme-color" content="#2346ed">
+    <link rel="icon" type="image/svg+xml" href="{% static 'brand/skipster.svg' %}">
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="{% static 'brand/fonts/onest-latin.woff2' %}">
+    {% if current_language_code == "ru" %}<link rel="preload" as="font" type="font/woff2" crossorigin href="{% static 'brand/fonts/onest-cyrillic.woff2' %}">{% endif %}
     <title>{% block title %}{% portal_name %}{% endblock %}</title>
     <meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
     {% block meta %}{% endblock %}

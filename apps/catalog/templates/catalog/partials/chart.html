@@ -1,0 +1,23 @@
+{% load ba_i18n %}
+<ol class="chart">
+    {% for card in cards %}
+        <li>
+            <a href="{% url 'catalog:game_detail' card.game.slug %}" class="chart-row">
+                <span class="chart-position" aria-hidden="true">{{ forloop.counter|stringformat:"02d" }}</span>
+                {% if card.cover %}
+                    <img width="80" height="45" alt="" loading="lazy" src="{{ card.cover.url }}">
+                {% endif %}
+                <span class="chart-game">{{ card.translation.name|default:card.game.technical_id }}</span>
+                <span class="chart-stat">
+                    {% if rated %}
+                        <strong data-testid="card-rating-average">{{ card.rating_average|floatformat:2 }}</strong>
+                        <span data-testid="card-rating-count">{% ba_plural "catalog.rating_votes" count=card.rating_count %}</span>
+                    {% else %}
+                        <strong data-testid="card-popularity-count">{{ card.popularity }}</strong>
+                        <span>{% ba_t "catalog.popularity_label" %}</span>
+                    {% endif %}
+                </span>
+            </a>
+        </li>
+    {% endfor %}
+</ol>

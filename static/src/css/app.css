@@ -1,11 +1,14 @@
 @import "tailwindcss" source(none);
-@import "./tokens.css";
+@import "./tokens.css" layer(base);
+@import "./brand.css";
 
 @source "..";
 @source "../../../templates";
 @source "../../../apps";
 
 @theme inline {
+  --font-display: var(--ba-font-display);
+  --font-body: var(--ba-font-body);
   --color-bg: var(--ba-bg);
   --color-surface: var(--ba-surface);
   --color-text: var(--ba-text);
@@ -21,9 +24,9 @@
     justify-content: center;
     min-height: 2.75rem;
     border: 1px solid color-mix(in srgb, var(--ba-text) 20%, transparent);
-    border-radius: var(--radius-lg);
+    border-radius: 14px;
     padding: 0.5rem 1rem;
-    font-weight: 600;
+    font-weight: 700;
     transition:
       color 150ms ease,
       border-color 150ms ease,
@@ -34,13 +37,13 @@
     color: var(--ba-accent);
   }
   .btn-primary {
-    border-color: var(--ba-accent);
-    background: var(--ba-accent);
-    color: var(--ba-bg);
+    border-color: transparent;
+    background: var(--ba-cta);
+    color: var(--ba-cta-text);
   }
   .btn-primary:hover {
-    color: var(--ba-bg);
-    opacity: 0.9;
+    color: var(--ba-cta-text);
+    background: color-mix(in srgb, var(--ba-cta) 90%, var(--ba-text));
   }
 }
 

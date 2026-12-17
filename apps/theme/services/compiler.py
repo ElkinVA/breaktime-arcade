@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+from functools import lru_cache
+from pathlib import Path
 
 from apps.theme.models import ThemeTokenSet
 
@@ -23,24 +25,16 @@ def compute_theme_hash(css: str) -> str:
     return hashlib.sha256(css.encode("utf-8")).hexdigest()[:16]
 
 
+@lru_cache(maxsize=1)
+def _default_theme() -> tuple[str, str]:
+    # The hashed endpoint and the static fallback use the same two palettes.
+    tokens = Path(__file__).resolve().parents[3] / "static" / "src" / "css" / "tokens.css"
+    css = tokens.read_text(encoding="utf-8")
+    return compute_theme_hash(css), css
+
+
 def get_active_theme_css() -> tuple[str, str]:
-    """Возвращает (hash, css) активной темы."""
     theme = ThemeTokenSet.objects.filter(is_active=True).first()
     if theme is None:
-        # Значения по умолчанию из static/src/css/tokens.css
-        default_tokens = {
-            "--ba-bg": "#0f1115",
-            "--ba-surface": "#171a21",
-            "--ba-text": "#e8eaf0",
-            "--ba-muted": "#9aa3b2",
-            "--ba-accent": "#39ff88",
-            "--ba-danger": "#ff5c72",
-            "--ba-radius-card": "14px",
-            "--ba-space-unit": "4px",
-            "--ba-font-body": 'system-ui, "Segoe UI", Roboto, sans-serif',
-            "--ba-font-display": '"Segoe UI", system-ui, sans-serif',
-        }
-        css = compile_theme_css(default_tokens)
-        return compute_theme_hash(css), css
-
+        return _default_theme()
     return theme.hash, compile_theme_css(theme.tokens)
