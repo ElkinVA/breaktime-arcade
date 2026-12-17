@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import xml.etree.ElementTree as ET
 
 import pytest
 from playwright.sync_api import Browser, Page, sync_playwright
@@ -75,3 +77,44 @@ def test_sitemap_index_lists_only_ready_locales_and_robots_does_not_block_noinde
     text = robots.text()
     assert "Disallow: /account/" not in text
     assert "Disallow: /*/games/*/play/" not in text
+
+
+def test_english_sitemap_matches_server_rendered_pages(browser: Browser) -> None:
+    """Crawl the seeded portal without running its scripts or relying on client rendering."""
+    catalog = f"{BASE_URL}/en/games/"
+    cards = {
+        catalog + slug + "/" for slug in ("neon-snake", "whos-undercover", "whos-undercover-live")
+    }
+    with browser.new_context(ignore_https_errors=True, java_script_enabled=False) as context:
+        page = context.new_page()
+        sitemap = page.request.get(f"{BASE_URL}/en/sitemap.xml", max_redirects=0)
+        assert sitemap.status == 200
+        xml = sitemap.body().decode("utf-8")
+        assert "<!DOCTYPE" not in xml
+        root = ET.fromstring(xml)  # noqa: S314 - local seeded portal, no DTD
+        ns = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+        assert root.tag == f"{ns}urlset"
+        urls = [node.findtext(f"{ns}loc") or "" for node in root.findall(f"{ns}url")]
+        assert len(urls) == len(set(urls))
+        assert {f"{BASE_URL}/en/", catalog, *cards} <= set(urls)
+
+        for url in urls:
+            assert url.startswith(f"{BASE_URL}/en/") and "?" not in url and "#" not in url
+            response = page.goto(url, wait_until="domcontentloaded")
+            assert response is not None and response.status == 200, url
+            assert response.request.redirected_from is None and page.url == url
+            assert "noindex" not in response.headers.get("x-robots-tag", "").lower(), url
+            assert not page.locator('meta[name="robots"][content*="noindex" i]').count(), url
+            assert page.locator('link[rel="canonical"]').get_attribute("href") == url
+            assert page.locator('meta[property="og:url"]').get_attribute("content") == url
+            assert page.locator("h1").is_visible(), url
+
+            if url.startswith(catalog) and url != catalog:
+                alternate = page.locator('link[rel="alternate"][hreflang="en"]')
+                assert alternate.get_attribute("href") == url
+                blocks = page.locator('script[type="application/ld+json"]').all_text_contents()
+                data = [json.loads(block) for block in blocks]
+                (game,) = [item for item in data if "VideoGame" in item["@type"]]
+                assert game["url"] == url
+                assert game["name"] == page.locator("h1").inner_text().strip()
+                assert page.get_by_text(game["description"], exact=True).is_visible(), url
