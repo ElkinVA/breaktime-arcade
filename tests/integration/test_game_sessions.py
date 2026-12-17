@@ -1603,3 +1603,133 @@ def test_late_close_after_history_restore_spares_the_new_session(
     assert GameSession.objects.get(pk=new).state == GameSession.STATE_ACTIVE
     assert client.post(f"{API}/{new}/heartbeat", HTTP_X_CSRFTOKEN=csrf).status_code == 204
     close(new)
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+@pytest.mark.parametrize(
+    ("samples", "expected_ms"),
+    [
+        pytest.param([(30_000, 8_600), (31_000, 8_600)], 22_400, id="unchanged-total"),
+        pytest.param([(30_000, 8_600), (22_000, 12_000), (40_000, 9_000)], 31_000, id="late"),
+        pytest.param([(30_000, 8_600), (60_000, 0), (90_000, 8_600)], 66_400, id="stale-total"),
+        pytest.param([(30_000, 20_000), (60_000, 50_000), (70_000, 50_000)], 20_000, id="held"),
+        pytest.param([(70_000, 49_000)], 21_000, id="long-pause"),
+        pytest.param([(85_001, 40_000)], 45_000, id="cap-after-pause"),
+        pytest.param([(10_000, 50_000)], 0, id="no-negative-credit"),
+    ],
+)
+def test_user_heartbeat_pause_totals(samples: list[tuple[int, int]], expected_ms: int) -> None:
+    game = _game(technical_id="heartbeat_pause")
+    user = User.objects.create_user(login="paula", password="correct horse battery staple")
+    client, csrf = _client(user)
+    result = _create(client, csrf, game)
+    _activate(client, csrf, str(result["sessionId"]), str(result["ticket"]))
+    session = GameSession.objects.get(pk=result["sessionId"])
+    base = session.activated_at
+    for sequence, (offset, paused) in enumerate(samples, 1):
+        heartbeat(
+            _user_request(user),
+            session.pk,
+            now=base + timedelta(milliseconds=offset),
+            sequence=sequence,
+            paused_ms=paused,
+        )
+    session.refresh_from_db()
+    assert session.credited_ms == expected_ms
+    assert session.reported_pause_ms == samples[-1][1]
+    seconds = (
+        UserGamePlaytime.objects.filter(user=user, game=game)
+        .values_list("verified_seconds", flat=True)
+        .first()
+    )
+    assert (seconds or 0) == expected_ms // 1000
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_heartbeat_pause_header_and_session_expiry() -> None:
+    game = _game(technical_id="hb_pause_api")
+    client, csrf = _client()
+    result = _create(client, csrf, game)
+    _activate(client, csrf, str(result["sessionId"]), str(result["ticket"]))
+    session = GameSession.objects.get(pk=result["sessionId"])
+    start = timezone.now() - timedelta(seconds=30)
+    GameSession.objects.filter(pk=session.pk).update(activated_at=start, last_heartbeat_at=start)
+    url = f"{API}/{session.pk}/heartbeat"
+    headers = {"HTTP_X_CSRFTOKEN": csrf}
+    for invalid in ("1:-1", "1:7200001"):
+        assert client.post(url, HTTP_X_BA_ACTIVITY=invalid, **headers).status_code == 400
+    assert client.post(url, HTTP_X_BA_ACTIVITY="1:8600", **headers).status_code == 204
+    session.refresh_from_db()
+    assert session.reported_pause_ms == 8_600
+    assert (
+        session.credited_ms
+        == (session.last_heartbeat_at - start) // timedelta(milliseconds=1) - 8_600
+    )
+    with pytest.raises(SessionError, match="expired"):
+        heartbeat(
+            _service_request(client.cookies[COOKIE_NAME].value),
+            session.pk,
+            now=start + timedelta(seconds=1801),
+            sequence=2,
+            paused_ms=1_800_000,
+        )
+    session.refresh_from_db()
+    assert session.state == GameSession.STATE_EXPIRED
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_heartbeat_pause_delayed_retry_cannot_advance_clock() -> None:
+    game = _game(technical_id="hb_delayed_pause")
+    client, csrf = _client()
+    result = _create(client, csrf, game)
+    _activate(client, csrf, str(result["sessionId"]), str(result["ticket"]))
+    session = GameSession.objects.get(pk=result["sessionId"])
+    request = _service_request(client.cookies[COOKIE_NAME].value)
+    start = session.activated_at
+    heartbeat(request, session.pk, now=start + timedelta(seconds=30), sequence=2, paused_ms=8_000)
+    for seq, total in ((2, 8_000), (1, 0), (0, 0), (3, 7_000)):
+        heartbeat(
+            request, session.pk, now=start + timedelta(seconds=300), sequence=seq, paused_ms=total
+        )
+    session.refresh_from_db()
+    assert session.credited_ms == 22_000
+    assert session.last_heartbeat_at == start + timedelta(seconds=30)
+    assert session.heartbeat_sequence == 2
+    heartbeat(
+        request, session.pk, now=start + timedelta(seconds=310), sequence=4, paused_ms=278_000
+    )
+    session.refresh_from_db()
+    assert session.credited_ms == 32_000
+
+
+@pytest.mark.django_db
+@override_settings(CACHES=LOCMEM_CACHES)
+def test_heartbeat_pause_does_not_replace_minimum_active_play() -> None:
+    game = _game(technical_id="hb_pause_minimum")
+    game.min_session_seconds = 15
+    game.save(update_fields=["min_session_seconds"])
+    user = User.objects.create_user(login="mira", password="correct horse battery staple")
+    client, csrf = _client(user)
+    result = _create(client, csrf, game)
+    _activate(client, csrf, str(result["sessionId"]), str(result["ticket"]))
+    session = GameSession.objects.get(pk=result["sessionId"])
+    request = _user_request(user)
+    now = session.activated_at + timedelta(seconds=20)
+    heartbeat(request, session.pk, now=now, sequence=1, paused_ms=10_000)
+    session.refresh_from_db()
+    assert session.credited_ms == 10_000
+    for duration_ms in (10_000, 20_000):
+        with pytest.raises(SessionError) as exc:
+            submit_result(
+                request,
+                session.pk,
+                idempotency_key=str(uuid4()),
+                value=1,
+                duration_ms=duration_ms,
+                seed=session.seed,
+                now=now,
+            )
+        assert exc.value.code == "E_DURATION_INVALID"

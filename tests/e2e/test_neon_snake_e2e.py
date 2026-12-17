@@ -445,3 +445,28 @@ def test_delayed_scored_start_recovers_from_failed_activation(page: Page) -> Non
     start.click()
     expect(game.locator("#game-canvas")).to_be_focused()
     assert attempts == 3
+
+
+def test_manual_pause_and_disconnect_share_one_heartbeat_interval(page: Page) -> None:
+    with page.expect_response("**/api/v1/sessions/*/activate") as activation:
+        page.goto(f"{BASE_URL}/en/games/neon-snake/play/", wait_until="domcontentloaded")
+    game = page.frame_locator("#game-frame")
+    game.locator("#start-button").click()
+    game.locator("#pause-button").click()
+    expect(game.locator("#pause-screen")).to_be_visible()
+    page.context.set_offline(True)
+    try:
+        expect(game.locator("#resume-button")).to_be_disabled()
+        page.wait_for_timeout(1200)
+    finally:
+        page.context.set_offline(False)
+    expect(game.locator("#resume-button")).to_be_enabled()
+    expect(game.locator("#pause-screen")).to_be_visible()
+    url = activation.value.url.removesuffix("activate") + "heartbeat"
+    with page.expect_response(url) as heartbeat:
+        game.locator("#resume-button").click()
+    assert heartbeat.value.status == 204
+    sequence, paused = heartbeat.value.request.headers["x-ba-activity"].split(":")
+    assert int(sequence) >= 1
+    assert int(paused) >= 1100
+    expect(game.locator("#result-status")).to_contain_text("not saved")

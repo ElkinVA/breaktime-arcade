@@ -30,6 +30,41 @@ if (frame) {
     let pendingActivation = null;
     let exitPromise = null;
     let periodicHeartbeat = null;
+    let heartbeatTimer;
+    let activity = null;
+
+    // Games opt in by announcing their initial state. The iframe never supplies
+    // a duration. Hidden time and a game pause form a single interval.
+    function updateActivity(paused) {
+        const now = performance.now();
+        if (!activity) {
+            activity = { sequence: 0, total: 0, since: null, lastSample: now };
+        }
+        activity.paused = paused;
+        if (paused || document.visibilityState !== "visible") {
+            activity.since ??= now;
+        } else if (activity.since !== null) {
+            activity.total += now - activity.since;
+            activity.since = null;
+            // A hidden or offline tab may have skipped the last tick. Avoid a
+            // gap of up to 60 active seconds across the 45-second server cap.
+            if (now - activity.lastSample >= 30000) {
+                globalThis.clearInterval(heartbeatTimer);
+                startHeartbeat();
+                void periodicTick();
+            }
+        }
+    }
+
+    function heartbeatHeaders() {
+        if (!activity) return headers();
+        const now = performance.now();
+        activity.lastSample = now;
+        const open = activity.since === null ? 0 : now - activity.since;
+        const pausedMs = Math.floor(activity.total + open);
+        // api() reuses these headers on retry. Only a new sample advances the sequence.
+        return headers({ "X-BA-Activity": `${++activity.sequence}:${pausedMs}` });
+    }
 
     function headers(extra = {}) {
         return {
@@ -138,6 +173,7 @@ if (frame) {
             pendingActivation = null;
             periodicHeartbeat?.abort();
             sessionId = pending.id;
+            activity = null;
             closedSession = "";
             currentContext = context;
         } catch (error) {
@@ -208,7 +244,7 @@ if (frame) {
                     `/api/v1/sessions/${requestSession}/heartbeat`,
                     {
                         method: "POST",
-                        headers: headers(),
+                        headers: heartbeatHeaders(),
                         signal: AbortSignal.timeout(FINAL_HEARTBEAT_MS),
                     },
                     deadline,
@@ -545,30 +581,33 @@ if (frame) {
     }
 
     function startHeartbeat() {
-        globalThis.setInterval(async () => {
-            if (
-                exitRequested ||
-                bridge.state !== "active" ||
-                sessionId === closedSession ||
-                document.visibilityState !== "visible" ||
-                submissionChains.has(sessionId) ||
-                periodicHeartbeat
-            ) {
-                return;
-            }
-            periodicHeartbeat = new AbortController();
-            try {
-                await api(`/api/v1/sessions/${sessionId}/heartbeat`, {
-                    method: "POST",
-                    headers: headers(),
-                    signal: periodicHeartbeat.signal,
-                });
-            } catch {
-                /* session expiry is surfaced by the next SDK request */
-            } finally {
-                periodicHeartbeat = null;
-            }
-        }, 30000);
+        heartbeatTimer = globalThis.setInterval(periodicTick, 30000);
+    }
+
+    async function periodicTick() {
+        if (
+            exitRequested ||
+            bridge.state !== "active" ||
+            sessionId === closedSession ||
+            document.visibilityState !== "visible" ||
+            globalThis.navigator?.onLine === false ||
+            submissionChains.has(sessionId) ||
+            periodicHeartbeat
+        ) {
+            return;
+        }
+        periodicHeartbeat = new AbortController();
+        try {
+            await api(`/api/v1/sessions/${sessionId}/heartbeat`, {
+                method: "POST",
+                headers: heartbeatHeaders(),
+                signal: periodicHeartbeat.signal,
+            });
+        } catch {
+            /* session expiry is surfaced by the next SDK request */
+        } finally {
+            periodicHeartbeat = null;
+        }
     }
 
     function failLaunch() {
@@ -619,6 +658,8 @@ if (frame) {
                 if (type === "ba:hello") {
                     globalThis.clearTimeout(helloTimer);
                     bridge.sendContext(currentContext, requestId);
+                } else if (type === "ba:activity") {
+                    updateActivity(payload.paused);
                 } else if (type === "ba:submit") {
                     void submitResult(requestId, payload);
                 } else if (type === "ba:leaderboard") {
@@ -669,6 +710,9 @@ if (frame) {
     document.addEventListener("visibilitychange", () => {
         if (!bridge) {
             return;
+        }
+        if (activity && bridge.state === "active") {
+            updateActivity(activity.paused);
         }
         if (document.visibilityState === "visible") {
             bridge.sendResume({});

@@ -1068,6 +1068,17 @@
         }
     }
 
+    function reportPause(paused) {
+        if (state.mode === "autotest") {
+            return;
+        }
+        try {
+            state.ba.setPaused(paused);
+        } catch {
+            // A rate-limited message must not prevent a local pause or resume.
+        }
+    }
+
     function startRound() {
         if (state.running) {
             return;
@@ -1085,6 +1096,7 @@
         state.lastFrame = 0;
         state.accumulator = 0;
         state.pauseReasons.delete("manual");
+        reportPause(false);
         logEvent("start", { mode: state.mode });
         updateHud();
         draw();
@@ -1161,6 +1173,7 @@
             return;
         }
         state.paused = true;
+        reportPause(true);
         state.swipe.active = false;
         state.accumulator = 0;
         if (state.rafId) {
@@ -1187,6 +1200,7 @@
             return;
         }
         state.paused = false;
+        reportPause(false);
         state.lastFrame = 0;
         state.accumulator = 0;
         dom["pause-button"].setAttribute("aria-pressed", "false");

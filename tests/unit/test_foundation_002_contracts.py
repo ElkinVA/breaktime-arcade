@@ -113,6 +113,7 @@ def test_all_message_schemas_load_and_validate_samples() -> None:
         "events": [{"t": 0, "k": "start", "d": {}}],
     }
     samples = {
+        "ba:activity": envelope("ba:activity", payload={"paused": True}),
         "ba:hello": envelope("ba:hello"),
         "ba:submit": envelope(
             "ba:submit",

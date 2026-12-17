@@ -78,6 +78,9 @@ class GameSession(models.Model):
     seed = models.CharField(max_length=64)
     max_session_seconds = models.PositiveIntegerField(default=1800)
     credited_ms = models.PositiveBigIntegerField(default=0)
+    # Optional cumulative pause samples from the host, scoped to this session.
+    heartbeat_sequence = models.PositiveIntegerField(default=0, db_default=0)
+    reported_pause_ms = models.PositiveIntegerField(default=0, db_default=0)
     # Rules presented on activation. Legacy rows and guests have no snapshot.
     score_rules = models.JSONField(null=True, blank=True)
     activated_at = models.DateTimeField(null=True, blank=True)

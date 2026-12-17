@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from uuid import UUID
 
 from rest_framework.authentication import SessionAuthentication  # type: ignore[import-untyped]
@@ -116,8 +117,15 @@ class SessionHeartbeatView(APIView):
     throttle_scope = "heartbeat"
 
     def post(self, request, session_id: UUID):
+        sample = request.headers.get("X-BA-Activity")
+        sequence = paused_ms = 0
+        if sample is not None:
+            match = re.fullmatch(r"([1-9][0-9]{0,9}):([0-9]{1,7})", sample)
+            if not match:
+                return _error(_invalid_request())
+            sequence, paused_ms = map(int, match.groups())
         try:
-            heartbeat(request, session_id)
+            heartbeat(request, session_id, sequence=sequence, paused_ms=paused_ms)
         except SessionError as exc:
             return _error(exc)
         return Response(status=204)

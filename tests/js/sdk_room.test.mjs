@@ -13,7 +13,7 @@ const CREATE = "018f6c2e-6f5a-7c31-9a44-4f1b6e9a0c15";
 const PORTAL = "https://portal.test";
 const source = readFileSync(resolve(root, "sdk/1.2.0/ba-sdk.js"), "utf8");
 
-function setup() {
+function setup(script = source) {
     const posted = [];
     const listeners = new Map();
     const parent = {
@@ -47,7 +47,7 @@ function setup() {
     };
     sandbox.window = sandbox;
     vm.createContext(sandbox);
-    vm.runInContext(source, sandbox);
+    vm.runInContext(script, sandbox);
     return { api: sandbox.BreaktimeArcade, posted, listeners, sandbox };
 }
 
@@ -143,4 +143,17 @@ test("SDK 1.2 rejects invalid room ids and creates with camelCase options", asyn
     assert.equal(request.payload.mrWhite, true);
     deliver(env, hostMessage("ba:room:data", request.requestId, snapshot));
     await promise;
+});
+
+test("SDK 1.3 reports only the pause state of an active session", async () => {
+    const env = setup(readFileSync(resolve(root, "sdk/1.3.0/ba-sdk.js"), "utf8"));
+    const sdk = await init(env);
+    assert.throws(() => sdk.setPaused(1), /INVALID_ACTIVITY/);
+    sdk.setPaused(true);
+    sdk.setPaused(false);
+    sdk.exit();
+    sdk.setPaused(true);
+    const changes = env.posted.filter(item => item.data.type === "ba:activity");
+    assert.deepEqual(changes.map(item => ({ ...item.data.payload })), [{ paused: true }, { paused: false }]);
+    assert.ok(changes.every(item => item.targetOrigin === PORTAL && item.data.sessionId === SESSION));
 });

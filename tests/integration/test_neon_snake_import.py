@@ -20,7 +20,7 @@ from apps.pipeline.services.publishing import publish_version
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "games-src" / "neon_snake"
-OFFICIAL_SDK = ROOT / "sdk" / "1.2.0" / "ba-sdk.js"
+OFFICIAL_SDK = ROOT / "sdk" / "1.3.0" / "ba-sdk.js"
 LANGUAGES = {
     "en": "English",
     "de": "Deutsch",
@@ -68,7 +68,7 @@ def test_neon_snake_imports_persists_and_publishes(neon_env: Path) -> None:
 
     result = import_package(
         data,
-        original_filename="neon_snake-1.0.5.zip",
+        original_filename="neon_snake-1.0.6.zip",
         storage_root=neon_env / "store",
         runtime_root=neon_env / "runtime",
         sdk_root=ROOT / "sdk",
@@ -91,9 +91,9 @@ def test_neon_snake_imports_persists_and_publishes(neon_env: Path) -> None:
     assert version.catalog.capabilities["storage"] == "sdk"
     assert version.catalog.capabilities["externalOrigins"] == []
 
-    assert version.semver == "1.0.5"
+    assert version.semver == "1.0.6"
     assert version.package_hash != version.runtime_hash
-    assert version.sdk_version == "1.2.0"
+    assert version.sdk_version == "1.3.0"
     assert version.entry_path == "index.html"
     assert (version.critical_path_bytes_declared or 0) > 0
     assert (version.critical_path_bytes_measured or 0) > 0
@@ -101,7 +101,7 @@ def test_neon_snake_imports_persists_and_publishes(neon_env: Path) -> None:
     assert version.injection_report["path"] == "js/ba-sdk.js"
     official_sha = hashlib.sha256(OFFICIAL_SDK.read_bytes()).hexdigest()
     assert version.injection_report["after_sha256"] == official_sha
-    assert version.injection_report["sdk_version"] == "1.2.0"
+    assert version.injection_report["sdk_version"] == "1.3.0"
     assert version.validation_report["ok"] is True
 
     # Card translations from catalog/*.json.

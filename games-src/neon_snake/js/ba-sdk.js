@@ -1,29 +1,30 @@
-/* BA-SDK 1.1.0 — official platform SDK.
+/* BA-SDK 1.3.0 — official platform SDK.
  *
- * This file is replaced by the platform at publish time. Game code must use
- * only the public API below; direct postMessage to the portal is forbidden.
- * Implementation follows docs/contracts/BA-SDK-1.1_v1.1.0.md (submitted,
- * not yet owner-approved) and schemas/messages/*.json.
+ * Additive Live Room protocol. SDK 1.1 games and the Pass & Play cartridge
+ * are unchanged; direct postMessage to the portal remains forbidden.
  */
 (function (global) {
     "use strict";
 
     const PROTOCOL = 1;
-    const SDK_VERSION = "1.1.0";
+    const SDK_VERSION = "1.3.0";
     const DEFAULT_INIT_TIMEOUT = 5000;
     const DEFAULT_REQUEST_TIMEOUT = 5000;
     const SUBMIT_TIMEOUT = 10000;
     const MAX_MESSAGES_PER_MINUTE = 60;
+    const MAX_ROOM_MESSAGES_PER_MINUTE = 120;
     const SEEN_LIMIT = 512;
     const MAX_MESSAGE_BYTES = 64 * 1024;
     const SDK_TYPES = new Set([
         "ba:hello",
+        "ba:activity",
         "ba:submit",
         "ba:leaderboard",
         "ba:storage",
         "ba:newSession",
         "ba:exit",
         "ba:error",
+        "ba:room",
     ]);
     const GUEST_CODE = "E_GUEST_FORBIDDEN";
 
@@ -351,6 +352,18 @@
         }),
         "ba:pause": Object.freeze({ type: "object", additionalProperties: false }),
         "ba:resume": Object.freeze({ type: "object", additionalProperties: false }),
+        "ba:room:data": Object.freeze({
+            type: "object",
+            additionalProperties: true,
+            required: [],
+            properties: {
+                room: { type: "object" },
+                you: { type: "object" },
+                players: { type: "array" },
+                game: { type: "object" },
+                setup: { type: "object" },
+            },
+        }),
         "ba:error": Object.freeze({
             type: "object",
             additionalProperties: true,
@@ -401,6 +414,7 @@
             this.seenOrder = [];
             this.listeners = new Map();
             this.messageTimes = [];
+            this.roomMessageTimes = [];
             this.state = "init";
             this.onMessage = this.onMessage.bind(this);
             this.onVisibility = this.onVisibility.bind(this);
@@ -476,6 +490,16 @@
                 } catch {
                     /* game callback errors must not break the protocol */
                 }
+            }
+        }
+
+        // Only the transition crosses the frame boundary. Timing belongs to the host.
+        setPaused(paused) {
+            if (typeof paused !== "boolean") {
+                throw new TypeError("BA_SDK_INVALID_ACTIVITY");
+            }
+            if (this.state === "active") {
+                this.send("ba:activity", { paused });
             }
         }
 
@@ -559,6 +583,90 @@
             },
         };
 
+        room = {
+            create: async (options = {}) => {
+                if (
+                    typeof options.gameId !== "string" ||
+                    !options.gameId ||
+                    (options.requestId !== undefined && !isUuid(options.requestId))
+                ) {
+                    throw new Error("BA_SDK_INVALID_ROOM");
+                }
+                return this.request(
+                    "ba:room",
+                    {
+                        op: "create",
+                        gameId: options.gameId,
+                        ...(options.requestId !== undefined
+                            ? { requestId: options.requestId }
+                            : {}),
+                        ...(options.name !== undefined ? { name: options.name } : {}),
+                        ...(options.maxPlayers !== undefined
+                            ? { maxPlayers: options.maxPlayers }
+                            : {}),
+                        ...(options.undercoverCount !== undefined
+                            ? { undercoverCount: options.undercoverCount }
+                            : {}),
+                        ...(options.mrWhite !== undefined ? { mrWhite: options.mrWhite } : {}),
+                        ...(options.categoryId !== undefined
+                            ? { categoryId: options.categoryId }
+                            : {}),
+                    },
+                    DEFAULT_REQUEST_TIMEOUT,
+                );
+            },
+            join: async (code, name) => {
+                if (typeof code !== "string" || code.length < 4 || code.length > 8) {
+                    throw new Error("BA_SDK_INVALID_ROOM");
+                }
+                return this.request(
+                    "ba:room",
+                    { op: "join", code, ...(name !== undefined ? { name } : {}) },
+                    DEFAULT_REQUEST_TIMEOUT,
+                );
+            },
+            state: async (roomId) => {
+                if (!isUuid(roomId)) {
+                    throw new Error("BA_SDK_INVALID_ROOM");
+                }
+                return this.request("ba:room", { op: "state", roomId }, DEFAULT_REQUEST_TIMEOUT);
+            },
+            command: async (roomId, command, payload = {}, expectedVersion, requestId) => {
+                if (
+                    !isUuid(roomId) ||
+                    typeof command !== "string" ||
+                    !command ||
+                    command.length > 32 ||
+                    payload === null ||
+                    typeof payload !== "object" ||
+                    Array.isArray(payload) ||
+                    !Number.isInteger(expectedVersion) ||
+                    expectedVersion < 0 ||
+                    (requestId !== undefined && !isUuid(requestId))
+                ) {
+                    throw new Error("BA_SDK_INVALID_ROOM");
+                }
+                return this.request(
+                    "ba:room",
+                    {
+                        op: "command",
+                        roomId,
+                        command,
+                        commandPayload: payload,
+                        expectedVersion,
+                        requestId: requestId ?? newRequestId(),
+                    },
+                    DEFAULT_REQUEST_TIMEOUT,
+                );
+            },
+            leave: async (roomId) => {
+                if (!isUuid(roomId)) {
+                    throw new Error("BA_SDK_INVALID_ROOM");
+                }
+                return this.request("ba:room", { op: "leave", roomId }, DEFAULT_REQUEST_TIMEOUT);
+            },
+        };
+
         async newSession() {
             // The previous session is invalidated as soon as a new session is
             // requested; do not leave its in-flight requests hanging until
@@ -605,7 +713,7 @@
             if (!SDK_TYPES.has(type)) {
                 throw new Error("BA_SDK_INVALID_TYPE");
             }
-            this.checkRate();
+            this.checkRate(type);
             global.parent.postMessage(
                 {
                     source: "ba-sdk",
@@ -620,7 +728,7 @@
         }
 
         request(type, payload, timeoutMs) {
-            this.checkRate();
+            this.checkRate(type);
             const requestId = newRequestId();
             return new Promise((resolve, reject) => {
                 const timer = global.setTimeout(() => {
@@ -658,8 +766,18 @@
             this.pending.clear();
         }
 
-        checkRate() {
+        checkRate(type) {
             const now = Date.now();
+            if (type === "ba:room") {
+                this.roomMessageTimes = (this.roomMessageTimes ?? []).filter(
+                    (time) => now - time < 60000,
+                );
+                if (this.roomMessageTimes.length >= MAX_ROOM_MESSAGES_PER_MINUTE) {
+                    throw new Error("BA_SDK_RATE_LIMIT");
+                }
+                this.roomMessageTimes.push(now);
+                return;
+            }
             this.messageTimes = this.messageTimes.filter((time) => now - time < 60000);
             if (this.messageTimes.length >= MAX_MESSAGES_PER_MINUTE) {
                 throw new Error("BA_SDK_RATE_LIMIT");

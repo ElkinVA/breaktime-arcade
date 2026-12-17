@@ -305,6 +305,88 @@ for (const status of ["saved", "guest"]) {
     });
 }
 
+async function activity(paused) {
+    await messageHandler({
+        source: frame.contentWindow,
+        origin: ORIGIN,
+        data: envelope("ba:activity", NEW_SESSION, crypto.randomUUID(), { paused }),
+    });
+}
+
+test("game and page pauses overlap once, including a tick skipped while hidden", async (t) => {
+    await switchToNewSession();
+    let now = 0;
+    t.mock.method(performance, "now", () => now);
+    const samples = () => fetchCalls.slice(before)
+        .filter(call => call.url.endsWith("/heartbeat"))
+        .map(call => call.headers["X-BA-Activity"]);
+    const before = fetchCalls.length;
+    await activity(false);
+    now = 19000;
+    await activity(true);
+    now = 21000;
+    document.visibilityState = "hidden";
+    listeners.get("visibilitychange")();
+    now = 30000;
+    await heartbeatTick();
+    assert.deepEqual(samples(), []);
+    now = 61000;
+    document.visibilityState = "visible";
+    listeners.get("visibilitychange")();
+    assert.deepEqual(samples(), []);
+    now = 62000;
+    await activity(false);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(samples(), ["1:43000"]);
+    now = 64000;
+    await activity(true);
+    now = 65000;
+    await activity(true);
+    now = 66000;
+    await activity(false);
+    now = 71000;
+    await submit();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(samples(), ["1:43000", "2:45000"]);
+    assert.equal(posted.at(-1).payload.status, "saved");
+    await switchToNewSession();
+    await heartbeatTick();
+    assert.equal(samples().at(-1), undefined, "a legacy session sends no pause header");
+    await activity(false);
+    await heartbeatTick();
+    assert.equal(samples().at(-1), "1:0");
+});
+
+test("periodic and final heartbeats count an open pause once and retry the same sample", async (t) => {
+    await switchToNewSession();
+    let now = 0;
+    t.mock.method(performance, "now", () => now);
+    const original = globalThis.fetch;
+    const samples = [];
+    t.mock.method(globalThis, "fetch", async (url, opts) => {
+        if (url.endsWith("/heartbeat")) {
+            samples.push(opts.headers["X-BA-Activity"]);
+            if (samples.length === 2) throw new TypeError("lost reply");
+        }
+        return original(url, opts);
+    });
+    await activity(false);
+    now = 21000;
+    await activity(true);
+    now = 30000;
+    await heartbeatTick();
+    now = 33000;
+    await activity(false);
+    now = 42000;
+    const before = posted.length;
+    await submit();
+    for (let i = 0; i < 100 && posted.length === before; i++) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(posted.at(-1).payload.status, "saved");
+    assert.deepEqual(samples, ["1:9000", "2:12000", "2:12000"]);
+});
+
 test("a stalled final heartbeat gives way to a single result write", { timeout: 8000 }, async (t) => {
     await switchToNewSession();
     const original = globalThis.fetch;

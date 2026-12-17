@@ -346,8 +346,15 @@ def heartbeat(
     request: HttpRequest,
     session_id: UUID,
     *,
+    sequence: int = 0,
+    paused_ms: int = 0,
     now: datetime | None = None,
 ) -> None:
+    # Zeroes identify legacy heartbeats, which have no activity sample.
+    if not (0 <= sequence <= 2_147_483_647 and 0 <= paused_ms <= MAX_SESSION_SECONDS * 1000) or (
+        not sequence and paused_ms
+    ):
+        raise SessionError("E_INVALID_REQUEST", "Invalid activity sample", 400)
     current = _now(now)
     expired = False
     with transaction.atomic():
@@ -368,7 +375,19 @@ def heartbeat(
         # Request time is sampled before locking. A delayed request can
         # acquire the lock after a later one and must not rewind the clock.
         elif current > last:
-            delta_ms = min((current - last) // timedelta(milliseconds=1), MAX_HEARTBEAT_DELTA_MS)
+            # Once a sequenced sample has arrived, a retry, an older report or
+            # an unsequenced packet cannot advance either clock.
+            if (
+                session.heartbeat_sequence and sequence <= session.heartbeat_sequence
+            ) or paused_ms < session.reported_pause_ms:
+                return
+            elapsed_ms = (current - last) // timedelta(milliseconds=1)
+            # Pause reports are untrusted. They can only reduce this interval,
+            # never add time, undo past credit or extend the session deadline.
+            excluded_ms = paused_ms - session.reported_pause_ms
+            delta_ms = min(max(0, elapsed_ms - excluded_ms), MAX_HEARTBEAT_DELTA_MS)
+            session.reported_pause_ms = paused_ms
+            session.heartbeat_sequence = sequence
             previous_credited = session.credited_ms
             session.credited_ms = min(
                 session.credited_ms + delta_ms,
@@ -378,7 +397,15 @@ def heartbeat(
             # Rounding each interval down separately discards fractional seconds.
             added_seconds = session.credited_ms // 1000 - previous_credited // 1000
             session.last_heartbeat_at = current
-            session.save(update_fields=["credited_ms", "last_heartbeat_at", "updated_at"])
+            session.save(
+                update_fields=[
+                    "credited_ms",
+                    "last_heartbeat_at",
+                    "reported_pause_ms",
+                    "heartbeat_sequence",
+                    "updated_at",
+                ]
+            )
             if (
                 added_seconds > 0
                 and session.subject_type == GameSession.SUBJECT_USER

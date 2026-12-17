@@ -40,6 +40,7 @@ def test_generated_registry_matches_message_schemas() -> None:
 def test_registry_contains_only_game_to_host_messages() -> None:
     registry = generate_host_schemas.build_registry()
     assert registry.types == [
+        "ba:activity",
         "ba:error",
         "ba:exit",
         "ba:hello",

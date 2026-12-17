@@ -6,6 +6,7 @@
 export const PROTOCOL = 1;
 
 export const SDK_MESSAGE_TYPES = Object.freeze([
+    "ba:activity",
     "ba:error",
     "ba:exit",
     "ba:hello",
@@ -58,6 +59,18 @@ export const ENVELOPE_SCHEMA = Object.freeze({
 });
 
 export const SDK_MESSAGE_SCHEMAS = Object.freeze({
+    "ba:activity": Object.freeze({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "paused": {
+                "type": "boolean"
+            }
+        },
+        "required": [
+            "paused"
+        ]
+    }),
     "ba:error": Object.freeze({
         "type": "object",
         "additionalProperties": true,

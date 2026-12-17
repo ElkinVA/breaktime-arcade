@@ -1,4 +1,4 @@
-# Neon Snake — 1.0.5
+# Neon Snake — 1.0.6
 
 The board has a separate score panel. Touch devices show a directional pad below the board in portrait and beside it in landscape. The pause button uses a CSS icon so it works without symbol fonts.
 
@@ -9,7 +9,7 @@ The board has a separate score panel. Touch devices show a directional pad below
 **Result:** integer points, `higher_is_better`, range `0…100000`
 **Session:** estimated 6 minutes; declared session limit 1800 seconds; minimum normal-session length 15 seconds
 **Mobile support:** yes; orientation `any`; responsive from 320×480 to 2560×1440
-**Engine:** vanilla HTML5 + CSS3 + JavaScript ES2022, Canvas 2D, classic deferred scripts, official Breaktime Arcade SDK 1.1.0 / protocol 1
+**Engine:** vanilla HTML5 + CSS3 + JavaScript ES2022, Canvas 2D, classic deferred scripts, official Breaktime Arcade SDK 1.3.0 / protocol 1
 
 ## Description
 
@@ -62,6 +62,13 @@ player starts at least 2.5 seconds after iframe navigation, the game requests a
 fresh session before moving the snake. Restart from pause also requests a fresh
 session and seed. Resume keeps the current board. If a replacement cannot be
 activated, the start screen offers another attempt.
+
+The game calls SDK 1.3 `setPaused(false)` when the round starts. It reports
+the first pause and the final resume across overlapping causes. The host
+measures the union with time spent in a hidden tab. Heartbeats carry a
+session-local sequence and cumulative pause time. The server can only
+reduce its own elapsed interval. A missed pause notification or a long
+gap in active play can still cause the server to reject a result.
 
 ## Failure behaviour
 
@@ -126,7 +133,7 @@ Build the cartridge ZIP:
 python3 pack.py
 ```
 
-The archive is written to `dist/neon_snake-1.0.5.zip`.
+The archive is written to `dist/neon_snake-1.0.6.zip`.
 
 ## Third-party materials, licences and AI provenance
 
@@ -136,7 +143,7 @@ The archive is written to `dist/neon_snake-1.0.5.zip`.
 * Fonts: no font file is bundled. The interface uses a system font stack
   (Segoe UI, Noto Sans, DejaVu Sans, Liberation Sans, Helvetica Neue, Arial)
   chosen for Cyrillic and Western diacritics. See deviations.
-* SDK: official Breaktime Arcade `sdk/1.1.0/ba-sdk.js`, embedded byte-for-byte
+* SDK: official Breaktime Arcade `sdk/1.3.0/ba-sdk.js`, embedded byte-for-byte
   in the source package and replaced by the platform at publication.
 
 ## Deviations (§16)

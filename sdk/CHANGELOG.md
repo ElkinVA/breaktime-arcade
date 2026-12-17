@@ -1,5 +1,21 @@
 # BA SDK changelog
 
+## 1.3.0 — 2026-12-17
+
+- Added `setPaused(boolean)` for games whose simulation clock stops during a
+  pause. Call it with `false` on starting a round, then on transitions into
+  and out of pause. The game sends only `ba:activity` with `{ paused }`.
+  Resume only when all reasons for the pause are cleared. `newSession()`
+  starts with no activity samples.
+- The host measures pause intervals on its monotonic clock, including hidden
+  time while the game participates. It sends `X-BA-Activity` on heartbeats
+  as a positive sequence number, a colon and cumulative paused milliseconds.
+  Retries reuse both numbers. Old games continue to omit the header.
+- The server deducts newly reported pause time from elapsed server time before
+  applying the 45-second per-interval cap. Duplicate or stale samples cannot
+  move the clock forward. Pauses never extend session deadlines. Minimum
+  duration, result validation and heartbeat rate limits are unchanged.
+
 ## 1.2.0 — 2026-11-26
 
 - Additive Live Room protocol: `ba:room` (game → host) and

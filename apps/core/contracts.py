@@ -24,6 +24,7 @@ MAX_EVENTLOG_RAW_BYTES = 2 * 1024 * 1024
 MAX_EVENTLOG_GZIP_BYTES = 256 * 1024
 
 MESSAGE_SCHEMAS = {
+    "ba:activity": "messages/ba_activity.json",
     "ba:hello": "messages/ba_hello.json",
     "ba:submit": "messages/ba_submit.json",
     "ba:leaderboard": "messages/ba_leaderboard.json",
