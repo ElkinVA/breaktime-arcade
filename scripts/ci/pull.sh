@@ -53,8 +53,9 @@ case "${1:-}" in
         pull_image "$BA_TEST_PYTHON"
         ;;
     build|quality)
+        # The quality job runs its pinned MinIO binary inside this image too.
+        pull_image "$BA_TEST_PYTHON"
         if [[ "$1" == build ]]; then
-            pull_image "$BA_TEST_PYTHON"
             pull_image "$BA_TEST_NODE"
             pull_image "$BA_TEST_MAIL"
         else
