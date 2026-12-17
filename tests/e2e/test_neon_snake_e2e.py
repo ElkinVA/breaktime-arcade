@@ -392,3 +392,56 @@ def test_lost_activation_replies_do_not_exhaust_guest_sessions(page: Page) -> No
     with page.expect_response(last) as final:
         page.locator(".player-catalog").click()
     assert final.value.status == 204
+
+
+def test_restart_from_pause_replaces_the_session_and_seed(page: Page) -> None:
+    with page.expect_response("**/api/v1/sessions/*/activate") as first:
+        page.goto(f"{BASE_URL}/en/games/neon-snake/play/", wait_until="domcontentloaded")
+    game = page.frame_locator("#game-frame")
+    game.locator("#start-button").click()
+    game.locator("#pause-button").click()
+    expect(game.locator("#pause-screen")).to_be_visible()
+    with (
+        page.expect_response(first.value.url.removesuffix("activate") + "close") as closed,
+        page.expect_response("**/api/v1/sessions/*/activate") as second,
+    ):
+        game.locator("#restart-button").click()
+    assert closed.value.status == 204
+    assert second.value.ok
+    old = first.value.json()["context"]
+    new = second.value.json()["context"]
+    assert new["sessionId"] != old["sessionId"]
+    assert new["seed"] != old["seed"]
+    expect(game.locator("#game-canvas")).to_be_focused()
+    expect(game.locator("#pause-screen")).to_be_hidden()
+
+
+def test_delayed_scored_start_recovers_from_failed_activation(page: Page) -> None:
+    attempts = 0
+
+    def activate(route: Route) -> None:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 2:
+            route.abort()
+            return
+        response = route.fetch()
+        assert response.ok
+        payload = response.json()
+        # Exercise the scored start screen without a real account in this guest fixture.
+        payload["context"]["mode"] = "user"
+        route.fulfill(response=response, json=payload)
+
+    page.route("**/api/v1/sessions/*/activate", activate)
+    page.goto(f"{BASE_URL}/en/games/neon-snake/play/", wait_until="domcontentloaded")
+    game = page.frame_locator("#game-frame")
+    start = game.locator("#start-button")
+    expect(start).to_be_visible()
+    page.wait_for_timeout(5500)
+    start.click()
+    expect(game.locator("#start-guest-notice")).to_contain_text("session has ended")
+    expect(start).to_be_enabled()
+    expect(game.locator("#pause-button")).to_be_hidden()
+    start.click()
+    expect(game.locator("#game-canvas")).to_be_focused()
+    assert attempts == 3

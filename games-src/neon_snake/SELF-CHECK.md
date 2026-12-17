@@ -77,7 +77,7 @@ acceptance after merge; it is not reported as passed here.
     rendered from the game's visual system rather than captured live; live
     capture is deferred to portal acceptance (documented deviation).
 17. **`id` matches the regex and is not reserved; version is semver.**
-    **PASS.** `neon_snake`, version `1.0.4`; schema and `pack.py` checks pass.
+    **PASS.** `neon_snake`, version `1.0.5`; schema and `pack.py` checks pass.
 18. **Opaque-origin mode: no localStorage/IndexedDB/cookies.**
     **PASS (static).** Forbidden-storage scan passes; all persistence goes
     through `ba.storage` with versioned keys.

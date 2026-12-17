@@ -7,6 +7,9 @@
 (function () {
     "use strict";
 
+    // Activation precedes iframe navigation. Leave room for network and
+    // startup latency inside the portal's five-second duration tolerance.
+    const START_GRACE_MS = 2500;
     const COLS = 30;
     const ROWS = 20;
     const BASE_STEP_MS = 150;
@@ -1109,6 +1112,10 @@
             return;
         }
         ensureAudio();
+        if (state.sessionExpired || (state.mode === "user" && performance.now() >= START_GRACE_MS)) {
+            void playAgain("start");
+            return;
+        }
         startRound();
     }
 
@@ -1204,18 +1211,12 @@
     }
 
     function restartFromPause() {
-        if (!state.running || dom["restart-button"].disabled) {
+        if (!state.running || !state.paused || dom["restart-button"].disabled) {
             return;
         }
-        state.running = false;
-        state.paused = false;
-        if (state.rafId) {
-            globalThis.cancelAnimationFrame(state.rafId);
-            state.rafId = 0;
-        }
-        state.seed = state.context && state.context.seed ? state.context.seed : state.seed;
-        resetRound();
-        startRound();
+        // Resume keeps the board. Restart replaces both the seed and the
+        // portal clock, so time from the discarded round cannot count twice.
+        void playAgain("restart");
     }
 
     function exitGame() {
@@ -1236,19 +1237,32 @@
         announce(state.soundEnabled ? "sound_on" : "sound_off");
     }
 
-    async function playAgain() {
+    async function playAgain(source = "result") {
         if (state.transitioning || !state.ba) {
             return;
         }
         state.transitioning = true;
         dom["play-again-button"].disabled = true;
+        if (source !== "result") {
+            state.running = false;
+            state.paused = false;
+            setAppState("loading");
+            showOnly("boot-screen");
+            showBootMessage("loading", false);
+            setHidden(dom["hud"], true);
+        }
         try {
+            const previous = state.context;
             const context = await state.ba.newSession();
             if (context && typeof context === "object") {
+                const sameLocale = context.language === previous.language
+                    && context.fallbackLanguage === previous.fallbackLanguage;
                 state.context = context;
                 state.mode = typeof context.mode === "string" ? context.mode : state.mode;
                 state.seed = typeof context.seed === "string" ? context.seed : "";
-                state.strings = await loadStrings(context);
+                if (!sameLocale) {
+                    state.strings = await loadStrings(context);
+                }
                 if (state.ba.context) {
                     state.ba.context.strings = state.strings;
                 }
@@ -1259,8 +1273,16 @@
             startRound();
         } catch (error) {
             state.sessionExpired = true;
-            setNode(dom["result-status"], "session_expired");
-            dom["result-status"].classList.add("is-error");
+            if (source === "result") {
+                setNode(dom["result-status"], "session_expired");
+                dom["result-status"].classList.add("is-error");
+            } else {
+                setAppState("ready");
+                showOnly("start-screen");
+                setNode(dom["start-guest-notice"], "session_expired");
+                setHidden(dom["start-guest-notice"], false);
+                dom["start-button"].focus({ preventScroll: true });
+            }
             announce("session_expired");
         } finally {
             state.transitioning = false;

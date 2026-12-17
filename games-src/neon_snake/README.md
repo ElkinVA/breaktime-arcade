@@ -1,4 +1,4 @@
-# Neon Snake — 1.0.4
+# Neon Snake — 1.0.5
 
 The board has a separate score panel. Touch devices show a directional pad below the board in portrait and beside it in landscape. The pause button uses a CSS icon so it works without symbol fonts.
 
@@ -54,6 +54,14 @@ and bounded by `durationMs + 1000`. Pause time is excluded. The logger stops
 at 20,000 events and 1,500,000 bytes, well below the 2 MiB raw / 256 KiB gzip
 caps. `claimedVerification` is `heuristic_validated`: the game is fully seeded
 and emits the declared log, but the platform has not recorded a replay run.
+
+## Round timing
+
+The portal activates the initial session before loading the game. If an account
+player starts at least 2.5 seconds after iframe navigation, the game requests a
+fresh session before moving the snake. Restart from pause also requests a fresh
+session and seed. Resume keeps the current board. If a replacement cannot be
+activated, the start screen offers another attempt.
 
 ## Failure behaviour
 
@@ -118,7 +126,7 @@ Build the cartridge ZIP:
 python3 pack.py
 ```
 
-The archive is written to `dist/neon_snake-1.0.4.zip`.
+The archive is written to `dist/neon_snake-1.0.5.zip`.
 
 ## Third-party materials, licences and AI provenance
 
