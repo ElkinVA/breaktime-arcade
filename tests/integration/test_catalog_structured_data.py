@@ -238,3 +238,19 @@ def test_empty_catalog_emits_breadcrumb_without_item_list() -> None:
 
     assert "BreadcrumbList" in _types(blocks)
     assert "ItemList" not in _types(blocks)
+
+
+@pytest.mark.django_db
+def test_editorial_metadata_does_not_replace_visible_game_facts() -> None:
+    _activate("en")
+    game = _game()
+    GameTranslation.objects.filter(game=game, language__code="en").update(
+        seo_title="Play a game online", seo_description="Catalog marketing copy"
+    )
+    body = Client().get("/en/games/alpha-en/").content.decode()
+    assert "<title>Play a game online" in body
+    data = _block_of_type(_blocks(body), "VideoGame")
+    assert data["name"] == EN_GAME_NAME
+    assert data["description"] == EN_DESCRIPTION
+    crumbs = _block_of_type(_blocks(body), "BreadcrumbList")
+    assert crumbs["itemListElement"][-1]["name"] == EN_GAME_NAME

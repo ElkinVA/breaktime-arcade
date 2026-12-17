@@ -15,6 +15,7 @@ from django.db.models import Q
 from django.http import Http404, HttpRequest, HttpResponse
 
 from apps.catalog.models import Game, Genre
+from apps.catalog.services.seo import indexable_languages
 from apps.catalog.services.slugs import public_game_slugs
 from apps.content.models import ContentPage
 from apps.content.services.legal import approved_translation
@@ -79,7 +80,9 @@ def sitemap_language(request: HttpRequest) -> HttpResponse:
     )
     slugs = public_game_slugs(games, [language_code])
     locations.extend(
-        _absolute(f"/{language_code}/games/{slugs[game.pk][language_code]}/") for game in games
+        _absolute(f"/{language_code}/games/{slugs[game.pk][language_code]}/")
+        for game in games
+        if indexable_languages(game, [language_code])
     )
 
     genres = (
@@ -91,7 +94,11 @@ def sitemap_language(request: HttpRequest) -> HttpResponse:
         .prefetch_related("translations__language")
         .order_by("sort_order", "code")
     )
-    locations.extend(_genre_location(genre, language_code) for genre in genres)
+    locations.extend(
+        _genre_location(genre, language_code)
+        for genre in genres
+        if indexable_languages(genre, [language_code])
+    )
 
     # Only pages translated into this language are indexed here. A fallback
     # rendering remains available at the URL, but an unlocalized fallback must

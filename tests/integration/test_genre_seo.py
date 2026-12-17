@@ -132,6 +132,7 @@ def test_genre_page_falls_back_to_english_and_handles_no_games() -> None:
     content = response.content.decode()
     assert "Logic" in content
     assert "0 игр" in content
+    assert 'rel="alternate"' not in content
     assert "Каталог наполняется" in content
 
 
@@ -147,7 +148,8 @@ def test_genre_page_canonical_uses_portal_origin() -> None:
 @pytest.mark.django_db
 @override_settings(CACHES=LOCMEM_CACHES)
 def test_genre_language_switcher_slug_redirects_to_canonical_language_slug() -> None:
-    _genre()
+    genre = _genre()
+    _game("localized", genre, published_at=timezone.now())
 
     english_switcher = Client().get("/ru/genres/logika/")
     assert english_switcher.status_code == 200
@@ -217,6 +219,7 @@ def test_cross_language_redirect_preserves_query_and_canonical_matches_page_lang
     assert 'content="noindex,follow"' in russian_content
     assert russian_page.context["seo"].alternates == ()
     assert 'rel="alternate"' not in russian_content
+    assert russian_page.context["language_paths"]["en"] == "/en/genres/logic-en/?sort=old&page=2"
 
 
 @pytest.mark.django_db
@@ -255,6 +258,7 @@ def test_ambiguous_genre_slug_is_deterministic_and_switcher_keeps_the_same_genre
     # A filtered URL is noindex and does not advertise hreflang alternates.
     assert 'content="noindex,follow"' in russian_content
     assert 'rel="alternate"' not in russian_content
+    assert russian.context["language_paths"]["en"] == "/en/genres/beta-en/?sort=old"
 
     beta = Client().get("/en/genres/beta-en/")
     assert beta.status_code == 200

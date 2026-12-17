@@ -26,6 +26,7 @@ Dev: https://portal.test:8443. Остановка — `make down` (volumes не 
 (см. `.claude/skills/ba-testing/SKILL.md`).
 
 - Архитектура: `docs/architecture.md`
+- [Инструкция по SEO, AEO и GEO для разработчика и редактора](docs/runbook/seo.md)
 - Эксплуатация: `docs/runbook/`
 - Автономный запуск: `docs/runbook/autonomy.md`
 - Снимок кода для анализа: `bash scripts/collect_project.sh`

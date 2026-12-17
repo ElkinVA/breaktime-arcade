@@ -2,8 +2,8 @@
 
 Game detail pages derive the title/description from the localized
 ``GameTranslation`` (SEO overrides first, then name/short description).
-Catalog list pages use the localized catalog UI strings. Alternates are
-emitted for every active site language plus ``x-default`` pointing at the
+Catalog list pages use the localized catalog UI strings. Callers restrict alternates to
+indexable translations of the current page plus ``x-default`` pointing at the
 fallback language, matching the language sitemap (§2.15/§2.19).
 """
 
@@ -127,6 +127,17 @@ def _alternates(
         )
     )
     return tuple(alternates)
+
+
+def indexable_languages(item: Game | Genre, ready_codes: Iterable[str]) -> list[str]:
+    """A ready UI alone cannot turn fallback text into a localized landing page."""
+    translated = {
+        row.language.code.lower()
+        for row in item.translations.all()
+        if row.name.strip()
+        and (not isinstance(row, GameTranslation) or row.short_description.strip())
+    }
+    return [code for code in ready_codes if code in translated]
 
 
 def _game_title(translation: GameTranslation | None, game: Game) -> str:
@@ -363,9 +374,11 @@ def game_seo(
     lookup = _ui_strings(language_code)
     catalog_title = lookup("title") or "Game catalog"
 
+    # Search snippets can use editorial overrides. Schema facts follow the visible card.
+    name = translation.name.strip() if translation and translation.name.strip() else title
     video_game = _video_game_payload(
-        name=title,
-        description=description,
+        name=name,
+        description=translation.short_description.strip() if translation else "",
         url=canonical_url,
         language_code=language_code,
         genre=_localized_genre(game, language_code),
@@ -376,7 +389,7 @@ def game_seo(
         (
             (settings.PORTAL_NAME, _absolute(f"/{language_code}/")),
             (catalog_title, _absolute(f"/{language_code}/games/")),
-            (title, canonical_url),
+            (name, canonical_url),
         )
     )
     return SeoMeta(

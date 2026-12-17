@@ -6,7 +6,7 @@ from urllib.parse import quote, urlparse
 
 from django.conf import settings
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Prefetch, Q, prefetch_related_objects
 from django.http import (
     Http404,
     HttpRequest,
@@ -45,7 +45,13 @@ from apps.catalog.services.pagination import (
     should_noindex_request,
 )
 from apps.catalog.services.popularity import popularity
-from apps.catalog.services.seo import catalog_seo, game_seo, genre_seo, home_seo
+from apps.catalog.services.seo import (
+    catalog_seo,
+    game_seo,
+    genre_seo,
+    home_seo,
+    indexable_languages,
+)
 from apps.catalog.services.slugs import canonical_game_path, resolve_game_slug, resolve_old_slug
 from apps.i18n.middleware import request_languages
 from apps.i18n.services.language_registry import (
@@ -73,25 +79,6 @@ def _canonical_language(language_code: str, ready_codes: list[str]) -> str:
     if language_code in ready_codes:
         return language_code
     return FALLBACK_LANGUAGE_CODE if FALLBACK_LANGUAGE_CODE in ready_codes else ready_codes[0]
-
-
-def _genre_slug_for(genre: Genre, language_code: str) -> str:
-    translation = (
-        GenreTranslation.objects.filter(genre=genre, language__code=language_code)
-        .only("slug")
-        .first()
-    )
-    if translation is None:
-        translation = (
-            GenreTranslation.objects.filter(genre=genre, language__code=FALLBACK_LANGUAGE_CODE)
-            .only("slug")
-            .first()
-        )
-    return translation.slug if translation is not None else genre.code
-
-
-def _genre_canonical_path(genre: Genre, language_code: str) -> str:
-    return f"/{language_code}/genres/{_genre_slug_for(genre, language_code)}/"
 
 
 def _asset_alt(asset: GameAsset | None, language: str) -> str:
@@ -269,8 +256,8 @@ def game_detail(
         raise Http404("game not found")
     translation = localized_translation(game, language)
     active_language_codes = get_active_language_codes_safely()
-    ready_language_codes = _ready_languages()
-    canonical_language = _canonical_language(language, ready_language_codes)
+    ready_language_codes = indexable_languages(game, _ready_languages())
+    canonical_language = _canonical_language(language, ready_language_codes or [language])
     ratings = rating_summary(game, request.user)
     seo = game_seo(
         game,
@@ -278,7 +265,8 @@ def game_detail(
         language,
         ready_language_codes,
         canonical_language_code=canonical_language,
-        noindex=canonical_language != language,
+        noindex=language not in ready_language_codes,
+        include_alternates=bool(ready_language_codes),
     )
     fallback_alt = translation.name if translation is not None else game.technical_id
     cover = game.assets.filter(type=GameAsset.TYPE_COVER).order_by("sort_order").first()
@@ -404,6 +392,7 @@ def game_leaderboard(request: HttpRequest, slug: str) -> TemplateResponse:
             "score_direction": payload["direction"],
             "personal": personal,
         },
+        headers={"X-Robots-Tag": "noindex, follow"},
     )
 
 
@@ -427,19 +416,14 @@ def genre_detail(
         .first()
     )
     genre = found.genre if found is not None else get_object_or_404(Genre, code=slug)
-    translation = (
-        GenreTranslation.objects.filter(genre=genre, language__code=language_code)
-        .select_related("genre")
-        .first()
+    prefetch_related_objects(
+        [genre],
+        Prefetch("translations", queryset=GenreTranslation.objects.select_related("language")),
     )
-    if translation is None:
-        translation = (
-            GenreTranslation.objects.filter(genre=genre, language__code="en")
-            .select_related("genre")
-            .first()
-        )
-    if translation is None:
-        translation = found
+    translations = {row.language.code.lower(): row for row in genre.translations.all()}
+    translation = (
+        translations.get(language_code) or translations.get(FALLBACK_LANGUAGE_CODE) or found
+    )
     if found is not None and translation is not None and translation.slug != slug:
         target = f"/{language_code}/genres/{translation.slug}/"
         query = request.META.get("QUERY_STRING", "")
@@ -455,15 +439,13 @@ def genre_detail(
     )
     page_obj = paginate_games(games, params)
     active_language_codes = get_active_language_codes_safely()
-    ready_language_codes = _ready_languages()
-    canonical_language = _canonical_language(language_code, ready_language_codes)
+    ready_language_codes = indexable_languages(genre, _ready_languages())
+    canonical_language = _canonical_language(language_code, ready_language_codes or [language_code])
     query_noindex = not has_indexable_query(params)
     empty_genre = page_obj.paginator.count == 0
-    canonical_path = (
-        _genre_canonical_path(genre, canonical_language)
-        if canonical_language != language_code
-        else request.path
-    )
+    canonical_row = translations.get(canonical_language) or translation
+    canonical_slug = canonical_row.slug if canonical_row else genre.code
+    canonical_path = f"/{canonical_language}/genres/{canonical_slug}/"
     page_canonical_url = canonical_url_for_path(
         canonical_path,
         params,
@@ -473,7 +455,7 @@ def genre_detail(
         query_noindex
         or should_noindex(page_obj.number)
         or empty_genre
-        or canonical_language != language_code
+        or language_code not in ready_language_codes
     )
     seo = genre_seo(
         genre,
@@ -482,17 +464,16 @@ def genre_detail(
         ready_language_codes,
         canonical_url=page_canonical_url,
         noindex=robots_noindex,
-        include_alternates=not query_noindex,
+        include_alternates=bool(ready_language_codes) and not query_noindex and not empty_genre,
         query=page_query(params, page_obj.number),
     )
     query = request.META.get("QUERY_STRING", "")
-    language_paths = {
-        alternate.hreflang: (
-            f"{urlparse(alternate.url).path}?{query}" if query else urlparse(alternate.url).path
-        )
-        for alternate in seo.alternates
-        if alternate.hreflang != "x-default"
-    }
+    # Navigation remains available even when search alternates are suppressed.
+    tail = f"?{query}" if query else ""
+    language_paths = {}
+    for code in active_language_codes:
+        row = translations.get(code) or translations.get(FALLBACK_LANGUAGE_CODE)
+        language_paths[code] = f"/{code}/genres/{row.slug if row else genre.code}/{tail}"
     genre_name = translation.name if translation else genre.code
     return TemplateResponse(
         request,

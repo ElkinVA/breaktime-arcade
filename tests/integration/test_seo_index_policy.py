@@ -247,3 +247,12 @@ def test_ready_locale_sitemap_and_alternate_can_be_enabled() -> None:
     assert catalog.status_code == 200
     assert 'content="noindex,follow"' not in catalog.content.decode()
     assert 'hreflang="de"' in catalog.content.decode()
+
+
+@pytest.mark.django_db
+def test_leaderboard_is_reachable_but_not_indexed() -> None:
+    game = _game(genre=_genre())
+    response = Client().get(f"/en/games/{game.slug}/leaderboard/")
+    assert response.status_code == 200
+    assert response["X-Robots-Tag"] == "noindex, follow"
+    assert "/leaderboard/" not in Client().get("/en/sitemap.xml").content.decode()

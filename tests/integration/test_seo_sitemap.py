@@ -215,3 +215,42 @@ def test_robots_txt_disallows_only_staff_routes_and_references_sitemap() -> None
     assert "Disallow: /*/account/" not in body
     assert "Disallow: /*/games/*/play/" not in body
     assert f"Sitemap: {_origin()}/sitemap.xml" in body
+
+
+@pytest.mark.django_db
+def test_ready_interface_does_not_index_untranslated_games_or_genres() -> None:
+    _mark_ready("de")
+    genre = _genre("solo", {"en": "solo-games"})
+    game = _game(
+        technical_id="only_en",
+        slug="only-en",
+        genre=genre,
+        translation_slugs={"en": "only-english"},
+    )
+    client = Client()
+    for path in ("games/only-english/", "genres/solo-games/"):
+        english = client.get(f"/en/{path}")
+        fallback = client.get(f"/de/{path}")
+        assert english.status_code == fallback.status_code == 200
+        assert 'hreflang="de"' not in english.content.decode()
+        assert 'content="noindex,follow"' in fallback.content.decode()
+        assert fallback.context_data["seo"].canonical_url == f"{_origin()}/en/{path}"
+        assert f"/de/{path}" not in client.get("/de/sitemap.xml").content.decode()
+        assert f"/en/{path}" in client.get("/en/sitemap.xml").content.decode()
+
+    translation = GameTranslation.objects.create(
+        game=game,
+        language=Language.objects.get(code="de"),
+        name="Spiel",
+        slug="spiel",
+        short_description="   ",
+    )
+    assert "/de/games/spiel/" not in client.get("/de/sitemap.xml").content.decode()
+    translation.short_description = "Ein Spiel"
+    translation.save()
+    assert "/de/games/spiel/" in client.get("/de/sitemap.xml").content.decode()
+    de = client.get("/de/games/spiel/").content.decode()
+    assert 'content="noindex,follow"' not in de
+    assert f'hreflang="en" href="{_origin()}/en/games/only-english/"' in de
+    en = client.get("/en/games/only-english/").content.decode()
+    assert f'hreflang="de" href="{_origin()}/de/games/spiel/"' in en
